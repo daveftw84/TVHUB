@@ -733,6 +733,72 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() { player.release() }
 
+    // ------------------------------------------------------------ Learning what you watch
+
+    private val habits = getApplication<Application>().getSharedPreferences("tvhub_habits", android.content.Context.MODE_PRIVATE)
+    /** Minutes watched per channel per hour of the day (weekday/weekend apart), so Home can suggest what you usually watch now. */
+    private var hourly: org.json.JSONObject = try { org.json.JSONObject(habits.getString("hourly", "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+    /** Minutes watched per programme title on Live TV (what shows you like). */
+    var showMinutes by mutableStateOf(loadShowMinutes())
+        private set
+    private fun loadShowMinutes(): Map<String, Int> = try {
+        val o = org.json.JSONObject(habits.getString("shows", "{}") ?: "{}")
+        o.keys().asSequence().associateWith { o.getInt(it) }
+    } catch (_: Exception) { emptyMap() }
+    /** Show titles you follow elsewhere (Trakt, Plex Continue Watching), set by Home, to spot them in the guide. */
+    var followTitles by mutableStateOf<Set<String>>(emptySet())
+
+    private fun slot(now: java.util.Calendar = java.util.Calendar.getInstance()): String {
+        val weekend = now.get(java.util.Calendar.DAY_OF_WEEK).let { it == java.util.Calendar.SATURDAY || it == java.util.Calendar.SUNDAY }
+        return (if (weekend) "e" else "d") + now.get(java.util.Calendar.HOUR_OF_DAY)
+    }
+
+    private var learnTick = 0
+    private fun learn(c: Channel) {
+        val s = slot()
+        val ch = hourly.optJSONObject(c.key) ?: org.json.JSONObject().also { hourly.put(c.key, it) }
+        ch.put(s, ch.optDouble(s, 0.0) + 0.5)   // half a minute
+        nowNext(c).first?.title?.let { t ->
+            val k = normalizeTitle(t)
+            if (k.length >= 3) showMinutes = showMinutes + (k to ((showMinutes[k] ?: 0) + 1))
+        }
+        if (++learnTick % 4 == 0) {   // save every 2 minutes
+            val o = org.json.JSONObject(); showMinutes.forEach { (k, v) -> o.put(k, v) }
+            habits.edit().putString("hourly", hourly.toString()).putString("shows", o.toString()).apply()
+        }
+    }
+
+    /** Channels you usually watch at this time of day (this hour and the ones either side), best first. */
+    fun usuallyNow(max: Int = 12): List<Channel> {
+        val cal = java.util.Calendar.getInstance()
+        val h = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        val prefix = slot(cal).take(1)
+        val byKey = channels.associateBy { it.key }
+        return hourly.keys().asSequence().mapNotNull { k ->
+            val o = hourly.optJSONObject(k) ?: return@mapNotNull null
+            val score = o.optDouble("$prefix$h", 0.0) * 2 + o.optDouble("$prefix${(h + 23) % 24}", 0.0) + o.optDouble("$prefix${(h + 1) % 24}", 0.0) +
+                0.3 * o.optDouble((if (prefix == "d") "e" else "d") + h, 0.0)
+            byKey[k]?.takeIf { score >= 5 }?.let { it to score }
+        }.sortedByDescending { it.second }.map { it.first }.distinctBy { it.key }.take(max).toList()
+    }
+
+    /** Programmes on now, or starting within [soonMin] minutes, that are shows you watch on Live TV or follow on Trakt/Plex. */
+    fun yourShowsOnNow(soonMin: Int = 30, max: Int = 20): List<Pair<Channel, Programme>> {
+        val liked = showMinutes.filter { it.value >= 10 }.keys + followTitles.map { normalizeTitle(it) }
+        if (liked.isEmpty()) return emptyList()
+        val now = System.currentTimeMillis()
+        val out = ArrayList<Pair<Channel, Programme>>()
+        for (ch in channels.distinctBy { it.key }) {
+            val p = programmesFor(ch).firstOrNull { it.end > now && it.start < now + soonMin * 60_000L } ?: continue
+            if (normalizeTitle(p.title) in liked) out += ch to p
+        }
+        // One channel per programme (HD/FHD copies), on now before starting soon, favorites first.
+        return out.sortedWith(compareBy({ it.second.start > now }, { it.first.key !in favorites }, { it.second.start }))
+            .distinctBy { normalizeTitle(it.second.title) + it.second.start }.take(max)
+    }
+
+    private fun normalizeTitle(t: String) = t.lowercase().replace(Regex("\\(.*?\\)|\\[.*?]|\\b(new|live|hd)\\b"), "").filter { it.isLetterOrDigit() }
+
     companion object { const val HOUR = 3_600_000L }
 
     // Last, so every property above is ready before the first load (it uses several of them).
@@ -746,6 +812,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 if (c != null && player.isPlaying && catchupOf == null) {
                     watchTime = watchTime + (c.key to ((watchTime[c.key] ?: 0L) + 30_000L))
                     saveWatch()
+                    learn(c)
                 }
             }
         }

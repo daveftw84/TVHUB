@@ -40,8 +40,9 @@ object Net {
             .includeIPv6(true)
             .build()
         // Fall back to the system DNS when Cloudflare doesn't answer (captive portals, blocked DoH).
-        val dns = okhttp3.Dns { host ->
-            try { doh.lookup(host).ifEmpty { okhttp3.Dns.SYSTEM.lookup(host) } } catch (_: Exception) { okhttp3.Dns.SYSTEM.lookup(host) }
+        val dns = object : okhttp3.Dns {
+            override fun lookup(hostname: String): List<InetAddress> =
+                try { doh.lookup(hostname).ifEmpty { okhttp3.Dns.SYSTEM.lookup(hostname) } } catch (_: Exception) { okhttp3.Dns.SYSTEM.lookup(hostname) }
         }
         base.newBuilder().dns(dns).build()
     }

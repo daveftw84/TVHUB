@@ -377,6 +377,8 @@ enum class HomeCategory(val label: String) {
     UPCOMING_EPISODES("Upcoming Episodes"),
     COMING_SOON("Coming Soon Movies"),
     UP_NEXT("TV Calendar"),
+    SHOWS_ON_NOW("Your Shows on Live TV"),
+    USUAL_NOW("Usually Watched Now"),
     LAST_CHANNELS("Last Watched Channels"),
     TOP10_CHANNELS("Top 10 Watched Channels"),
     FAVORITE_CHANNELS("Favorite Channels"),

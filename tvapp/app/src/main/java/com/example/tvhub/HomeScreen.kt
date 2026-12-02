@@ -107,6 +107,14 @@ fun HomeScreen(
     LaunchedEffect(tube) { if (tube != null && tube.subscriptions.isNotEmpty() && tube.feed.isEmpty()) tube.loadFeed() }
 
     val posterW: Dp = if (tv) 130.dp else 110.dp
+    // Refreshes the learned rows every few minutes.
+    var minuteTick by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(5 * 60_000L); minuteTick++ } }
+    // Shows you follow (Trakt / Plex) so Live TV can spot them in the guide.
+    LaunchedEffect(plex.hubContinue, plex.hubNewEpisodes, plex.hubUpcoming) {
+        live.followTitles = (plex.hubContinue + plex.hubNewEpisodes + plex.hubUpcoming)
+            .filter { it.traktId?.isShow == true || it.item?.type == "episode" || it.item?.type == "show" }.map { it.title }.toSet()
+    }
     val onTitle: (HubTitle) -> Unit = { t ->
         val item = t.item
         when {
@@ -277,6 +285,27 @@ fun HomeScreen(
         }
 
         val goLive = listOf("Go to Live TV" to { onGoTab("LIVE") })
+        // Learned from what you watch: shows you like that are on now, and channels you usually watch at this hour.
+        if (liveOn && show(HomeCategory.SHOWS_ON_NOW)) {
+            val onNow = remember(live.epg, live.channels, live.showMinutes.size, live.followTitles, minuteTick) { live.yourShowsOnNow() }
+            if (onNow.isNotEmpty()) item {
+                HubRow("Your Shows on Live TV", "on now and starting soon", onNow.size) {
+                    items(onNow) { (ch, p) ->
+                        val now = System.currentTimeMillis()
+                        val whenText = if (p.start <= now) "On now" else "In ${((p.start - now) / 60_000).coerceAtLeast(1)} min"
+                        ChannelCard(ch, "${p.title} · $whenText", tv) { onWatchChannel(ch) }
+                    }
+                }
+            }
+        }
+        if (liveOn && show(HomeCategory.USUAL_NOW)) {
+            val usual = remember(live.channels, minuteTick) { live.usuallyNow() }
+            if (usual.isNotEmpty()) item {
+                HubRow("Usually Watched Around Now", "learned from your viewing", usual.size) {
+                    items(usual, key = { "usual:" + it.key }) { ch -> ChannelCard(ch, live.nowNext(ch).first?.title, tv) { onWatchChannel(ch) } }
+                }
+            }
+        }
         if (liveOn && show(HomeCategory.LAST_CHANNELS) && channels.isEmpty() && empties) item {
             EmptyRow("Last Watched Channels", "Watch your first channel to populate this category", goLive)
         }
