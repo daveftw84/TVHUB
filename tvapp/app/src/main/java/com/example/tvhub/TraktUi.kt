@@ -269,7 +269,8 @@ fun TraktTitleSheet(vm: PlexViewModel, e: TraktEntry, item: PlexItem?, onClose: 
                                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
                         }
                     }
-                    if (item == null && Seerr.configured) {
+                    if (item == null && Seerr.configured && !Seerr.signedInToPlex) Text("Sign in to Plex to request titles.", style = MaterialTheme.typography.bodySmall)
+                    if (item == null && Seerr.configured && Seerr.signedInToPlex) {
                         Action(request) {
                             request = "Requesting…"
                             scope.launch {

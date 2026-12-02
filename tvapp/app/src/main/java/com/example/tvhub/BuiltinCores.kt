@@ -32,8 +32,80 @@ object BuiltinCores {
         if (f.exists() && f.length() > 0) return f.absolutePath
         val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
         val url = "https://github.com/Swordfish90/LemuroidCores/raw/$VERSION/lemuroid_core_$core/src/main/jniLibs/$abi/${libName(core)}"
-        download(url, null, f)
+        try {
+            if (core in BUILDBOT) throw IOException("not a Lemuroid core")
+            download(url, null, f)
+        } catch (e: IOException) {
+            // Cores Lemuroid doesn't publish (Dolphin, Play!, Flycast, Yaba Sanshiro...): libretro's own build server.
+            val zip = File(dir, libName(core) + ".zip")
+            download("https://buildbot.libretro.com/nightly/android/latest/$abi/${libName(core)}.zip", null, zip)
+            unzip(zip, dir)
+            zip.delete()
+            if (!f.exists()) throw IOException("Couldn't get the ${core} core")
+        }
+        systemFiles[core]?.let { name ->
+            // Some cores need their data files in the system folder (Dolphin's Sys, PPSSPP's assets).
+            val marker = File(systemDir(ctx), ".$name.done")
+            if (!marker.exists()) runCatching {
+                val zip = File(systemDir(ctx), "$name.zip")
+                download("https://buildbot.libretro.com/assets/system/$name.zip", null, zip)
+                unzip(zip, systemDir(ctx)); zip.delete(); marker.createNewFile()
+            }
+        }
         return f.absolutePath
+    }
+
+    /** Cores taken from libretro's build server (not in Lemuroid's set). */
+    private val BUILDBOT = setOf("dolphin", "play", "flycast", "yabasanshiro", "dosbox_pure", "vice_x64", "puae", "bluemsx", "mednafen_saturn")
+    private val systemFiles = mapOf("dolphin" to "Dolphin", "ppsspp" to "PPSSPP")
+
+    private fun unzip(zip: File, into: File) {
+        java.util.zip.ZipInputStream(zip.inputStream().buffered()).use { z ->
+            var e = z.nextEntry
+            while (e != null) {
+                val out = File(into, e.name)
+                if (!out.canonicalPath.startsWith(into.canonicalPath)) { e = z.nextEntry; continue }   // no escaping the folder
+                if (e.isDirectory) out.mkdirs() else { out.parentFile?.mkdirs(); FileOutputStream(out).use { z.copyTo(it) } }
+                e = z.nextEntry
+            }
+        }
+    }
+
+    // --- Best settings for this device: how hard the emulators can push (internal resolution = real upscaling) ---
+
+    /** high: Shield / flagship phones; mid: most TV boxes and phones; low: Fire TV Stick and older. */
+    fun tier(ctx: Context): String {
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val mem = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem / (1024L * 1024 * 1024)
+        val cores = Runtime.getRuntime().availableProcessors()
+        val model = (Build.MANUFACTURER + " " + Build.MODEL).lowercase()
+        return when {
+            Opt.str("game_tier", "auto") != "auto" -> Opt.str("game_tier", "auto")
+            "shield" in model || (mem >= 6 && cores >= 8) -> "high"
+            model.startsWith("amazon aft") && mem < 2 -> "low"
+            mem < 2 || cores < 4 -> "low"
+            else -> "mid"
+        }
+    }
+
+    /** Core options for [core] that render above native resolution when the device can (sharper on a 4K TV). */
+    fun options(ctx: Context, core: String): Map<String, String> {
+        if (!Opt.bool("game_upscale", true)) return emptyMap()
+        val t = tier(ctx)
+        val hi = t == "high"; val mid = t == "mid"
+        return when (core) {
+            "mupen64plus_next_gles3" -> mapOf("mupen64plus-43screensize" to if (hi) "1280x960" else if (mid) "960x720" else "640x480",
+                "mupen64plus-BilinearMode" to "3point")
+            "pcsx_rearmed" -> mapOf("pcsx_rearmed_neon_enhancement_enable" to if (hi) "enabled" else "disabled")
+            "ppsspp" -> mapOf("ppsspp_internal_resolution" to if (hi) "1920x1088" else if (mid) "1440x816" else "480x272",
+                "ppsspp_texture_scaling_level" to if (hi) "2" else "1")
+            "flycast" -> (if (hi) "1920x1440" else if (mid) "1280x960" else "640x480").let { r ->
+                mapOf("flycast_internal_resolution" to r, "reicast_internal_resolution" to r) }
+            "dolphin" -> mapOf("dolphin_efb_scale" to if (hi) "x2 (1280 x 1056)" else "x1 (640 x 528)")
+            "yabasanshiro" -> mapOf("yabasanshiro_resolution_mode" to if (hi) "2x" else "original")
+            "melonds" -> mapOf("melonds_opengl_resolution" to if (hi) "3x native (768x576)" else if (mid) "2x native (512x384)" else "1x native (256x192)")
+            else -> emptyMap()
+        }
     }
 
     /** Copies the console's BIOS/firmware files from RomM into the system folder (and arcade BIOS zips next to the game). */

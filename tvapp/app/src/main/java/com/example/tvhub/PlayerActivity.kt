@@ -109,8 +109,11 @@ class PlayerActivity : ComponentActivity() {
             systemDirectory = BuiltinCores.systemDir(this@PlayerActivity).absolutePath
             savesDirectory = saves.absolutePath
             saveRAMState = if (sramFile.exists()) sramFile.readBytes() else null
-            shader = shaderFor(prefs.getString("player_picture", "Default") ?: "Default")
+            shader = shaderFor(prefs.getString("player_picture", "Auto") ?: "Auto")
             preferLowLatencyAudio = true
+            // Best settings for this device: higher internal resolution where it can keep up.
+            variables = BuiltinCores.options(this@PlayerActivity, core.substringAfterLast('/').removePrefix("lib").removeSuffix("_libretro_android.so"))
+                .map { (k, v) -> com.swordfish.libretrodroid.Variable(k, v) }.toTypedArray()
             rumbleEventsEnabled = false
         }
         retroView = GLRetroView(this, data)
@@ -364,7 +367,7 @@ class PlayerActivity : ComponentActivity() {
             fast = !fast
             retroView.frameSpeed = if (fast) 2 else 1
         }
-        actions += "Picture: ${prefs.getString("player_picture", "Default")}" to { pickPicture() }
+        actions += "Picture: ${prefs.getString("player_picture", "Auto")}" to { pickPicture() }
         if (packageManager.hasSystemFeature("android.hardware.touchscreen")) {
             actions += (if (touchPad?.visibility == View.VISIBLE) "Hide touch controls" else "Show touch controls") to {
                 val show = touchPad?.visibility != View.VISIBLE
@@ -408,11 +411,13 @@ class PlayerActivity : ComponentActivity() {
         "CRT" -> ShaderConfig.CRT
         "LCD" -> ShaderConfig.LCD
         "Sharp" -> ShaderConfig.Sharp
-        else -> ShaderConfig.Default
+        "Upscale" -> ShaderConfig.CUT3()
+        else -> if (name == "Auto") (if (BuiltinCores.tier(this) == "low") ShaderConfig.Sharp else ShaderConfig.CUT3()) else ShaderConfig.Default
     }
 
     private fun pickPicture() {
-        val names = arrayOf("Default", "Sharp", "CRT", "LCD")
+        // "Upscale": a smart edge-aware upscaler (sharp lines, no blur) - the FSR-style option for big TVs.
+        val names = arrayOf("Auto", "Upscale", "Sharp", "Default", "CRT", "LCD")
         AlertDialog.Builder(this).setTitle("Picture").setItems(names) { _, which ->
             prefs.edit().putString("player_picture", names[which]).apply()
             retroView.shader = shaderFor(names[which])

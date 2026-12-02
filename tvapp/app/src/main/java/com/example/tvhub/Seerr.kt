@@ -59,8 +59,12 @@ object Seerr {
             ?: list.firstOrNull()
     }
 
+    /** Requests need a Plex sign-in, so every request belongs to someone on your server. */
+    val signedInToPlex: Boolean get() = !Opt.prefs()?.getString("plex_token", null).isNullOrEmpty()
+
     /** Requests it (all seasons for a show). */
     fun request(r: Result) {
+        if (!signedInToPlex) throw IOException("Sign in to Plex first to request titles.")
         val body = JSONObject().put("mediaType", r.mediaType).put("mediaId", r.id)
         if (r.mediaType == "tv") body.put("seasons", "all")
         call("/api/v1/request", "POST", body.toString())

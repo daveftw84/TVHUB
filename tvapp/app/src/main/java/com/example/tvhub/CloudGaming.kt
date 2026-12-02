@@ -24,6 +24,10 @@ object CloudGaming {
             listOf("com.gamepass", "com.microsoft.xcloud", "com.microsoft.xboxone.smartglass"), "https://www.xbox.com/play", 0xFF107C10),
         Service("GeForce NOW", "Your Steam, Epic, Ubisoft and Xbox PC games streamed from NVIDIA (app or built-in player)",
             listOf("com.nvidia.geforcenow"), "https://play.geforcenow.com", 0xFF76B900),
+        Service("Steam Link", "Play your Steam library from your PC on the TV, with any controller",
+            listOf("com.valvesoftware.steamlink"), null, 0xFF1B2838),
+        Service("DroidDeck", "SteamOS on Android: Steam, GOG, Epic and Windows games on your phone or handheld (Snapdragon 8-series)",
+            listOf("dev.droiddeck", "com.droiddeck", "com.droiddeck.app"), "https://github.com/Droid-Deck/DroidDeck/releases/latest", 0xFF2A475E),
         Service("Moonlight", "Stream games from your own gaming PC (Sunshine or NVIDIA GameStream), up to 4K 120 FPS",
             listOf("com.limelight", "com.limelight.noir"), null, 0xFF3A4A6B),
     )
@@ -35,6 +39,13 @@ object CloudGaming {
         } catch (_: Exception) {
             false
         }
+    } ?: if (s.name == "DroidDeck") byLabel(ctx, "droiddeck") else null
+
+    /** An installed app whose name matches (for apps whose package name we don't know). */
+    private fun byLabel(ctx: Context, name: String): String? {
+        val pm = ctx.packageManager
+        return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .firstOrNull { it.loadLabel(pm).toString().replace(" ", "").contains(name, true) }?.activityInfo?.packageName
     }
 
     /** Gaming PCs on this network that Moonlight can stream from (GameStream / Sunshine announce themselves). */
@@ -66,6 +77,10 @@ object CloudGaming {
         }
         if (s.name == "GeForce NOW" && installed(ctx, s) == null) {
             CloudWebActivity.open(ctx, "https://play.geforcenow.com", xcloud = false); return null
+        }
+        if (s.name == "DroidDeck" && installed(ctx, s) == null) {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s.web)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return "Download DroidDeck (the .apk) from its releases page. It needs a recent Snapdragon phone or handheld."
         }
         if (s.name == "Moonlight" && installed(ctx, s) == null) {
             return try {

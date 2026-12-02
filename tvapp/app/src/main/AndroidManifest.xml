@@ -29,6 +29,7 @@
         <package android:name="com.microsoft.xboxone.smartglass" />
         <package android:name="com.microsoft.xcloud" />
         <package android:name="com.nvidia.geforcenow" />
+        <package android:name="com.valvesoftware.steamlink" />
         <package android:name="com.limelight" />
         <package android:name="com.limelight.noir" />
         <!-- open a video in another player, or a page in the browser -->

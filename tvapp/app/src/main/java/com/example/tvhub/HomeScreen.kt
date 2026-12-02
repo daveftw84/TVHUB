@@ -974,7 +974,7 @@ fun CloudGamingRow(modifier: Modifier) {
                 val status = when (s.name) {
                     "Xbox Game Pass" -> if (Opt.str("xcloud_mode", "tvhub") == "tvhub" || !installed) "Plays in TV Hub with Better xCloud" else "Opens the Xbox app"
                     "GeForce NOW" -> if (installed) "Opens the GeForce NOW app" else "Plays in TV Hub's built-in player"
-                    else -> if (installed) "Installed" else "Not installed: get Moonlight first"
+                    else -> if (installed) "Installed" else "Not installed yet: opens its download"
                 }
                 Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 if (s.name == "Xbox Game Pass" && installed) {
@@ -1039,7 +1039,7 @@ private fun TitleInfoDialog(t: HubTitle, plex: PlexViewModel, onOpen: (PlexItem)
         },
         dismissButton = {
             // Seerr (Settings > Services): ask your server to get it.
-            if (Seerr.configured) {
+            if (Seerr.configured && Seerr.signedInToPlex) {
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
                 var state by remember { mutableStateOf("Request") }
                 androidx.compose.material3.OutlinedButton(enabled = state == "Request", modifier = Modifier.focusRing(ButtonShape), onClick = {
