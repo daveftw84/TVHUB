@@ -156,6 +156,13 @@
                 <action android:name="android.net.VpnService" />
             </intent-filter>
         </service>
+        <!-- Phone: passes voice requests and remote buttons from the TV Hub watch app to the TV. -->
+        <service android:name=".WatchRelayService" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/tvhub" />
+            </intent-filter>
+        </service>
         <!-- Launcher mode on Fire TV: the Home button opens TV Hub (turned on in Accessibility settings). -->
         <service
             android:name=".HomeButtonService"

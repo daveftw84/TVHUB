@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "TvHub"
 include(":app")
+include(":wear")   // the Wear OS watch app (voice and remote)

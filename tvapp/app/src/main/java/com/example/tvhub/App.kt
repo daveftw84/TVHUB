@@ -144,6 +144,34 @@ fun App() {
                 }
             }
 
+            // Said on a watch: a channel, something on Plex, a show on TV now, or a YouTube video.
+            LaunchedEffect(Voice.pending) {
+                val q = Voice.pending ?: return@LaunchedEffect
+                Voice.done()
+                val l = q.lowercase().removePrefix("play ").removePrefix("watch ").removePrefix("put on ").trim()
+                fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+                when {
+                    l == "home" || l == "go home" -> tab = Tab.HOME
+                    l == "guide" || l == "tv guide" -> tab = Tab.GUIDE
+                    l.endsWith(" on youtube") || l.startsWith("youtube ") -> {
+                        val term = l.removeSuffix(" on youtube").removePrefix("youtube ")
+                        tube.quickSearch(term).firstOrNull()?.let { tube.play(it); tab = Tab.YOUTUBE }
+                    }
+                    else -> {
+                        val want = norm(l)
+                        val ch = vm.channels.distinctBy { it.key }.let { list ->
+                            list.firstOrNull { norm(vm.nameOf(it)) == want } ?: list.firstOrNull { norm(it.name).contains(want) && want.length >= 3 }
+                        }
+                        if (ch != null) { vm.play(ch); phonePlayer = true; tab = Tab.LIVE; return@LaunchedEffect }
+                        val p = plex.quickSearch(l).firstOrNull()
+                        if (p != null) { plex.open(p); tab = Tab.LIBRARY; return@LaunchedEffect }
+                        val now = System.currentTimeMillis()
+                        vm.findAirings(l).firstOrNull { it.second.start <= now }?.let { (c, _) -> vm.play(c); phonePlayer = true; tab = Tab.LIVE; return@LaunchedEffect }
+                        tube.quickSearch(l).firstOrNull()?.let { tube.play(it); tab = Tab.YOUTUBE }
+                    }
+                }
+            }
+
             // A home screen shortcut opened a menu.
             LaunchedEffect(Shortcuts.pending) {
                 val target = Shortcuts.pending ?: return@LaunchedEffect

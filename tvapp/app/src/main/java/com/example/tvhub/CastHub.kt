@@ -215,6 +215,12 @@ object CastHub {
                 json(out, JSONObject().put("ok", true))
             }
             r.path.startsWith("/room/") -> room(r, out)
+            // Voice from a watch (via the phone): find it and play it.
+            r.path == "/voice" && r.method == "POST" -> {
+                val q = runCatching { JSONObject(r.body).optString("q") }.getOrDefault("").trim()
+                if (q.isNotEmpty()) main.post { Voice.pending = q }
+                json(out, JSONObject().put("ok", true))
+            }
             // Watch Together: the host's playback, and pause/play/seek from the group.
             r.path == "/together" -> json(out, Together.stateJson())
             r.path == "/together/control" && r.method == "POST" -> {

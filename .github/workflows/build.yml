@@ -30,7 +30,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: tvhub-debug-apk
-          path: "**/app-debug.apk"
+          path: |
+            **/app-debug.apk
+            **/wear-debug.apk
 
       # A public download link that always has the newest build (used in game invites):
       # https://github.com/daveftw84/TVHUB/releases/latest/download/tvhub.apk
@@ -41,4 +43,5 @@ jobs:
         run: |
           cp tvapp/app/build/outputs/apk/debug/app-debug.apk tvhub.apk
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "TV Hub (latest)" --notes "Newest TV Hub build. Install tvhub.apk on Android TV, Fire TV or a phone."
-          gh release upload latest tvhub.apk --clobber
+          cp tvapp/wear/build/outputs/apk/debug/wear-debug.apk tvhub-watch.apk
+          gh release upload latest tvhub.apk tvhub-watch.apk --clobber
