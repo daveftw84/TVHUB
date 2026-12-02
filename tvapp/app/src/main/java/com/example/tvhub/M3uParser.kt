@@ -15,9 +15,13 @@ data class Channel(
     val tvgId: String?,
     val archiveDays: Int = 0,            // catch-up: how many days back the provider keeps
     val catchupSource: String? = null,   // catch-up address template (see Catchup)
+    /** Unique id from the provider (Xtream Codes stream id), so channels that share a guide id stay separate. */
+    val uid: String? = null,
 ) {
-    /** Stable id used for favorites. */
-    val key: String get() = tvgId ?: name
+    /** Stable id used for favorites, order, hidden channels and watch history. Unique per channel. */
+    val key: String get() = uid ?: ((tvgId?.let { "$it|" } ?: "") + name + "|" + group)
+    /** The id older versions used (guide id or name), so saved favorites carry over. */
+    val legacyKey: String get() = tvgId ?: name
 }
 
 object M3uParser {

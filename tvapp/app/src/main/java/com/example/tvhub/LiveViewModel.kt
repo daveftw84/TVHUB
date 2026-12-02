@@ -210,9 +210,9 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     val groupName: String by derivedStateOf { groups.getOrElse(groupIndex) { "All" } }
     val visibleChannels: List<Channel> by derivedStateOf {
         when (groupName) {
-            "All" -> channels
-            "Favorites" -> channels.filter { it.key in favorites }
-            "Sports" -> channels.filter { Sports.isSportsChannel(it.name) || Sports.isSportsChannel(it.group) }
+            "All" -> channels.distinctBy { it.key }
+            "Favorites" -> channels.filter { it.key in favorites }.distinctBy { it.key }
+            "Sports" -> channels.filter { Sports.isSportsChannel(it.name) || Sports.isSportsChannel(it.group) }.distinctBy { it.key }
             else -> channels.filter { it.group == groupName }
         }
     }
@@ -249,7 +249,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                     if (pl.type == "xc") XtreamApi.liveChannels(xc, Opt.bool(Opt.FORCE_HLS, false)) else M3uParser.fetch(pl.url.trim())
                 }
                 groupIndex = if (Opt.bool("live_favorites_default", false) && favorites.isNotEmpty()) 1 else 0   // 1 = Favorites
-                log("Found ${allChannels.size} channels")
+                migrateKeys(allChannels)
+                log("Found ${allChannels.size} channels in ${allChannels.map { it.group }.distinct().size} groups")
                 Playlists.touched(app, pl.id)
                 markNew(allChannels)
                 (recentChannels.firstOrNull() ?: channels.firstOrNull())?.let { play(it, remember = false) }
@@ -275,6 +276,25 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         if (hours > 0) refreshPlaylistJob = viewModelScope.launch { delay(hours * HOUR); reload() }
     }
     private var refreshPlaylistJob: Job? = null
+
+    /** Older versions keyed channels by guide id or name, which mixed up channels sharing a guide id
+     *  (FHD / HD versions, game channels). Moves saved favorites, order, hidden channels and history to the new keys. */
+    private fun migrateKeys(list: List<Channel>) {
+        val keys = list.map { it.key }.toSet()
+        val byLegacy = list.groupBy { it.legacyKey }
+        fun one(k: String): List<String> = if (k in keys) listOf(k) else byLegacy[k]?.map { it.key }?.distinct() ?: listOf(k)
+        fun firstOnly(k: String): String = if (k in keys) k else byLegacy[k]?.firstOrNull()?.key ?: k
+        val fav = favorites.flatMap { one(it) }.toSet()
+        if (fav != favorites) { favorites = fav; prefs.favorites = fav }
+        val hid = hiddenChannels.flatMap { one(it) }.toSet()
+        if (hid != hiddenChannels) { hiddenChannels = hid; prefs.hiddenChannels = hid }
+        val ord = channelOrder.flatMap { one(it) }.distinct()
+        if (ord != channelOrder) { channelOrder = ord; prefs.channelOrder = ord }
+        val rec = recentKeys.map { firstOnly(it) }.distinct()
+        if (rec != recentKeys) { recentKeys = rec; prefs.recentChannels = rec }
+        val wt = watchTime.entries.groupBy({ firstOnly(it.key) }, { it.value }).mapValues { it.value.sum() }
+        if (wt != watchTime) { watchTime = wt; saveWatch() }
+    }
 
     /** Switches Live TV to another playlist. */
     fun usePlaylist(id: String) {

@@ -110,20 +110,31 @@ object XtreamApi {
         // The provider's own order: its category list, then its channel numbers.
         val catOrder = cats.keys.withIndex().associate { it.value to it.index }
         val arr = JSONArray(api(a, "get_live_streams"))
-        return (0 until arr.length()).map { arr.getJSONObject(it) }
-            .withIndex().sortedWith(compareBy<IndexedValue<JSONObject>>({ catOrder[it.value.optString("category_id")] ?: Int.MAX_VALUE },
-                { it.value.optString("num").toIntOrNull() ?: Int.MAX_VALUE }, { it.index })).map { it.value }
-            .mapNotNull { o ->
+        val streams = (0 until arr.length()).map { arr.getJSONObject(it) }
+        // Newer panels (XUI) list every category a channel is in ("category_ids"); show it in each, like TiviMate.
+        fun catIds(o: JSONObject): List<String> {
+            val many = o.optJSONArray("category_ids")?.let { ids -> (0 until ids.length()).map { ids.optString(it) } }
+                ?.filter { it.isNotEmpty() && it != "null" }.orEmpty()
+            val one = o.optString("category_id").takeIf { it.isNotEmpty() && it != "null" }
+            return (listOfNotNull(one) + many).distinct().ifEmpty { listOf("") }
+        }
+        return streams.withIndex()
+            .flatMap { (i, o) -> catIds(o).map { Triple(i, o, it) } }
+            .sortedWith(compareBy<Triple<Int, JSONObject, String>>({ catOrder[it.third] ?: Int.MAX_VALUE },
+                { it.second.optString("num").toIntOrNull() ?: Int.MAX_VALUE }, { it.first }))
+            .mapNotNull { (_, o, catId) ->
             val id = o.optString("stream_id").ifEmpty { return@mapNotNull null }
+            val group = cats[catId]?.trim()?.ifEmpty { null } ?: "Other"
             Channel(
                 name = o.optString("name").trim(),
                 url = "$host/live/${seg(a.user)}/${seg(a.pass)}/$id.$ext",
-                group = cats[o.optString("category_id")] ?: "Other",
+                group = group,
                 logo = o.optString("stream_icon").ifEmpty { null },
-                tvgId = o.optString("epg_channel_id").ifEmpty { null },
+                tvgId = o.optString("epg_channel_id").trim().ifEmpty { null },
                 archiveDays = if (o.optString("tv_archive") == "1") o.optString("tv_archive_duration").toIntOrNull() ?: 1 else 0,
                 // Xtream Codes catch-up: /timeshift/user/pass/minutes/start/stream.ts
                 catchupSource = "$host/timeshift/${seg(a.user)}/${seg(a.pass)}/{duration}/{xcstart}/$id.ts",
+                uid = "xc:$id",
             )
         }
     }
