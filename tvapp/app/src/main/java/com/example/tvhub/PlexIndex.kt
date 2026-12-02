@@ -46,6 +46,10 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_index.db", n
         writableDatabase.execSQL("INSERT OR REPLACE INTO meta(k, v) VALUES(?, ?)", arrayOf(key, value))
     }
 
+    /** Every movie or show in the saved list (for syncing with Trakt). */
+    fun allOfType(type: String): List<PlexItem> =
+        readableDatabase.rawQuery("SELECT $COLUMNS FROM items WHERE type = ?", arrayOf(type)).use { read(it) }
+
     fun count(lib: String? = null): Int {
         val sql = if (lib == null) "SELECT COUNT(*) FROM items" else "SELECT COUNT(*) FROM items WHERE lib = ?"
         return readableDatabase.rawQuery(sql, if (lib == null) null else arrayOf(lib)).use {

@@ -231,6 +231,11 @@ private fun TraktAccountSection(scope: kotlinx.coroutines.CoroutineScope) {
             Text("Signed in" + (TraktAccount.username?.let { " as $it" } ?: "") +
                 ". Your recommendations and watchlist appear on Library Home, and the Trakt page " +
                 "(Library > Trakt) has your calendar, watchlist, recommendations and history.")
+            // Plex <-> Trakt watched sync (like PlexTraktSync).
+            val plexVm: PlexViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+            Button(onClick = { plexVm.syncPlexTrakt() }, modifier = Modifier.focusRing(ButtonShape)) { Text("⇄ Sync watched: Plex ↔ Trakt") }
+            Text(plexVm.syncStatus ?: "Marks Trakt plays watched on Plex and adds Plex plays to Trakt. Also runs by itself once a day.",
+                style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { TraktAccount.setScrobble(ctx, !TraktAccount.scrobbleOn) },

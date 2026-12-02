@@ -263,6 +263,9 @@ fun TraktTitleSheet(vm: PlexViewModel, e: TraktEntry, item: PlexItem?, onClose: 
                     }
                     if (item == null) {
                         val c2 = LocalContext.current
+                        StreamingApps.all.filter { StreamingApps.installed(c2, it) != null }.forEach { app ->
+                            Action("▶  Watch on ${app.name}") { StreamingApps.search(c2, app, e.title)?.let { m -> android.widget.Toast.makeText(c2, m, android.widget.Toast.LENGTH_LONG).show() } }
+                        }
                         Action("🔎  Where to watch (streaming & stores)") {
                             val q = java.net.URLEncoder.encode(e.title, "UTF-8")
                             try { c2.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.justwatch.com/us/search?q=$q"))

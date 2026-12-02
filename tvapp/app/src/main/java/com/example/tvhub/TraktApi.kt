@@ -645,6 +645,42 @@ object TraktApi {
             entry(el, id, "$what · ${niceDate(el.optString("watched_at"))}")
         }
 
+    // --- Two-way watched sync with Plex (like PlexTraktSync) ---
+
+    /** Movies you've watched on Trakt. */
+    fun watchedMovies(clientId: String, token: String): List<TraktId> =
+        parseItems(JSONArray(get(clientId, "/sync/watched/movies", token)), "movies").map { it.second }
+
+    /** Shows you've watched on Trakt, with every watched (season, episode). */
+    fun watchedShows(clientId: String, token: String): List<Pair<TraktId, Set<Pair<Int, Int>>>> =
+        parseItems(JSONArray(get(clientId, "/sync/watched/shows", token)), "shows").map { (el, id) ->
+            val eps = HashSet<Pair<Int, Int>>()
+            el.optJSONArray("seasons")?.let { ss -> for (i in 0 until ss.length()) {
+                val s = ss.getJSONObject(i); val n = s.optInt("number")
+                s.optJSONArray("episodes")?.let { es -> for (j in 0 until es.length()) eps += n to es.getJSONObject(j).optInt("number") }
+            } }
+            id to eps
+        }
+
+    private fun idsJson(id: TraktId): JSONObject = JSONObject().apply {
+        id.imdb?.let { put("imdb", it) }; id.tmdb?.toIntOrNull()?.let { put("tmdb", it) }; id.tvdb?.toIntOrNull()?.let { put("tvdb", it) }
+    }
+
+    /** Adds plays to your Trakt history: movies, and episodes of shows. */
+    fun addHistory(clientId: String, token: String, movies: List<TraktId>, shows: Map<TraktId, Set<Pair<Int, Int>>>) {
+        movies.chunked(200).forEach { chunk ->
+            send(clientId, token, "/sync/history", JSONObject().put("movies", JSONArray(chunk.map { JSONObject().put("ids", idsJson(it)) })))
+        }
+        shows.entries.chunked(30).forEach { chunk ->
+            val arr = JSONArray(chunk.map { (show, eps) ->
+                JSONObject().put("ids", idsJson(show)).put("seasons", JSONArray(eps.groupBy { it.first }.map { (s, list) ->
+                    JSONObject().put("number", s).put("episodes", JSONArray(list.map { JSONObject().put("number", it.second) }))
+                }))
+            })
+            send(clientId, token, "/sync/history", JSONObject().put("shows", arr))
+        }
+    }
+
     // --- Changing your Trakt data ---
 
     private fun delete(clientId: String, token: String, path: String) {

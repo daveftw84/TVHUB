@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -250,6 +251,21 @@ fun HomeScreen(
             }
         }
 
+        // Netflix, Hulu, Prime Video, Crunchyroll...: one press away.
+        if (show(HomeCategory.STREAMING) && !Profiles.kids) item {
+            HubRow("Streaming Apps") {
+                items(StreamingApps.all, key = { "sa:" + it.name }) { a ->
+                    val have = remember(a.name) { StreamingApps.installed(ctx, a) != null }
+                    Box(Modifier.width(if (tv) 170.dp else 130.dp).aspectRatio(16f / 9f).focusRing(CardShape, 1.06f).clip(CardShape)
+                        .background(Color(a.color)).clickable { StreamingApps.open(ctx, a)?.let { m -> android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_SHORT).show() } },
+                        contentAlignment = Alignment.Center) {
+                        Text(a.name, color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
+                        if (!have) Text("Get", color = Color.White, style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x66000000)).padding(horizontal = 6.dp))
+                    }
+                }
+            }
+        }
         // Launcher mode: your other apps.
         if (show(HomeCategory.APPS) && launcherOn) item {
             HubRow("Apps", count = apps.size) {

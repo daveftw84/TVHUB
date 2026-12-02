@@ -1188,6 +1188,19 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
             }
         }
 
+        // Look it up elsewhere: IMDb, TVDB, Trakt, TMDB.
+        if (full.imdb != null || full.tvdb != null || full.tmdb != null) item {
+            val c3 = LocalContext.current
+            fun web(u: String) { try { c3.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }
+            val show = full.type == "show" || full.type == "episode"
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                full.imdb?.let { id -> DetailPill("IMDb") { web("https://www.imdb.com/title/$id/") } }
+                full.tvdb?.let { id -> DetailPill("TVDB") { web("https://thetvdb.com/dereferrer/${if (show) "series" else "movie"}/$id") } }
+                full.tmdb?.let { id -> DetailPill("TMDB") { web("https://www.themoviedb.org/${if (show) "tv" else "movie"}/$id") } }
+                (full.imdb ?: full.tmdb)?.let { id -> DetailPill("Trakt") { web("https://trakt.tv/search/${if (full.imdb != null) "imdb" else "tmdb"}/$id") } }
+            }
+        }
+
         // On Live TV: channels showing this now or soon (watch, or set a reminder).
         if (full.type == "show" || full.type == "movie" || full.type == "episode") item {
             val live: LiveViewModel = androidx.lifecycle.viewmodel.compose.viewModel()

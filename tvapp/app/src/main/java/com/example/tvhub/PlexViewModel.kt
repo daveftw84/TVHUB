@@ -509,6 +509,68 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // --- Plex <-> Trakt watched sync (what PlexTraktSync does, from the app) ---
+
+    var syncStatus by mutableStateOf<String?>(null)
+        private set
+    private var syncJob: Job? = null
+
+    /**
+     * Makes Plex and Trakt agree on what you've watched: Trakt plays are marked watched on Plex, and
+     * Plex plays Trakt doesn't have are added to your Trakt history. Movies and every episode of shows on Plex.
+     */
+    fun syncPlexTrakt(toPlex: Boolean = true, toTrakt: Boolean = true) {
+        val s = server ?: run { syncStatus = "Sign in to Plex first."; return }
+        val ctx = getApplication<Application>()
+        if (syncJob?.isActive == true) return
+        syncJob = viewModelScope.launch {
+            val r = io {
+                val key = traktKey()
+                val token = TraktAccount.token(ctx) ?: throw IllegalStateException("Sign in to Trakt first.")
+                fun idKey(i: TraktId) = listOfNotNull(i.imdb, i.tmdb?.let { "tmdb:$it" }, i.tvdb?.let { "tvdb:$it" })
+                fun plexKeys(p: PlexItem) = listOfNotNull(p.imdb, p.tmdb?.let { "tmdb:$it" }, p.tvdb?.let { "tvdb:$it" })
+                var toPlexN = 0; var toTraktN = 0
+                // Movies
+                syncStatus = "Movies: reading Trakt…"
+                val traktMovies = TraktApi.watchedMovies(key, token).flatMap { idKey(it) }.toSet()
+                val plexMovies = index.allOfType("movie")
+                val addMovies = ArrayList<TraktId>()
+                for (m in plexMovies) {
+                    val keys = plexKeys(m); if (keys.isEmpty()) continue
+                    val onTrakt = keys.any { it in traktMovies }
+                    if (toPlex && onTrakt && m.viewCount == 0) { runCatching { PlexApi.setWatched(s, clientId, m.ratingKey ?: return@runCatching, true) }; toPlexN++ }
+                    if (toTrakt && !onTrakt && m.viewCount > 0) addMovies += TraktId(m.title, m.imdb, m.tmdb, m.tvdb, false)
+                }
+                // Shows
+                syncStatus = "Shows: reading Trakt…"
+                val traktShows = TraktApi.watchedShows(key, token)
+                val byKey = HashMap<String, Pair<TraktId, Set<Pair<Int, Int>>>>()
+                traktShows.forEach { p -> idKey(p.first).forEach { k -> byKey[k] = p } }
+                val plexShows = index.allOfType("show")
+                val addShows = HashMap<TraktId, Set<Pair<Int, Int>>>()
+                plexShows.forEachIndexed { i, show ->
+                    if (show.viewedLeafCount == 0 && plexKeys(show).none { it in byKey }) return@forEachIndexed   // nothing to do
+                    syncStatus = "Shows: ${i + 1} of ${plexShows.size} · ${show.title}"
+                    val trakt = plexKeys(show).firstNotNullOfOrNull { byKey[it] }?.second.orEmpty()
+                    val leaves = runCatching { PlexApi.page(s, clientId, "/library/metadata/${show.ratingKey}/allLeaves", 0, 3000).items }.getOrNull() ?: return@forEachIndexed
+                    val missing = HashSet<Pair<Int, Int>>()
+                    for (ep in leaves) {
+                        val se = ep.season to ep.index
+                        if (toPlex && se in trakt && ep.viewCount == 0) { runCatching { PlexApi.setWatched(s, clientId, ep.ratingKey ?: return@runCatching, true) }; toPlexN++ }
+                        if (toTrakt && se !in trakt && ep.viewCount > 0) missing += se
+                    }
+                    if (missing.isNotEmpty()) addShows[TraktId(show.title, show.imdb, show.tmdb, show.tvdb, true)] = missing
+                }
+                syncStatus = "Sending to Trakt…"
+                if (toTrakt) { TraktApi.addHistory(key, token, addMovies, addShows); toTraktN = addMovies.size + addShows.values.sumOf { it.size } }
+                "Synced ✓ · $toPlexN marked watched on Plex · $toTraktN added to Trakt"
+            }
+            syncStatus = r.getOrElse { "Sync failed: ${it.message}" }
+            prefs.edit().putLong("trakt_sync_at", System.currentTimeMillis()).apply()
+            refreshHome()
+        }
+    }
+
     /** "My own files" open on the Library home. */
     var showMyFiles by mutableStateOf(false)
 
@@ -630,6 +692,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     hubCalendar = emptyList()
                 }
+                // Plex <-> Trakt watched sync once a day.
+                if (token != null && System.currentTimeMillis() - prefs.getLong("trakt_sync_at", 0) > 24 * 3_600_000L && index.count() > 0) syncPlexTrakt()
                 // New episodes first, then what's airing soon, then movies coming soon.
                 if (token != null) loadEpisodeRows(key, token) else { hubNewEpisodes = emptyList(); hubUpcoming = emptyList() }
                 if (key.isNotEmpty()) loadComingSoon(key, token)
