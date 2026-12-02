@@ -20,14 +20,9 @@ jobs:
         with:
           gradle-version: 8.9
 
-      - name: Unpack project if it was uploaded as a zip
-        run: |
-          if [ -f tvhub-scaffold.zip ]; then unzip -q -o tvhub-scaffold.zip; fi
-
       - name: Build debug APK
-        run: |
-          if [ -d tvapp ]; then cd tvapp; fi
-          gradle assembleDebug --stacktrace
+        working-directory: tvapp
+        run: gradle assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:

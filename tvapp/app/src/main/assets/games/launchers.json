@@ -1,0 +1,818 @@
+[
+  {
+    "id": "builtin",
+    "name": "Built-in player",
+    "packages": [],
+    "activity": "",
+    "action": "",
+    "categories": [],
+    "extras": [],
+    "flags": []
+  },
+  {
+    "id": "retroarch",
+    "name": "RetroArch",
+    "packages": [
+      "com.retroarch.aarch64",
+      "com.retroarch",
+      "com.retroarch.ra32"
+    ],
+    "activity": "com.retroarch.browser.retroactivity.RetroActivityFuture",
+    "action": "android.intent.action.MAIN",
+    "categories": [
+      "android.intent.category.LAUNCHER"
+    ],
+    "extras": [
+      {
+        "type": "string",
+        "key": "ROM",
+        "value": "{rom}"
+      },
+      {
+        "type": "string",
+        "key": "LIBRETRO",
+        "value": "{core}"
+      },
+      {
+        "type": "string",
+        "key": "CONFIGFILE",
+        "value": "{cfg}"
+      },
+      {
+        "type": "string",
+        "key": "QUITFOCUS",
+        "value": ""
+      }
+    ],
+    "flags": [
+      "clear_top",
+      "clear_task"
+    ]
+  },
+  {
+    "id": "open_with",
+    "name": "Choose app each time (Open with)",
+    "packages": [],
+    "activity": "",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [],
+    "flags": []
+  },
+  {
+    "id": "dolphin_wii_gamecube",
+    "name": "Dolphin (Wii/Gamecube)",
+    "packages": [
+      "org.dolphinemu.dolphinemu"
+    ],
+    "activity": "org.dolphinemu.dolphinemu.ui.main.MainActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "AutoStartFile",
+        "value": "{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "2600_emu_atari_2600",
+    "name": "2600.EMU (Atari 2600)",
+    "packages": [
+      "com.explusalpha.A2600Emu"
+    ],
+    "activity": "com.imagine.BaseActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "ataroid_atari_2600",
+    "name": "Ataroid (Atari 2600)",
+    "packages": [
+      "com.androidemu.atari"
+    ],
+    "activity": "com.androidemu.atari.EmulatorActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "c64_emu_commodore_64",
+    "name": "C64.EMU (Commodore 64)",
+    "packages": [
+      "com.explusalpha.C64Emu"
+    ],
+    "activity": "com.imagine.BaseActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "drastic_nintendo_ds",
+    "name": "DraStic (Nintendo DS)",
+    "packages": [
+      "com.dsemu.drastic"
+    ],
+    "activity": "com.dsemu.drastic.DraSticActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [
+      "android.intent.category.LAUNCHER"
+    ],
+    "extras": [
+      {
+        "type": "string",
+        "key": "GAMEPATH",
+        "value": "{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "epsxe_ps1",
+    "name": "ePSXe (PS1)",
+    "packages": [
+      "com.epsxe.ePSXe"
+    ],
+    "activity": "com.epsxe.ePSXe.ePSXe",
+    "action": "android.intent.action.MAIN",
+    "categories": [
+      "android.intent.category.LAUNCHER"
+    ],
+    "extras": [
+      {
+        "type": "string",
+        "key": "com.epsxe.ePSXe.isoName",
+        "value": "{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "gameboid_gba",
+    "name": "GameBoid (GBA)",
+    "packages": [
+      "com.androidemu.gba"
+    ],
+    "activity": "com.androidemu.gba.EmulatorActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "gba_emu_gba",
+    "name": "GBA.EMU (GBA)",
+    "packages": [
+      "com.explusalpha.GbaEmu"
+    ],
+    "activity": "com.imagine.BaseActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "gbc_emu_gbc",
+    "name": "GBC.EMU (GBC)",
+    "packages": [
+      "com.explusalpha.GbcEmu"
+    ],
+    "activity": "com.imagine.BaseActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "gbcoid_gbc",
+    "name": "GBCoid (GBC)",
+    "packages": [
+      "com.androidemu.gbc"
+    ],
+    "activity": "com.androidemu.gbc.EmulatorActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "gearoid_sega_gg",
+    "name": "Gearoid (Sega GG)",
+    "packages": [
+      "com.androidemu.gg"
+    ],
+    "activity": "com.androidemu.gg.EmulatorActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "gensoid_sega_gen",
+    "name": "Gensoid (Sega Gen)",
+    "packages": [
+      "com.androidemu.gens"
+    ],
+    "activity": "com.androidemu.gens.EmulatorActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "mame4droid_arcade_0_139u1",
+    "name": "MAME4droid (Arcade 0.139u1)",
+    "packages": [
+      "com.seleuco.mame4droid"
+    ],
+    "activity": "com.seleuco.mame4droid.MAME4droid",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "md_emu_sega_md",
+    "name": "MD.EMU (Sega MD)",
+    "packages": [
+      "com.explusalpha.MdEmu"
+    ],
+    "activity": "com.imagine.BaseActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "msx_emu_msx",
+    "name": "MSX.EMU (MSX)",
+    "packages": [
+      "com.explusalpha.MsxEmu"
+    ],
+    "activity": "com.imagine.BaseActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "mupen64plus_ae_free_non_root_n64",
+    "name": "Mupen64Plus AE Free Non-Root (N64)",
+    "packages": [
+      "paulscode.android.mupen64plus.free"
+    ],
+    "activity": "paulscode.android.mupen64plusae.MainActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "mupen64plus_fz_n64",
+    "name": "Mupen64Plus FZ (N64)",
+    "packages": [
+      "org.mupen64plusae.v3.fzurita"
+    ],
+    "activity": "paulscode.android.mupen64plusae.SplashActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "my_boy_gba",
+    "name": "My Boy (GBA)",
+    "packages": [
+      "com.fastemulator.gba"
+    ],
+    "activity": "com.fastemulator.gba.EmulatorActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "n64oid_n64",
+    "name": "N64oid (N64)",
+    "packages": [
+      "com.androidemu.n64"
+    ],
+    "activity": "com.androidemu.n64.EmulatorActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "neo_emu_neo_geo",
+    "name": "NEO.EMU (Neo Geo)",
+    "packages": [
+      "com.explusalpha.NeoEmu"
+    ],
+    "activity": "com.imagine.BaseActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "nes_emu_nes",
+    "name": "NES.EMU (NES)",
+    "packages": [
+      "com.explusalpha.NesEmu"
+    ],
+    "activity": "com.imagine.BaseActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "nesoid_nes",
+    "name": "NESoid (NES)",
+    "packages": [
+      "com.androidemu.nes"
+    ],
+    "activity": "com.androidemu.nes.EmulatorActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "ngp_emu_ngp",
+    "name": "NGP.EMU (NGP)",
+    "packages": [
+      "com.explusalpha.NgpEmu"
+    ],
+    "activity": "com.imagine.BaseActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "pce_emu_pce_tg16",
+    "name": "PCE.EMU (PCE/TG16)",
+    "packages": [
+      "com.PceEmu"
+    ],
+    "activity": "com.imagine.BaseActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "ppsspp_psp",
+    "name": "PPSSPP (PSP)",
+    "packages": [
+      "org.ppsspp.ppsspp"
+    ],
+    "activity": "org.ppsspp.ppsspp.PpssppActivity",
+    "action": "",
+    "categories": [],
+    "extras": [
+      {
+        "type": "string",
+        "key": "org.ppsspp.ppsspp.Shortcuts",
+        "value": "{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "reicast_dreamcast",
+    "name": "Reicast (Dreamcast)",
+    "packages": [
+      "com.reicast.emulator"
+    ],
+    "activity": "com.reicast.emulator.GL2JNIActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "retroarch_launch_app_only",
+    "name": "RetroArch Launch App Only",
+    "packages": [
+      "com.retroarch"
+    ],
+    "activity": "com.retroarch.browser.retroactivity.RetroActivityFuture",
+    "action": "android.intent.action.MAIN",
+    "categories": [
+      "android.intent.category.LAUNCHER"
+    ],
+    "extras": [
+      {
+        "type": "string",
+        "key": "CONFIGFILE",
+        "value": "{cfg}"
+      },
+      {
+        "type": "string",
+        "key": "IME",
+        "value": "com.android.inputmethod.latin/.LatinIME"
+      }
+    ],
+    "flags": [
+      "clear_task",
+      "clear_top",
+      "no_history"
+    ]
+  },
+  {
+    "id": "snes9x_ex_snes",
+    "name": "Snes9x EX+ (SNES)",
+    "packages": [
+      "com.explusalpha.Snes9xPlus"
+    ],
+    "activity": "com.imagine.BaseActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "snesoid_snes",
+    "name": "SNesoid (SNES)",
+    "packages": [
+      "com.androidemu.snes"
+    ],
+    "activity": "com.androidemu.snes.EmulatorActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "supergnes_lite_snes",
+    "name": "SuperGNES lite (SNES)",
+    "packages": [
+      "com.bubblezapgames.supergnes_lite"
+    ],
+    "activity": "com.bubblezapgames.supergnes_lite.SuperGNES",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "Uri",
+        "value": "file://{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "uae4arm_amiga",
+    "name": "UAE4ARM (Amiga)",
+    "packages": [
+      "atua.anddev.uae4arm"
+    ],
+    "activity": "atua.anddev.uae4arm.MainActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [
+      {
+        "type": "string",
+        "key": "v",
+        "value": "{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "uae4droid_amiga",
+    "name": "UAE4droid (Amiga)",
+    "packages": [
+      "org.ab.uae"
+    ],
+    "activity": "org.ab.uae.StartActivity",
+    "action": "android.intent.action.MAIN",
+    "categories": [
+      "android.intent.category.LAUNCHER"
+    ],
+    "extras": [
+      {
+        "type": "string",
+        "key": "v",
+        "value": "{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "uoyabause_saturn",
+    "name": "uoYabause (Saturn)",
+    "packages": [
+      "org.uoyabause.android"
+    ],
+    "activity": "org.uoyabause.android.Yabause",
+    "action": "android.intent.action.MAIN",
+    "categories": [
+      "android.intent.category.LAUNCHER"
+    ],
+    "extras": [
+      {
+        "type": "string",
+        "key": "org.uoyabause.android.FileNameEx",
+        "value": "{rom}"
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "melonds",
+    "name": "melonDS",
+    "packages": [
+      "me.magnum.melonds"
+    ],
+    "activity": "me.magnum.melonds.ui.emulator.EmulatorActivity",
+    "action": "me.magnum.melonds.LAUNCH_ROM",
+    "categories": [],
+    "extras": [
+      {
+        "type": "uri",
+        "key": "uri",
+        "value": "{rom_uri}"
+      }
+    ],
+    "flags": [
+      "clear_task",
+      "no_history"
+    ]
+  },
+  {
+    "id": "duckstation",
+    "name": "DuckStation",
+    "packages": [
+      "com.github.stenzek.duckstation"
+    ],
+    "activity": "com.github.stenzek.duckstation.EmulationActivity",
+    "action": "android.intent.action.MAIN",
+    "categories": [],
+    "extras": [
+      {
+        "type": "string",
+        "key": "bootPath",
+        "value": "{rom}"
+      },
+      {
+        "type": "bool",
+        "key": "resumeState",
+        "value": "false"
+      }
+    ],
+    "flags": [
+      "clear_task",
+      "no_history"
+    ]
+  },
+  {
+    "id": "pizza_boy_gba",
+    "name": "Pizza Boy GBA",
+    "packages": [
+      "it.dbtecno.pizzaboygbapro",
+      "it.dbtecno.pizzaboygba"
+    ],
+    "activity": "{pkg}.MainActivity",
+    "action": "android.intent.action.MAIN",
+    "categories": [],
+    "extras": [
+      {
+        "type": "string",
+        "key": "rom_uri",
+        "value": "{rom_uri}"
+      }
+    ],
+    "flags": [
+      "clear_task",
+      "no_history"
+    ]
+  },
+  {
+    "id": "pizza_boy_gb",
+    "name": "Pizza Boy GB",
+    "packages": [
+      "it.dbtecno.pizzaboypro",
+      "it.dbtecno.pizzaboy"
+    ],
+    "activity": "{pkg}.MainActivity",
+    "action": "android.intent.action.MAIN",
+    "categories": [],
+    "extras": [
+      {
+        "type": "string",
+        "key": "rom_uri",
+        "value": "{rom_uri}"
+      }
+    ],
+    "flags": [
+      "clear_task",
+      "no_history"
+    ]
+  },
+  {
+    "id": "nethersx2",
+    "name": "NetherSX2 / AetherSX2",
+    "packages": [
+      "xyz.aethersx2.android"
+    ],
+    "activity": "xyz.aethersx2.android.EmulationActivity",
+    "action": "android.intent.action.MAIN",
+    "categories": [],
+    "extras": [
+      {
+        "type": "string",
+        "key": "bootPath",
+        "value": "{rom_uri}"
+      }
+    ],
+    "flags": [
+      "clear_task",
+      "no_history"
+    ]
+  },
+  {
+    "id": "flycast",
+    "name": "Flycast",
+    "packages": [
+      "com.flycast.emulator"
+    ],
+    "activity": "com.flycast.emulator.MainActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [],
+    "data": "{rom_file}",
+    "flags": [
+      "clear_task"
+    ]
+  },
+  {
+    "id": "ppsspp",
+    "name": "PPSSPP",
+    "packages": [
+      "org.ppsspp.ppssppgold",
+      "org.ppsspp.ppsspp"
+    ],
+    "activity": "org.ppsspp.ppsspp.PpssppActivity",
+    "action": "android.intent.action.VIEW",
+    "categories": [],
+    "extras": [],
+    "data": "{rom_uri}",
+    "flags": [
+      "clear_task"
+    ]
+  }
+]

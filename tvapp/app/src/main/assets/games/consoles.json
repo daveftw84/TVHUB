@@ -1,0 +1,581 @@
+[
+  {
+    "id": "nes",
+    "name": "Nintendo Entertainment System",
+    "maker": "Nintendo",
+    "year": 1983,
+    "libretro": "Nintendo - Nintendo Entertainment System",
+    "exts": [
+      "nes",
+      "unf",
+      "unif",
+      "fds"
+    ],
+    "aliases": [
+      "nes",
+      "famicom"
+    ],
+    "launcher": "builtin",
+    "core": "fceumm_libretro_android.so",
+    "post_process": "none",
+    "description": "Nintendo's 8-bit home console, sold as the Famicom in Japan.",
+    "logo": "",
+    "builtin": "fceumm"
+  },
+  {
+    "id": "snes",
+    "name": "Super Nintendo",
+    "maker": "Nintendo",
+    "year": 1990,
+    "libretro": "Nintendo - Super Nintendo Entertainment System",
+    "exts": [
+      "sfc",
+      "smc"
+    ],
+    "aliases": [
+      "snes",
+      "supernintendo",
+      "superfamicom",
+      "sfc"
+    ],
+    "launcher": "builtin",
+    "core": "snes9x_libretro_android.so",
+    "post_process": "none",
+    "description": "Nintendo's 16-bit console, the Super Famicom in Japan.",
+    "logo": "",
+    "builtin": "snes9x"
+  },
+  {
+    "id": "n64",
+    "name": "Nintendo 64",
+    "maker": "Nintendo",
+    "year": 1996,
+    "libretro": "Nintendo - Nintendo 64",
+    "exts": [
+      "n64",
+      "z64",
+      "v64"
+    ],
+    "aliases": [
+      "n64",
+      "nintendo64"
+    ],
+    "launcher": "builtin",
+    "core": "mupen64plus_next_gles3_libretro_android.so",
+    "post_process": "none",
+    "description": "Nintendo's first console built for 3D games, with an analog stick controller.",
+    "logo": "",
+    "builtin": "mupen64plus_next_gles3"
+  },
+  {
+    "id": "gamecube",
+    "name": "GameCube",
+    "maker": "Nintendo",
+    "year": 2001,
+    "libretro": "Nintendo - GameCube",
+    "exts": [
+      "gcm",
+      "rvz",
+      "gcz"
+    ],
+    "aliases": [
+      "gamecube",
+      "gc",
+      "ngc"
+    ],
+    "launcher": "dolphin_wii_gamecube",
+    "core": "",
+    "post_process": "none",
+    "description": "Nintendo's disc-based console that followed the Nintendo 64. Best played with the Dolphin emulator.",
+    "logo": "",
+    "builtin": ""
+  },
+  {
+    "id": "wii",
+    "name": "Wii",
+    "maker": "Nintendo",
+    "year": 2006,
+    "libretro": "Nintendo - Wii",
+    "exts": [
+      "wbfs",
+      "wad"
+    ],
+    "aliases": [
+      "wii"
+    ],
+    "launcher": "dolphin_wii_gamecube",
+    "core": "",
+    "post_process": "none",
+    "description": "Nintendo's motion-control console. Best played with the Dolphin emulator.",
+    "logo": "",
+    "builtin": ""
+  },
+  {
+    "id": "gb",
+    "name": "Game Boy",
+    "maker": "Nintendo",
+    "year": 1989,
+    "libretro": "Nintendo - Game Boy",
+    "exts": [
+      "gb"
+    ],
+    "aliases": [
+      "gb",
+      "gameboy"
+    ],
+    "launcher": "builtin",
+    "core": "gambatte_libretro_android.so",
+    "post_process": "none",
+    "description": "Nintendo's original handheld.",
+    "logo": "",
+    "builtin": "gambatte"
+  },
+  {
+    "id": "gbc",
+    "name": "Game Boy Color",
+    "maker": "Nintendo",
+    "year": 1998,
+    "libretro": "Nintendo - Game Boy Color",
+    "exts": [
+      "gbc"
+    ],
+    "aliases": [
+      "gbc",
+      "gameboycolor"
+    ],
+    "launcher": "builtin",
+    "core": "gambatte_libretro_android.so",
+    "post_process": "none",
+    "description": "The colour-screen successor to the Game Boy.",
+    "logo": "",
+    "builtin": "gambatte"
+  },
+  {
+    "id": "gba",
+    "name": "Game Boy Advance",
+    "maker": "Nintendo",
+    "year": 2001,
+    "libretro": "Nintendo - Game Boy Advance",
+    "exts": [
+      "gba"
+    ],
+    "aliases": [
+      "gba",
+      "gameboyadvance"
+    ],
+    "launcher": "builtin",
+    "core": "mgba_libretro_android.so",
+    "post_process": "none",
+    "description": "Nintendo's 32-bit handheld.",
+    "logo": "",
+    "builtin": "mgba"
+  },
+  {
+    "id": "nds",
+    "name": "Nintendo DS",
+    "maker": "Nintendo",
+    "year": 2004,
+    "libretro": "Nintendo - Nintendo DS",
+    "exts": [
+      "nds"
+    ],
+    "aliases": [
+      "nds",
+      "ds",
+      "nintendods"
+    ],
+    "launcher": "builtin",
+    "core": "melonds_libretro_android.so",
+    "post_process": "none",
+    "description": "Nintendo's dual-screen handheld with a touch screen.",
+    "logo": "",
+    "builtin": "melonds"
+  },
+  {
+    "id": "sms",
+    "name": "Master System",
+    "maker": "Sega",
+    "year": 1985,
+    "libretro": "Sega - Master System - Mark III",
+    "exts": [
+      "sms"
+    ],
+    "aliases": [
+      "sms",
+      "mastersystem",
+      "segamastersystem"
+    ],
+    "launcher": "builtin",
+    "core": "genesis_plus_gx_libretro_android.so",
+    "post_process": "none",
+    "description": "Sega's 8-bit home console.",
+    "logo": "",
+    "builtin": "genesis_plus_gx"
+  },
+  {
+    "id": "genesis",
+    "name": "Genesis / Mega Drive",
+    "maker": "Sega",
+    "year": 1988,
+    "libretro": "Sega - Mega Drive - Genesis",
+    "exts": [
+      "md",
+      "gen",
+      "smd"
+    ],
+    "aliases": [
+      "genesis",
+      "megadrive",
+      "md",
+      "genesisslashmegadrive"
+    ],
+    "launcher": "builtin",
+    "core": "genesis_plus_gx_libretro_android.so",
+    "post_process": "none",
+    "description": "Sega's 16-bit console, the Mega Drive outside North America.",
+    "logo": "",
+    "builtin": "genesis_plus_gx"
+  },
+  {
+    "id": "gamegear",
+    "name": "Game Gear",
+    "maker": "Sega",
+    "year": 1990,
+    "libretro": "Sega - Game Gear",
+    "exts": [
+      "gg"
+    ],
+    "aliases": [
+      "gg",
+      "gamegear",
+      "segagamegear"
+    ],
+    "launcher": "builtin",
+    "core": "genesis_plus_gx_libretro_android.so",
+    "post_process": "none",
+    "description": "Sega's colour handheld.",
+    "logo": "",
+    "builtin": "genesis_plus_gx"
+  },
+  {
+    "id": "segacd",
+    "name": "Sega CD",
+    "maker": "Sega",
+    "year": 1991,
+    "libretro": "Sega - Mega-CD - Sega CD",
+    "exts": [
+      "chd"
+    ],
+    "aliases": [
+      "segacd",
+      "megacd"
+    ],
+    "launcher": "builtin",
+    "core": "genesis_plus_gx_libretro_android.so",
+    "post_process": "unzip",
+    "description": "CD add-on for the Genesis / Mega Drive.",
+    "logo": "",
+    "builtin": "genesis_plus_gx"
+  },
+  {
+    "id": "saturn",
+    "name": "Saturn",
+    "maker": "Sega",
+    "year": 1994,
+    "libretro": "Sega - Saturn",
+    "exts": [
+      "chd"
+    ],
+    "aliases": [
+      "saturn"
+    ],
+    "launcher": "retroarch",
+    "core": "yabasanshiro_libretro_android.so",
+    "post_process": "unzip",
+    "description": "Sega's 32-bit disc-based console.",
+    "logo": "",
+    "builtin": ""
+  },
+  {
+    "id": "dreamcast",
+    "name": "Dreamcast",
+    "maker": "Sega",
+    "year": 1998,
+    "libretro": "Sega - Dreamcast",
+    "exts": [
+      "gdi",
+      "cdi",
+      "chd"
+    ],
+    "aliases": [
+      "dreamcast",
+      "dc"
+    ],
+    "launcher": "retroarch",
+    "core": "flycast_libretro_android.so",
+    "post_process": "unzip",
+    "description": "Sega's last home console.",
+    "logo": "",
+    "builtin": ""
+  },
+  {
+    "id": "psx",
+    "name": "PlayStation",
+    "maker": "Sony",
+    "year": 1994,
+    "libretro": "Sony - PlayStation",
+    "exts": [
+      "cue",
+      "chd",
+      "pbp"
+    ],
+    "aliases": [
+      "psx",
+      "ps1",
+      "playstation",
+      "ps"
+    ],
+    "launcher": "builtin",
+    "core": "pcsx_rearmed_libretro_android.so",
+    "post_process": "unzip",
+    "description": "Sony's first console.",
+    "logo": "",
+    "builtin": "pcsx_rearmed"
+  },
+  {
+    "id": "ps2",
+    "name": "PlayStation 2",
+    "maker": "Sony",
+    "year": 2000,
+    "libretro": "Sony - PlayStation 2",
+    "exts": [
+      "iso",
+      "chd"
+    ],
+    "aliases": [
+      "ps2",
+      "playstation2"
+    ],
+    "launcher": "nethersx2",
+    "core": "",
+    "post_process": "none",
+    "description": "Sony's best-selling console. Needs a standalone emulator on Android.",
+    "logo": "",
+    "builtin": ""
+  },
+  {
+    "id": "psp",
+    "name": "PlayStation Portable",
+    "maker": "Sony",
+    "year": 2004,
+    "libretro": "Sony - PlayStation Portable",
+    "exts": [
+      "cso",
+      "iso"
+    ],
+    "aliases": [
+      "psp"
+    ],
+    "launcher": "ppsspp",
+    "core": "ppsspp_libretro_android.so",
+    "post_process": "none",
+    "description": "Sony's first handheld.",
+    "logo": "",
+    "builtin": ""
+  },
+  {
+    "id": "atari2600",
+    "name": "Atari 2600",
+    "maker": "Atari",
+    "year": 1977,
+    "libretro": "Atari - 2600",
+    "exts": [
+      "a26"
+    ],
+    "aliases": [
+      "atari2600",
+      "a2600",
+      "2600"
+    ],
+    "launcher": "builtin",
+    "core": "stella_libretro_android.so",
+    "post_process": "none",
+    "description": "Atari's cartridge console that made home video games mainstream.",
+    "logo": "",
+    "builtin": "stella"
+  },
+  {
+    "id": "lynx",
+    "name": "Atari Lynx",
+    "maker": "Atari",
+    "year": 1989,
+    "libretro": "Atari - Lynx",
+    "exts": [
+      "lnx"
+    ],
+    "aliases": [
+      "lynx"
+    ],
+    "launcher": "builtin",
+    "core": "handy_libretro_android.so",
+    "post_process": "none",
+    "description": "Atari's colour handheld.",
+    "logo": "",
+    "builtin": "handy"
+  },
+  {
+    "id": "pce",
+    "name": "PC Engine / TurboGrafx-16",
+    "maker": "NEC",
+    "year": 1987,
+    "libretro": "NEC - PC Engine - TurboGrafx 16",
+    "exts": [
+      "pce"
+    ],
+    "aliases": [
+      "pce",
+      "pcengine",
+      "turbografx",
+      "tg16",
+      "turbografx161",
+      "turbografx16"
+    ],
+    "launcher": "builtin",
+    "core": "mednafen_pce_fast_libretro_android.so",
+    "post_process": "none",
+    "description": "NEC and Hudson's console, the TurboGrafx-16 in North America.",
+    "logo": "",
+    "builtin": "mednafen_pce_fast"
+  },
+  {
+    "id": "ngp",
+    "name": "Neo Geo Pocket",
+    "maker": "SNK",
+    "year": 1998,
+    "libretro": "SNK - Neo Geo Pocket Color",
+    "exts": [
+      "ngp",
+      "ngc"
+    ],
+    "aliases": [
+      "ngp",
+      "ngpc",
+      "neogeopocket",
+      "neogeopocketcolor"
+    ],
+    "launcher": "retroarch",
+    "core": "mednafen_ngp_libretro_android.so",
+    "post_process": "none",
+    "description": "SNK's handheld.",
+    "logo": "",
+    "builtin": ""
+  },
+  {
+    "id": "arcade",
+    "name": "Arcade",
+    "maker": "Various",
+    "year": 1978,
+    "libretro": "MAME",
+    "exts": [],
+    "aliases": [
+      "arcade",
+      "mame",
+      "fba",
+      "fbneo",
+      "neogeo"
+    ],
+    "launcher": "builtin",
+    "core": "mame2003_plus_libretro_android.so",
+    "post_process": "none",
+    "description": "Arcade machines. Arcade games stay zipped; the zip name must match what the core expects.",
+    "logo": "",
+    "builtin": "fbneo"
+  },
+  {
+    "id": "dos",
+    "name": "MS-DOS",
+    "maker": "Microsoft",
+    "year": 1981,
+    "libretro": "DOS",
+    "exts": [
+      "dosz",
+      "exe"
+    ],
+    "aliases": [
+      "dos",
+      "msdos"
+    ],
+    "launcher": "retroarch",
+    "core": "dosbox_pure_libretro_android.so",
+    "post_process": "none",
+    "description": "IBM PC compatible games. DOSBox Pure runs zipped games directly.",
+    "logo": "",
+    "builtin": ""
+  },
+  {
+    "id": "c64",
+    "name": "Commodore 64",
+    "maker": "Commodore",
+    "year": 1982,
+    "libretro": "Commodore - 64",
+    "exts": [
+      "d64",
+      "t64",
+      "prg",
+      "crt"
+    ],
+    "aliases": [
+      "c64",
+      "commodore64"
+    ],
+    "launcher": "retroarch",
+    "core": "vice_x64_libretro_android.so",
+    "post_process": "none",
+    "description": "Commodore's 8-bit home computer.",
+    "logo": "",
+    "builtin": ""
+  },
+  {
+    "id": "amiga",
+    "name": "Amiga",
+    "maker": "Commodore",
+    "year": 1985,
+    "libretro": "Commodore - Amiga",
+    "exts": [
+      "adf",
+      "hdf",
+      "lha"
+    ],
+    "aliases": [
+      "amiga"
+    ],
+    "launcher": "retroarch",
+    "core": "puae_libretro_android.so",
+    "post_process": "none",
+    "description": "Commodore's 16-bit home computer.",
+    "logo": "",
+    "builtin": ""
+  },
+  {
+    "id": "msx",
+    "name": "MSX",
+    "maker": "Various",
+    "year": 1983,
+    "libretro": "Microsoft - MSX",
+    "exts": [
+      "mx1",
+      "mx2",
+      "rom"
+    ],
+    "aliases": [
+      "msx",
+      "msx2"
+    ],
+    "launcher": "retroarch",
+    "core": "bluemsx_libretro_android.so",
+    "post_process": "none",
+    "description": "A shared home-computer standard used by many makers.",
+    "logo": "",
+    "builtin": ""
+  }
+]

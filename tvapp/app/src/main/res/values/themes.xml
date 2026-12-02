@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.TvHub" parent="android:Theme.Material.NoActionBar" />
+</resources>

@@ -1,0 +1,71 @@
+[
+  {
+    "launcher": "retroarch",
+    "name": "RetroArch",
+    "paths": [
+      "RetroArch/saves"
+    ],
+    "exts": [
+      "srm",
+      "sav"
+    ],
+    "bios_paths": [
+      "RetroArch/system"
+    ]
+  },
+  {
+    "launcher": "drastic_nintendo_ds",
+    "name": "DraStic",
+    "paths": [
+      "DraStic/backup"
+    ],
+    "exts": [
+      "dsv",
+      "sav"
+    ],
+    "bios_paths": [
+      "DraStic/system"
+    ]
+  },
+  {
+    "launcher": "melonds",
+    "name": "melonDS",
+    "paths": [
+      "melonDS/saves"
+    ],
+    "exts": [
+      "sav"
+    ]
+  },
+  {
+    "launcher": "pizza_boy_gba",
+    "name": "Pizza Boy GBA",
+    "paths": [
+      "PizzaBoyGBA/saves"
+    ],
+    "exts": [
+      "sav"
+    ]
+  },
+  {
+    "launcher": "pizza_boy_gb",
+    "name": "Pizza Boy GB",
+    "paths": [
+      "PizzaBoy/saves"
+    ],
+    "exts": [
+      "sav"
+    ]
+  },
+  {
+    "launcher": "ppsspp",
+    "name": "PPSSPP",
+    "paths": [
+      "PSP/SAVEDATA"
+    ],
+    "exts": [
+      "*"
+    ],
+    "kind": "psp"
+  }
+]

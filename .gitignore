@@ -1,0 +1,10 @@
+# Trakt Client Secret: keep out of the repo (put it in the app's Settings or add it locally)
+tvapp/app/src/main/assets/trakt_client_secret.txt
+
+# Build output / local files
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
