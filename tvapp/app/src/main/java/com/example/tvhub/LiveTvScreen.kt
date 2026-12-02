@@ -33,6 +33,8 @@ import androidx.media3.ui.PlayerView
 
 @Composable
 fun LiveTvScreen(vm: LiveViewModel) {
+    // Full screen like a cable box (default on TVs), or the split channel list.
+    if (rememberIsTv() && Opt.str("tv_live_layout", "full") == "full") { TvFullLive(vm); return }
     val wide = rememberIsWide()
     val keys = Modifier
         .fillMaxSize()

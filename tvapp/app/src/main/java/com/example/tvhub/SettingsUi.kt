@@ -221,6 +221,8 @@ fun AppBehaviorSettings() {
 fun LibraryLookSettings() {
     SettingsHeader("Library")
     SettingsCard {
+        ChoiceRow("Live TV on a TV", "tv_live_layout", "full", listOf("full" to "Full screen, like a cable box (◀ opens channels)", "split" to "Channel list beside the picture"))
+        SettingsDivider()
         ChoiceRow("Library home", "lib_home_style", "netflix", listOf("netflix" to "Netflix style (billboard and rows)", "list" to "Simple list of libraries"))
     }
     val plex: PlexViewModel = androidx.lifecycle.viewmodel.compose.viewModel()

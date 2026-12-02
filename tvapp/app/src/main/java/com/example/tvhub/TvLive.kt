@@ -1,0 +1,227 @@
+package com.example.tvhub
+
+import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val Accent = Color(0xFF3D9BFF)
+private fun clock(ms: Long) = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(ms))
+
+/**
+ * Live TV on a TV, like a cable box (and TiviMate): the channel fills the screen.
+ * Up/Down or Channel +/- change channel, number keys jump to a channel, OK shows the info banner,
+ * Left opens the channel list over the picture, Right goes back to the last channel.
+ */
+@Composable
+fun TvFullLive(vm: LiveViewModel) {
+    val all = vm.channels.distinctBy { it.key }
+    var banner by remember { mutableStateOf(true) }
+    var list by remember { mutableStateOf(false) }
+    var digits by remember { mutableStateOf("") }
+    val rootFocus = remember { FocusRequester() }
+
+    // The banner shows on every channel change, then hides.
+    LaunchedEffect(vm.current?.key) { banner = true }
+    LaunchedEffect(banner, vm.current?.key) { if (banner) { delay(5_000); banner = false } }
+    // Number entry: jump after a short pause.
+    LaunchedEffect(digits) {
+        if (digits.isEmpty()) return@LaunchedEffect
+        delay(if (digits.length >= 4) 300 else 1_800)
+        digits.toIntOrNull()?.let { n -> all.getOrNull(n - 1)?.let { vm.play(it) } }
+        digits = ""
+    }
+    LaunchedEffect(list) { if (!list) try { rootFocus.requestFocus() } catch (_: Exception) {} }
+
+    if (list) BackHandler { list = false }
+    else if (banner) BackHandler { banner = false }
+
+    Box(
+        Modifier.fillMaxSize().background(Color.Black)
+            .focusRequester(rootFocus).focusable()
+            .onPreviewKeyEvent { e ->
+                if (list || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val code = e.nativeKeyEvent.keyCode
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> { vm.next(); true }
+                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> { vm.previous(); true }
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MENU -> { list = true; banner = false; true }
+                    KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_LAST_CHANNEL -> { vm.playLast(); true }
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_INFO -> { banner = !banner; true }
+                    in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> { digits = (digits + (code - KeyEvent.KEYCODE_0)).take(4); true }
+                    in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> { digits = (digits + (code - KeyEvent.KEYCODE_NUMPAD_0)).take(4); true }
+                    else -> false
+                }
+            },
+    ) {
+        LiveVideo(vm, Modifier.fillMaxSize())
+
+        // Typed channel number, top right like a cable box.
+        if (digits.isNotEmpty()) {
+            val target = digits.toIntOrNull()?.let { all.getOrNull(it - 1) }
+            Column(Modifier.align(Alignment.TopEnd).padding(28.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xDD000000)).padding(horizontal = 20.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.End) {
+                Text(digits.padEnd(3, '–'), color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
+                Text(target?.let { vm.nameOf(it) } ?: "No channel", color = Color(0xFFBBBBBB), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+
+        AnimatedVisibility(banner && !list, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+            vm.current?.let { InfoBanner(vm, it, all.indexOfFirst { c -> c.key == it.key } + 1) }
+        }
+
+        AnimatedVisibility(list, enter = slideInHorizontally { -it } + fadeIn(), exit = slideOutHorizontally { -it } + fadeOut(),
+            modifier = Modifier.align(Alignment.CenterStart)) {
+            ChannelOverlay(vm, all, onPick = { vm.play(it); list = false })
+        }
+    }
+}
+
+@Composable
+private fun InfoBanner(vm: LiveViewModel, ch: Channel, number: Int) {
+    val (now, next) = vm.nowNext(ch)
+    val t = System.currentTimeMillis()
+    // What the stream really is: resolution, frame rate, sound.
+    val fmt = vm.player.videoFormat
+    val audio = vm.player.audioFormat
+    val tags = listOfNotNull(
+        fmt?.height?.takeIf { it > 0 }?.let { h -> when { h >= 2000 -> "4K"; h >= 1000 -> "FHD"; h >= 700 -> "HD"; else -> "SD" } },
+        fmt?.frameRate?.takeIf { it > 0 }?.let { "${it.toInt()} FPS" },
+        audio?.channelCount?.takeIf { it > 0 }?.let { if (it >= 6) "5.1" else if (it == 2) "STEREO" else "MONO" },
+        "CATCH-UP".takeIf { ch.archiveDays > 0 },
+    )
+    Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000), Color(0xF2000000))))
+        .padding(start = 40.dp, end = 40.dp, top = 60.dp, bottom = 28.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(96.dp, 64.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x22FFFFFF)), contentAlignment = Alignment.Center) {
+                if (ch.logo != null) AsyncImage(model = ch.logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(6.dp))
+                else Text(vm.nameOf(ch).take(3), color = Color.White, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(18.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("$number", color = Accent, fontWeight = FontWeight.Black, fontSize = 22.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(vm.nameOf(ch), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false))
+                    if (ch.key in vm.favorites) Text("  ★", color = Color(0xFFFFC107), fontSize = 20.sp)
+                    tags.forEach { tag ->
+                        Text(tag, color = Color(0xFFDDDDDD), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x33FFFFFF)).padding(horizontal = 6.dp, vertical = 2.dp))
+                    }
+                    Text("   " + clock(t), color = Color(0xFFBBBBBB), fontSize = 16.sp)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(now?.title ?: "No information", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (now != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        Text("${clock(now.start)} – ${clock(now.end)}", color = Color(0xFFCCCCCC), fontSize = 15.sp)
+                        Spacer(Modifier.width(12.dp))
+                        val frac = ((t - now.start).toFloat() / (now.end - now.start).coerceAtLeast(1)).coerceIn(0f, 1f)
+                        Box(Modifier.width(220.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x44FFFFFF))) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Accent))
+                        }
+                        Text("   ${((now.end - t) / 60_000).coerceAtLeast(0)} min left", color = Color(0xFFCCCCCC), fontSize = 15.sp)
+                    }
+                    if (now.desc.isNotEmpty()) Text(now.desc, color = Color(0xFFAAAAAA), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp).widthIn(max = 900.dp))
+                }
+                next?.let { Text("Next  ${clock(it.start)}   ${it.title}", color = Color(0xFF9FB8D9), fontSize = 15.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp)) }
+                Text("▲▼ channels   ◀ channel list   ▶ last channel   0-9 type a number", color = Color(0xFF777777), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+    }
+}
+
+/** The channel list over the picture: groups on the left, channels with what's on now. */
+@Composable
+private fun ChannelOverlay(vm: LiveViewModel, all: List<Channel>, onPick: (Channel) -> Unit) {
+    val listState = rememberLazyListState()
+    val chans = vm.visibleChannels
+    val start = chans.indexOfFirst { it.key == vm.current?.key }.coerceAtLeast(0)
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(vm.groupName) {
+        listState.scrollToItem((start - 3).coerceAtLeast(0))
+        delay(80)
+        try { firstFocus.requestFocus() } catch (_: Exception) {}
+    }
+    Row(Modifier.fillMaxHeight().width(820.dp).background(Brush.horizontalGradient(listOf(Color(0xF20A0F1A), Color(0xE60A0F1A), Color.Transparent)))) {
+        LazyColumn(Modifier.width(230.dp).fillMaxHeight().padding(vertical = 24.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+            itemsIndexed(vm.groups) { i, g ->
+                val sel = g == vm.groupName
+                var focused by remember { mutableStateOf(false) }
+                Text(g, color = if (sel) Accent else Color.White, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).onFocusChanged { focused = it.isFocused }
+                        .clip(RoundedCornerShape(8.dp)).background(if (focused) Color(0x33FFFFFF) else Color.Transparent)
+                        .clickable { vm.selectGroup(i) }.padding(horizontal = 12.dp, vertical = 9.dp))
+            }
+        }
+        LazyColumn(Modifier.width(560.dp).fillMaxHeight().padding(vertical = 24.dp), state = listState, contentPadding = PaddingValues(end = 12.dp)) {
+            itemsIndexed(chans) { i, ch ->
+                val n = all.indexOfFirst { it.key == ch.key } + 1
+                val playing = ch.key == vm.current?.key
+                val now = vm.nowNext(ch).first
+                var focused by remember { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).then(if (i == start) Modifier.focusRequester(firstFocus) else Modifier)
+                    .onFocusChanged { focused = it.isFocused }.clip(RoundedCornerShape(8.dp))
+                    .background(if (focused) Color.White else if (playing) Color(0x333D9BFF) else Color.Transparent)
+                    .clickable { onPick(ch) }.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val fg = if (focused) Color.Black else Color.White
+                    Text("$n", color = if (focused) Color.Black else Accent, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp))
+                    Box(Modifier.size(52.dp, 34.dp), contentAlignment = Alignment.Center) {
+                        if (ch.logo != null) AsyncImage(model = ch.logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text((if (ch.key in vm.favorites) "★ " else "") + vm.nameOf(ch), color = fg, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(now?.title ?: "No information", color = if (focused) Color(0xFF333333) else Color(0xFFAAAAAA), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (now != null) {
+                            val t = System.currentTimeMillis()
+                            val frac = ((t - now.start).toFloat() / (now.end - now.start).coerceAtLeast(1)).coerceIn(0f, 1f)
+                            Box(Modifier.padding(top = 3.dp).fillMaxWidth(0.6f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (focused) Color(0x33000000) else Color(0x33FFFFFF))) {
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Accent))
+                            }
+                        }
+                    }
+                    if (playing) Text("▶", color = if (focused) Color.Black else Accent)
+                }
+            }
+        }
+    }
+}

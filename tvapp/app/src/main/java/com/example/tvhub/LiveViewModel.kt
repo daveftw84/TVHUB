@@ -586,7 +586,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         o.keys().asSequence().associateWith { o.getString(it) }
     } catch (_: Exception) { emptyMap() }
 
-    fun nameOf(ch: Channel): String = customNames[ch.key] ?: ch.name
+    fun nameOf(ch: Channel): String = customNames[ch.key] ?: customNames[ch.legacyKey] ?: ch.name
 
     fun rename(ch: Channel, name: String) {
         customNames = if (name.isBlank() || name == ch.name) customNames - ch.key else customNames + (ch.key to name.trim())
