@@ -1,0 +1,104 @@
+package com.example.tvhub
+
+import com.anthropic.client.AnthropicClient
+import com.anthropic.client.okhttp.AnthropicOkHttpClient
+import com.anthropic.core.JsonValue
+import com.anthropic.errors.AnthropicServiceException
+import com.anthropic.errors.RateLimitException
+import com.anthropic.errors.UnauthorizedException
+import com.anthropic.models.messages.JsonOutputFormat
+import com.anthropic.models.messages.MessageCreateParams
+import com.anthropic.models.messages.OutputConfig
+import com.anthropic.models.messages.StopReason
+import org.json.JSONObject
+
+/**
+ * AI picks: Claude looks at what you watch (Trakt history and ratings, Plex Continue Watching, the shows you
+ * watch on Live TV, the time and season) and builds personal rows from what's on your Plex server, each with a
+ * reason ("Because you binged Severance…"). Uses your own Anthropic API key (Settings > AI); off until you add one.
+ * Only titles and viewing habits are sent, never sign-ins or addresses.
+ */
+object AiPicks {
+    const val MODEL = "claude-opus-5-5"
+
+    data class Candidate(val id: Int, val title: String, val year: Int, val type: String)
+    data class Row(val title: String, val reason: String, val ids: List<Int>)
+
+    val apiKey: String get() = Opt.str("anthropic_key", "").trim()
+    val on: Boolean get() = apiKey.isNotEmpty() && Opt.bool("ai_picks", true)
+
+    private var client: AnthropicClient? = null
+    private var clientKey = ""
+    private fun client(): AnthropicClient {
+        val k = apiKey
+        if (client == null || clientKey != k) {
+            client = AnthropicOkHttpClient.builder().apiKey(k).build()
+            clientKey = k
+        }
+        return client!!
+    }
+
+    private val schema = JsonOutputFormat.Schema.builder()
+        .putAdditionalProperty("type", JsonValue.from("object"))
+        .putAdditionalProperty("properties", JsonValue.from(mapOf(
+            "rows" to mapOf(
+                "type" to "array",
+                "items" to mapOf(
+                    "type" to "object",
+                    "properties" to mapOf(
+                        "title" to mapOf("type" to "string"),
+                        "reason" to mapOf("type" to "string"),
+                        "ids" to mapOf("type" to "array", "items" to mapOf("type" to "integer")),
+                    ),
+                    "required" to listOf("title", "reason", "ids"),
+                    "additionalProperties" to false,
+                ),
+            ),
+        )))
+        .putAdditionalProperty("required", JsonValue.from(listOf("rows")))
+        .putAdditionalProperty("additionalProperties", JsonValue.from(false))
+        .build()
+
+    /**
+     * Asks Claude for rows. [profile] is a plain description of the viewer's taste; [candidates] are titles on
+     * their Plex server (Claude may only pick from these). Blocking; call off the main thread.
+     */
+    fun build(profile: String, candidates: List<Candidate>): List<Row> {
+        val list = candidates.joinToString("\n") { "${it.id}|${it.type}|${it.title}${if (it.year > 0) " (${it.year})" else ""}" }
+        val params = MessageCreateParams.builder()
+            .model(MODEL)
+            .maxTokens(16000L)
+            .outputConfig(OutputConfig.builder()
+                .effort(OutputConfig.Effort.LOW)
+                .format(JsonOutputFormat.builder().schema(schema).build())
+                .build())
+            // If a request is ever declined, the server retries it on a fallback model instead of failing.
+            .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
+            .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
+            .system("You curate a Netflix-style home screen for one viewer. Using what they watch and like, make 6 rows of 10-20 titles each, " +
+                "picked only from the CANDIDATES list (use their numeric ids). Give each row a short, inviting, specific title the way Netflix " +
+                "does (\"Because you watched Severance\", \"Cozy Sunday mysteries\", \"Late-night sci-fi\") and a one-sentence reason. " +
+                "Mix familiar favourites with discoveries, fit the time of day and season, avoid repeating a title across rows, and prefer " +
+                "unwatched titles. Write titles and reasons in the viewer's language.")
+            .addUserMessage("VIEWER\n$profile\n\nCANDIDATES (id|type|title)\n$list")
+            .build()
+        val msg = try {
+            client().messages().create(params)
+        } catch (e: UnauthorizedException) {
+            throw IllegalStateException("Your Anthropic API key wasn't accepted. Check it in Settings > AI.")
+        } catch (e: RateLimitException) {
+            throw IllegalStateException("Claude is busy (rate limit). TV Hub will try again later.")
+        } catch (e: AnthropicServiceException) {
+            throw IllegalStateException("Claude couldn't make picks right now (${e.statusCode()}).")
+        }
+        if (msg.stopReason().orElse(null) == StopReason.REFUSAL) return emptyList()
+        val text = msg.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("")
+        val rows = JSONObject(text).optJSONArray("rows") ?: return emptyList()
+        val valid = candidates.map { it.id }.toSet()
+        return (0 until rows.length()).mapNotNull { i ->
+            val o = rows.optJSONObject(i) ?: return@mapNotNull null
+            val ids = o.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty().filter { it in valid }.distinct()
+            if (ids.size < 3) null else Row(o.optString("title"), o.optString("reason"), ids)
+        }
+    }
+}

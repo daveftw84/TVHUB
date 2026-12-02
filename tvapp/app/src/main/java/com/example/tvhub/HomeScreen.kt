@@ -106,6 +106,9 @@ fun HomeScreen(
 
     // Reload when Home is shown, when Plex comes online, and after signing in or out of Trakt.
     LaunchedEffect(plex.server, TraktAccount.signedIn, plex.libraries) { plex.loadHub(); plex.loadCustomRowItems() }
+    LaunchedEffect(plex.server, plex.hubContinue.size) {
+        if (plex.server != null) plex.loadAiPicks(live.showMinutes.entries.sortedByDescending { it.value }.map { it.key })
+    }
     LaunchedEffect(tube) { if (tube != null && tube.subscriptions.isNotEmpty() && tube.feed.isEmpty()) tube.loadFeed() }
 
     val posterW: Dp = if (tv) 130.dp else 110.dp
@@ -214,6 +217,10 @@ fun HomeScreen(
             }
         }
 
+        // ✨ Claude's picks for you (with your own Anthropic key): personal rows, each with its reason.
+        if (vod && show(HomeCategory.AI_PICKS)) plex.hubAi.forEach { row ->
+            item(key = "ai:" + row.title) { HubRow("✨ " + row.title, row.reason, row.cards.size) { items(row.cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
+        }
         // The season's rows (Holiday in December...) and today's rotating picks: new every visit.
         if (vod && show(HomeCategory.TRENDING_ROWS)) plex.hubDynamic.forEach { (title, cards) ->
             item(key = "dyn:$title") { HubRow(title, if (title.startsWith("🎲")) "changes every visit" else "this season", cards.size) { items(cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }

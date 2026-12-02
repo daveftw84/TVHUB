@@ -233,6 +233,26 @@ fun LibraryLookSettings() {
         ChoiceRow("Library home", "lib_home_style", "netflix", listOf("netflix" to "Netflix style (billboard and rows)", "list" to "Simple list of libraries"))
     }
     val lctx = androidx.compose.ui.platform.LocalContext.current
+    SettingsHeader("AI (Claude)")
+    SettingsCard {
+        val plexAi: PlexViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+        var key by remember { mutableStateOf(Opt.str("anthropic_key", "")) }
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 12.dp)) {
+            Text("✨ AI Picks: Claude builds personal rows on Home from what you watch (Trakt history and ratings, Continue Watching, " +
+                "your Live TV shows, the time and season), choosing only titles on your Plex server, each with a reason.", style = MaterialTheme.typography.bodySmall)
+            Text("Uses your own Anthropic API key (console.anthropic.com > API keys; usage is billed to you, about a cent per refresh, twice a day). " +
+                "Only titles and viewing habits are sent, never sign-ins. Claude.ai chat subscriptions can't be used by other apps, so it's an API key.",
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA), modifier = Modifier.padding(top = 4.dp))
+            androidx.compose.material3.OutlinedTextField(key, { key = it; Opt.set("anthropic_key", it.trim()) }, singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                label = { Text("Anthropic API key") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(enabled = key.isNotBlank(), onClick = { plexAi.loadAiPicks(emptyList(), force = true) }, modifier = Modifier.focusRing()) { Text("✨ Make new picks now") }
+                TextButton(onClick = { key = ""; Opt.set("anthropic_key", "") }, modifier = Modifier.focusRing()) { Text("Remove key") }
+            }
+            plexAi.aiStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
     SettingsHeader("Game server")
     SettingsCard {
         var srv by remember { mutableStateOf(Opt.str("game_server", "")) }
@@ -467,6 +487,7 @@ enum class HomeCategory(val label: String) {
     UPCOMING_EPISODES("Upcoming Episodes"),
     COMING_SOON("Coming Soon Movies"),
     UP_NEXT("TV Calendar"),
+    AI_PICKS("✨ AI Picks (Claude)"),
     APPS("Apps"),
     STREAMING("Streaming Apps"),
     SERVICE_ROWS("New & Popular on Netflix, Hulu, Prime Video, Disney+"),

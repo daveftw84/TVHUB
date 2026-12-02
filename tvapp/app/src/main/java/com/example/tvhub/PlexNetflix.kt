@@ -151,6 +151,10 @@ fun NetflixHome(vm: PlexViewModel) {
                 itemsIndexed(top) { i, t -> TopTenCard(i + 1, t, cardW) { openTitle(t) } }
             }
         }
+        // ✨ Claude's picks for you.
+        vm.hubAi.forEach { row ->
+            item(key = "ai:" + row.title) { NfRow("✨ " + row.title, row.reason) { items(row.cards) { t -> NfPoster(t, cardW) { openTitle(t) } } } }
+        }
         // The season's rows and today's rotating picks (new every visit).
         vm.hubDynamic.forEach { (title, cards) ->
             item(key = "dyn:$title") { NfRow(title, if (title.startsWith("🎲")) "changes every visit" else "this season") { items(cards) { t -> NfPoster(t, cardW) { openTitle(t) } } } }

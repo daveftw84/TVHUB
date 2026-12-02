@@ -413,6 +413,71 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var hubTrendingShows by mutableStateOf<List<HubTitle>>(emptyList())
         private set
+    // --- AI picks (Claude, with your own API key): personal rows from everything you watch ---
+
+    data class AiRow(val title: String, val reason: String, val cards: List<HubTitle>)
+    var hubAi by mutableStateOf<List<AiRow>>(emptyList())
+        private set
+    var aiStatus by mutableStateOf<String?>(null)
+        private set
+    private var aiJob: Job? = null
+
+    /** Builds (or reuses, for 12 hours) Claude's rows. [liveShows]: shows watched on Live TV, most first. */
+    fun loadAiPicks(liveShows: List<String>, force: Boolean = false) {
+        if (!AiPicks.on || Profiles.kids) { hubAi = emptyList(); return }
+        if (aiJob?.isActive == true) return
+        val ctx = getApplication<Application>()
+        aiJob = viewModelScope.launch {
+            val movies = io { index.allOfType("movie") }.getOrNull().orEmpty()
+            val shows = io { index.allOfType("show") }.getOrNull().orEmpty()
+            val byKey = (movies + shows).associateBy { it.ratingKey }
+            fun cardsFor(keys: List<String>) = keys.mapNotNull { byKey[it] }.map { m ->
+                HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m) }
+            // Reuse today's picks.
+            val saved = prefs.getString("ai_rows", null)
+            if (!force && saved != null && System.currentTimeMillis() - prefs.getLong("ai_rows_at", 0) < 12 * 3_600_000L) {
+                runCatching {
+                    val a = org.json.JSONArray(saved)
+                    hubAi = (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+                        AiRow(o.getString("t"), o.optString("r"), cardsFor(o.getJSONArray("k").let { k -> (0 until k.length()).map { k.getString(it) } }))
+                    }.filter { it.cards.size >= 3 }
+                }
+                if (hubAi.isNotEmpty()) return@launch
+            }
+            if (movies.isEmpty() && shows.isEmpty()) return@launch
+            aiStatus = "Claude is picking titles for you…"
+            // Everything we know about your taste (titles and habits only).
+            val key = traktKey()
+            val token = if (TraktAccount.signedIn) io { TraktAccount.token(ctx) }.getOrNull() else null
+            val history = if (token != null) io { TraktApi.historyEntries(key, token, 60).map { it.title } }.getOrNull().orEmpty().distinct().take(40) else emptyList()
+            val loved = if (token != null) io { (TraktApi.ratedHigh(key, token, "movies") + TraktApi.ratedHigh(key, token, "shows")).map { it.id.title } }.getOrNull().orEmpty().take(30) else emptyList()
+            val cal = java.util.Calendar.getInstance()
+            val profile = buildString {
+                appendLine("Now: " + java.text.SimpleDateFormat("EEEE, MMMM d, h a", java.util.Locale.getDefault()).format(cal.time))
+                appendLine("Language: " + java.util.Locale.getDefault().displayLanguage)
+                if (history.isNotEmpty()) appendLine("Recently watched: " + history.joinToString("; "))
+                if (loved.isNotEmpty()) appendLine("Rated highly: " + loved.joinToString("; "))
+                if (hubContinue.isNotEmpty()) appendLine("In progress: " + hubContinue.take(15).joinToString("; ") { it.title })
+                if (liveShows.isNotEmpty()) appendLine("Watches on live TV: " + liveShows.take(15).joinToString("; "))
+                if (history.isEmpty() && loved.isEmpty() && hubContinue.isEmpty()) appendLine("New viewer: no history yet; make broadly appealing, varied rows.")
+            }
+            // Titles on the server (unwatched first, a fresh mix each day), numbered for Claude.
+            val rnd = java.util.Random(cal.get(java.util.Calendar.DAY_OF_YEAR).toLong())
+            val pool = ((movies + shows).filter { it.viewCount == 0 && it.viewedLeafCount == 0 }.shuffled(rnd).take(450) +
+                (movies + shows).filter { it.viewCount > 0 || it.viewedLeafCount > 0 }.shuffled(rnd).take(100)).distinctBy { it.ratingKey }
+            val candidates = pool.mapIndexed { i, m -> AiPicks.Candidate(i, m.title, m.year, if (m.type == "show") "show" else "movie") }
+            val r = io { AiPicks.build(profile, candidates) }
+            r.onSuccess { rows ->
+                val out = rows.map { row -> AiRow(row.title, row.reason, cardsFor(row.ids.mapNotNull { pool.getOrNull(it)?.ratingKey })) }.filter { it.cards.size >= 3 }
+                hubAi = out
+                aiStatus = if (out.isEmpty()) "Claude didn't find good picks this time." else null
+                val a = org.json.JSONArray()
+                out.forEach { row -> a.put(org.json.JSONObject().put("t", row.title).put("r", row.reason).put("k", org.json.JSONArray(row.cards.mapNotNull { it.item?.ratingKey }))) }
+                prefs.edit().putString("ai_rows", a.toString()).putLong("ai_rows_at", System.currentTimeMillis()).apply()
+            }.onFailure { aiStatus = it.message }
+        }
+    }
+
     /** "New & Popular on Netflix / Hulu / Prime Video / Disney+": each service's shows from Trakt, on Plex or not. */
     var hubServices by mutableStateOf<List<Pair<String, List<HubTitle>>>>(emptyList())
         private set

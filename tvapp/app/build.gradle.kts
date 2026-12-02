@@ -89,6 +89,8 @@ dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
     // AI subtitle translation on the device (free, offline after the first download of a language)
     implementation("com.google.mlkit:translate:17.0.3")
+    // Claude (Anthropic's official SDK) for AI picks, with the viewer's own API key
+    implementation("com.anthropic:anthropic-java:3.3.0")
     implementation("com.google.mlkit:language-id:17.0.6")   // cloud gaming: scripts that run before the page (Better xCloud)
     implementation("androidx.documentfile:documentfile:1.0.1")   // "My own files": folders you pick
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
