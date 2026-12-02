@@ -50,7 +50,9 @@ fun TraktHub(vm: PlexViewModel, onBack: () -> Unit, onSearchPlex: () -> Unit) {
     var addToList by remember { mutableStateOf<TraktId?>(null) }
     var signIn by remember { mutableStateOf(false) }
     if (signIn) TraktSignInDialog { signIn = false; vm.selectTraktTab(vm.traktTab) }
-    val tabs = TraktTab.values().filter { TraktAccount.signedIn || !it.needsSignIn }
+    val tabs = TraktTab.values().filter { (TraktAccount.signedIn || !it.needsSignIn) && (it != TraktTab.MDBLIST || MdbList.key.isNotEmpty()) }
+    val pinnable = vm.traktListOpen != null || vm.traktTab in setOf(TraktTab.GENRES, TraktTab.WATCHLIST, TraktTab.RECOMMENDED,
+        TraktTab.COLLECTION, TraktTab.FAVORITES, TraktTab.COMING_SOON, TraktTab.NEW_SHOWS)
 
     Column(Modifier.fillMaxSize().background(Color(0xFF0B0B0F))) {
         // Header
@@ -72,6 +74,7 @@ fun TraktHub(vm: PlexViewModel, onBack: () -> Unit, onSearchPlex: () -> Unit) {
             FilterChip(selected = vm.traktOnlyPlex, onClick = { vm.toggleTraktOnlyPlex() }, label = { Text("Only on Plex") },
                 modifier = Modifier.focusRing(RoundedCornerShape(8.dp)))
             Spacer(Modifier.width(6.dp))
+            if (pinnable) TextButton(onClick = { vm.pinCurrentTraktView() }, modifier = Modifier.focusRing(ButtonShape)) { Text("📌 Pin to Home", color = Color.White) }
             TextButton(onClick = onSearchPlex, modifier = Modifier.focusRing(ButtonShape)) { Text("🔍", color = Color.White) }
             TextButton(onClick = { android.widget.Toast.makeText(ctx, Shortcuts.pin(ctx, "trakt", "Trakt"), android.widget.Toast.LENGTH_LONG).show() },
                 modifier = Modifier.focusRing(ButtonShape)) { Text("⌂", color = Color.White) }

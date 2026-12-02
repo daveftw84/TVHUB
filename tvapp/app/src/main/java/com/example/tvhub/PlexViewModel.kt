@@ -39,7 +39,7 @@ enum class TraktTab(val label: String, val needsSignIn: Boolean = true) {
     NEW_EPISODES("New Episodes"), UPCOMING("Upcoming"), COMING_SOON("Coming Soon", false), NEW_SHOWS("New Shows", false),
     WATCHLIST("Watchlist"), RECOMMENDED("For You"), COLLECTION("Collection"), FAVORITES("Favorites"), RATED("Top Rated"),
     GENRES("Genres", false), LISTS("My Lists"), TRENDING_LISTS("Trending Lists", false), POPULAR_LISTS("Popular Lists", false),
-    SEARCH("Search", false), HISTORY("History"),
+    SEARCH("Search", false), HISTORY("History"), MDBLIST("MDBList", false),
 }
 
 enum class LibTab(val label: String) {
@@ -410,6 +410,84 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     /** Movies coming soon, to add to your collection or watchlist. */
     var hubComingSoon by mutableStateOf<List<HubTitle>>(emptyList())
         private set
+
+    // --- Your own Home rows: any Trakt list, MDBList list or genre, pinned from the Trakt page ---
+
+    data class CustomRow(val type: String, val id: String, val name: String, val kind: String = "", val genre: String = "", val years: String = "")
+
+    var customRows by mutableStateOf(loadCustomRows())
+        private set
+    private fun loadCustomRows(): List<CustomRow> = try {
+        val a = org.json.JSONArray(prefs.getString("custom_rows", "[]") ?: "[]")
+        (0 until a.length()).map { a.getJSONObject(it) }.map {
+            CustomRow(it.optString("type"), it.optString("id"), it.optString("name"), it.optString("kind"), it.optString("genre"), it.optString("years"))
+        }
+    } catch (_: Exception) { emptyList() }
+    private fun saveCustomRows() {
+        val a = org.json.JSONArray()
+        customRows.forEach { a.put(org.json.JSONObject().put("type", it.type).put("id", it.id).put("name", it.name).put("kind", it.kind).put("genre", it.genre).put("years", it.years)) }
+        prefs.edit().putString("custom_rows", a.toString()).apply()
+    }
+    fun pinRow(row: CustomRow) {
+        if (customRows.any { it.type == row.type && it.id == row.id }) { notice = "\"${row.name}\" is already on Home."; return }
+        customRows = customRows + row; saveCustomRows(); notice = "Pinned \"${row.name}\" to Home."
+        loadCustomRowItems()
+    }
+    fun unpinRow(row: CustomRow) { customRows = customRows - row; saveCustomRows(); customRowItems = customRowItems - row }
+    fun moveRow(row: CustomRow, delta: Int) {
+        val l = customRows.toMutableList(); val i = l.indexOf(row); val j = i + delta
+        if (i < 0 || j !in l.indices) return
+        l.removeAt(i); l.add(j, row); customRows = l; saveCustomRows()
+    }
+    /** Pins what the Trakt page shows now: the open list, or the genre and decade. */
+    fun pinCurrentTraktView() {
+        val l = traktListOpen
+        when {
+            l != null -> pinRow(CustomRow(if (l.owner == "mdblist") "mdblist" else "trakt_list", l.id, l.name))
+            traktTab == TraktTab.GENRES -> {
+                val g = TraktApi.GENRES.firstOrNull { it.first == traktGenre }?.second ?: "All"
+                val d = TraktApi.DECADES.firstOrNull { it.first == traktDecade }?.second
+                val name = listOfNotNull(d, g, if (traktGenreKind == "movies") "Movies" else "Shows").joinToString(" ")
+                pinRow(CustomRow("genre", "$traktGenreKind|$traktGenre|$traktDecade", name, traktGenreKind, traktGenre ?: "", traktDecade ?: ""))
+            }
+            else -> pinRow(CustomRow("trakt_tab", traktTab.name, traktTab.label))
+        }
+    }
+
+    var customRowItems by mutableStateOf<Map<CustomRow, List<HubTitle>>>(emptyMap())
+        private set
+    fun loadCustomRowItems() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val key = traktKey()
+            for (row in customRows) {
+                val entries = io {
+                    val token = TraktAccount.token(ctx)
+                    fun both(path: (String) -> String) = TraktApi.entries(key, path("movies"), "movies", token) + TraktApi.entries(key, path("shows"), "shows", token)
+                    when (row.type) {
+                        "trakt_list" -> TraktApi.listItems(key, token, row.id).map { titleEntry(it) }
+                        "mdblist" -> MdbList.items(row.id)
+                        "genre" -> TraktApi.browse(key, row.kind, row.genre.ifEmpty { null }, row.years.ifEmpty { null })
+                        "trakt_tab" -> when (row.id) {
+                            "WATCHLIST" -> both { "/sync/watchlist/$it/added?extended=full,images" }
+                            "RECOMMENDED" -> both { "/recommendations/$it?limit=40&ignore_collected=false&extended=full,images" }
+                            "COLLECTION" -> both { "/sync/collection/$it?extended=full,images" }
+                            "FAVORITES" -> both { "/users/me/favorites/$it?extended=full,images" }
+                            "COMING_SOON" -> TraktApi.comingSoon(key, token)
+                            "NEW_SHOWS" -> TraktApi.newShows(key)
+                            else -> emptyList()
+                        }
+                        else -> emptyList()
+                    }
+                }.getOrNull().orEmpty().take(60)
+                val matches = io { index.matchEach(entries.map { it.id }) }.getOrNull() ?: entries.map { null }
+                val cards = entries.zip(matches).map { (e, item) ->
+                    HubTitle(e.title, e.subtitle, item?.let { poster(it) } ?: e.poster, item, 0f, e.overview, traktId = e.id)
+                }.sortedByDescending { it.item != null }   // what you can play first
+                customRowItems = customRowItems + (row to cards)
+            }
+        }
+    }
 
     /** Recently added titles per library, for the Netflix-style Library home. */
     var recentByLibrary by mutableStateOf<List<Pair<PlexLibrary, List<PlexItem>>>>(emptyList())
@@ -1888,7 +1966,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val query = traktQuery
         traktPageJob?.cancel()
         traktEntries = emptyList()
-        val listTabs = setOf(TraktTab.LISTS, TraktTab.POPULAR_LISTS, TraktTab.TRENDING_LISTS)
+        val listTabs = setOf(TraktTab.LISTS, TraktTab.POPULAR_LISTS, TraktTab.TRENDING_LISTS, TraktTab.MDBLIST)
         if (tab !in listTabs) traktLists = emptyList()
         notice = null
         traktLoading = true
@@ -1912,6 +1990,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     TraktTab.SEARCH -> if (query.isEmpty()) emptyList() else TraktApi.searchTitles(id, query)
                     TraktTab.LISTS, TraktTab.POPULAR_LISTS, TraktTab.TRENDING_LISTS -> {
                         if (list0 != null) {
+                            if (list0.owner == "mdblist") MdbList.items(list0.id) else
                             TraktApi.listItems(id, token, list0.id).map { titleEntry(it) }
                         } else {
                             traktLists = when {
@@ -1924,11 +2003,16 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                     TraktTab.HISTORY -> TraktApi.historyEntries(id, signed(), 100)
+                    TraktTab.MDBLIST -> {
+                        if (MdbList.key.isEmpty()) throw IllegalStateException("Add your free MDBList API key in Settings > Services to see your MDBList lists.")
+                        if (list0 != null) MdbList.items(list0.id)
+                        else { traktLists = MdbList.myLists() + MdbList.topLists(); emptyList() }
+                    }
                 }
             }
             val list = r.getOrNull()
             if (list == null) {
-                notice = r.exceptionOrNull()?.message?.let { if (it.startsWith("Sign in")) it else "Couldn't load from Trakt: $it" }
+                notice = r.exceptionOrNull()?.message?.let { if (it.startsWith("Sign in") || it.startsWith("Add your")) it else "Couldn't load from Trakt: $it" }
             } else {
                 val matches = io { index.matchEach(list.map { it.id }) }.getOrNull() ?: list.map { null }
                 // Everything is shown; what's on your Plex server is marked and opens there (like Umbrella's library links).

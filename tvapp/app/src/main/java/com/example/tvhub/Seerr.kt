@@ -67,9 +67,48 @@ object Seerr {
     }
 }
 
-/** MDBList: ratings from IMDb, Rotten Tomatoes, Metacritic, Letterboxd... for any title (needs your free API key). */
+/** MDBList: ratings from IMDb, Rotten Tomatoes, Metacritic, Letterboxd... and your MDBList lists (needs your free API key). */
 object MdbList {
     val key: String get() = Opt.str("mdblist_key", "").trim()
+
+    private fun api(path: String): String {
+        val sep = if ('?' in path) "&" else "?"
+        return Net.text("https://api.mdblist.com$path${sep}apikey=${URLEncoder.encode(key, "UTF-8")}", "TVHub", 30, "MDBList")
+    }
+
+    private fun lists(json: String): List<TraktApi.UserList> {
+        val a = try { org.json.JSONArray(json) } catch (_: Exception) { JSONObject(json).optJSONArray("lists") ?: org.json.JSONArray() }
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map {
+            TraktApi.UserList(it.optString("id"), it.optString("name"), it.optInt("items"), "mdblist")
+        }.filter { it.id.isNotEmpty() && it.id != "null" }
+    }
+
+    /** Your own MDBList lists. */
+    fun myLists(): List<TraktApi.UserList> = if (key.isEmpty()) emptyList() else lists(api("/lists/user"))
+
+    /** The most liked public MDBList lists. */
+    fun topLists(): List<TraktApi.UserList> = if (key.isEmpty()) emptyList() else lists(api("/lists/top"))
+
+    /** Movies and shows on a list, as Trakt-style entries (matched to Plex by IMDb / TMDB / TVDB). */
+    fun items(listId: String): List<TraktEntry> {
+        val body = api("/lists/$listId/items?limit=300")
+        val arr = org.json.JSONArray()
+        try { val a = org.json.JSONArray(body); for (i in 0 until a.length()) arr.put(a.get(i)) } catch (_: Exception) {
+            val o = JSONObject(body)
+            listOf("movies", "shows").forEach { k -> o.optJSONArray(k)?.let { a -> for (i in 0 until a.length()) arr.put(a.get(i)) } }
+        }
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { o ->
+            fun s(k: String) = o.optString(k).takeIf { it.isNotEmpty() && it != "null" && it != "0" }
+            val show = o.optString("mediatype").startsWith("show") || o.optString("mediatype") == "tv"
+            val ids = o.optJSONObject("ids")
+            val imdb = s("imdb_id") ?: ids?.optString("imdb")?.takeIf { it.startsWith("tt") }
+            val tmdb = s("tmdb_id") ?: ids?.optString("tmdb")?.takeIf { it.isNotEmpty() && it != "null" } ?: (if (o.has("ids")) null else s("id"))
+            val tvdb = s("tvdb_id") ?: ids?.optString("tvdb")?.takeIf { it.isNotEmpty() && it != "null" }
+            val year = o.optInt("release_year", o.optInt("year"))
+            TraktEntry(o.optString("title"), listOfNotNull(year.takeIf { it > 0 }?.toString(), if (show) "Show" else "Movie").joinToString(" · "),
+                TraktId(o.optString("title"), imdb, tmdb, tvdb, show), year = year)
+        }
+    }
 
     fun ratings(imdb: String): List<PlexRating> {
         if (key.isEmpty()) return emptyList()

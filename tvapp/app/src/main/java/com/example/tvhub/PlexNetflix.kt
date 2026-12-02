@@ -47,6 +47,7 @@ fun NetflixHome(vm: PlexViewModel) {
     LaunchedEffect(vm.server, TraktAccount.signedIn) {
         if (vm.hubContinue.isEmpty() && vm.hubSections.isEmpty()) vm.loadHub()
         vm.loadRecentByLibrary()
+        if (vm.customRowItems.isEmpty()) vm.loadCustomRowItems()
     }
     var traktCard by remember { mutableStateOf<HubTitle?>(null) }
     var addToList by remember { mutableStateOf<TraktId?>(null) }
@@ -130,6 +131,12 @@ fun NetflixHome(vm: PlexViewModel) {
         if (vm.hubContinue.isNotEmpty()) item {
             NfRow("Continue Watching") {
                 items(vm.hubContinue) { t -> WideCard(vm, t, tv) { openTitle(t) } }
+            }
+        }
+        vm.customRows.forEach { row ->
+            val cards = vm.customRowItems[row].orEmpty()
+            if (cards.isNotEmpty()) item(key = "custom:" + row.type + row.id) {
+                NfRow(row.name) { items(cards) { t -> NfPoster(t, cardW) { openTitle(t) } } }
             }
         }
         if (vm.hubNewEpisodes.isNotEmpty()) item {

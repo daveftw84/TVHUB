@@ -103,7 +103,7 @@ fun HomeScreen(
     val sportsOn = section == 0 || section == 3
 
     // Reload when Home is shown, when Plex comes online, and after signing in or out of Trakt.
-    LaunchedEffect(plex.server, TraktAccount.signedIn, plex.libraries) { plex.loadHub() }
+    LaunchedEffect(plex.server, TraktAccount.signedIn, plex.libraries) { plex.loadHub(); plex.loadCustomRowItems() }
     LaunchedEffect(tube) { if (tube != null && tube.subscriptions.isNotEmpty() && tube.feed.isEmpty()) tube.loadFeed() }
 
     val posterW: Dp = if (tv) 130.dp else 110.dp
@@ -245,6 +245,13 @@ fun HomeScreen(
             }
         }
 
+        // Rows you pinned from the Trakt page (any Trakt or MDBList list, genre, watchlist...).
+        plex.customRows.forEach { row ->
+            val cards = plex.customRowItems[row].orEmpty()
+            if (vod && cards.isNotEmpty()) item(key = "custom:" + row.type + row.id) {
+                HubRow(row.name, "pinned", cards.size) { items(cards) { t -> PosterCard(t, posterW) { onTitle(t) } } }
+            }
+        }
         val contMovies = plex.hubContinue.filter { it.item?.type == "movie" }
         val contShows = plex.hubContinue.filter { it.item?.type != "movie" }
         val empties = section != 0      // a chosen section shows its empty rows too, with a way to fill them
