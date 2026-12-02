@@ -53,6 +53,9 @@
     </queries>
 
     <application
+        android:icon="@drawable/ic_launcher"
+        android:roundIcon="@drawable/ic_launcher"
+        android:banner="@drawable/banner"
         android:label="TV Hub"
         android:theme="@style/Theme.TvHub"
         android:largeHeap="true"

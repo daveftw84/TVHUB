@@ -222,6 +222,12 @@ fun AppBehaviorSettings() {
 fun LibraryLookSettings() {
     SettingsHeader("Library")
     SettingsCard {
+        ChoiceRow("Device power for games", "game_tier", "auto", listOf("auto" to "Automatic (${BuiltinCores.tier(androidx.compose.ui.platform.LocalContext.current)})",
+            "high" to "High (Shield, flagship phones)", "mid" to "Medium", "low" to "Low (Fire TV Stick)"),
+            note = "Sets how sharp emulated games render (higher = upscaled for big TVs). Lower it if games run slow.")
+        SettingsDivider()
+        SwitchRow("Upscale games", "game_upscale", true, "Render 3D games above their original resolution when the device can")
+        SettingsDivider()
         ChoiceRow("Live TV on a TV", "tv_live_layout", "full", listOf("full" to "Full screen, like a cable box (◀ opens channels)", "split" to "Channel list beside the picture"))
         SettingsDivider()
         ChoiceRow("Library home", "lib_home_style", "netflix", listOf("netflix" to "Netflix style (billboard and rows)", "list" to "Simple list of libraries"))
@@ -293,6 +299,9 @@ fun PlayerBehaviorSettings() {
             note = "Smoother motion: 50 Hz for UK channels, 60 Hz for US, 24 Hz for films. The screen may go black for a second when it switches.")
         SettingsDivider()
         SwitchRow("Select surround audio track by default", "prefer_surround", false, "Dolby Digital / 5.1 when the stream has it (restart)")
+        SettingsDivider()
+        SwitchRow("Tunneled playback", "tunneling", false, "Video straight to the TV's video chip: smoother on Shield and Fire TV (restart)",
+            note = "Turn off if a channel shows no picture or subtitles stop working. On a Shield, its AI upscaling works with either setting.")
         SettingsDivider()
         ChoiceRow("Video decoder", "video_decoder", "hw", listOf("hw" to "Hardware (best for most)", "sw" to "Software first (try if streams stutter)"),
             note = "Takes effect after restarting TV Hub.")

@@ -114,6 +114,32 @@ object Backup {
     }
 }
 
+/**
+ * "Support TV Hub": opens the developer's PayPal donation page (monthly by default when the link is a
+ * PayPal subscription/recurring link). The link lives in assets/donate_url.txt; the button hides without one.
+ * Donating is optional and unlocks nothing.
+ */
+@Composable
+fun SupportCard() {
+    val ctx = LocalContext.current
+    val url = remember { runCatching { ctx.assets.open("donate_url.txt").bufferedReader().use { it.readText() }.trim() }.getOrDefault("") }
+    if (url.isEmpty()) return
+    SettingsHeader("Support TV Hub")
+    SettingsCard {
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 12.dp)) {
+            Text("TV Hub is free. If you like it, a small monthly donation keeps updates coming.", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = {
+                try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+            }, modifier = Modifier.focusRing()) { Text("❤ Donate with PayPal") }
+            if (rememberIsTv()) {
+                val qr = remember(url) { SetupServer.qr(url) }
+                androidx.compose.foundation.Image(qr, contentDescription = "Scan to donate", modifier = Modifier.size(150.dp))
+                Text("On a TV: scan with your phone to donate.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
 /** Settings > App Behavior > Backup and restore. */
 @Composable
 fun BackupSettings() {

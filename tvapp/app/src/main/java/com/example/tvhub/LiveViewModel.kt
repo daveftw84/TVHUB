@@ -24,7 +24,10 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     /** The Live TV player, built with Settings > Playback: buffer size, real-time streams, user agent, captions. */
     private fun buildPlayer(app: Application): ExoPlayer {
         Opt.init(app)
-        val buffer = Opt.str("buffer_size", "default")
+        // "Default" picks for the device: a smaller buffer on a Fire TV Stick (less memory), bigger on a Shield.
+        val buffer = Opt.str("buffer_size", "default").let { b ->
+            if (b != "default") b else when (BuiltinCores.tier(app)) { "low" -> "s"; "high" -> "big"; else -> "default" }
+        }
         val realtime = Opt.bool("realtime_live", false)
         val (minMs, maxMs, startMs) = when {
             realtime -> Triple(1_000, 8_000, 500)
@@ -47,7 +50,11 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
                 .sortedBy { if (it.softwareOnly) 0 else 1 }
         }
-        return ExoPlayer.Builder(app, renderers).setLoadControl(load).setMediaSourceFactory(sources).build().apply {
+        // Tunneled playback: video goes straight to the TV's video hardware (smoother on Shield / Fire TV).
+        val selector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(app).apply {
+            parameters = buildUponParameters().setTunnelingEnabled(Opt.bool("tunneling", false)).build()
+        }
+        return ExoPlayer.Builder(app, renderers).setLoadControl(load).setMediaSourceFactory(sources).setTrackSelector(selector).build().apply {
             // Settings > Player Behavior: pick the surround (5.1) audio track when there is one.
             if (Opt.bool("prefer_surround", false)) {
                 trackSelectionParameters = trackSelectionParameters.buildUpon()

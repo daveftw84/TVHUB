@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android TV / Fire TV home screen banner: the TV Hub icon and the letters "TV HUB". -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="320dp" android:height="180dp" android:viewportWidth="320" android:viewportHeight="180">
+    <path android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="320" android:endY="180"
+                android:startColor="#FF1E3C72" android:endColor="#FF8E2DE2" />
+        </aapt:attr>
+    </path>
+    <!-- TV with play button -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="6"
+        android:pathData="M34,52h72a6,6 0,0 1,6 6v48a6,6 0,0 1,-6 6h-72a6,6 0,0 1,-6 -6v-48a6,6 0,0 1,6 -6z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M60,66L84,82L60,98Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M54,122h32v7h-32z" />
+    <group android:scaleX="0.86" android:scaleY="0.86" android:pivotX="128" android:pivotY="87">
+    <!-- T -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M130,60h34v10h-12v44h-10v-44h-12z" />
+    <!-- V -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M168,60h11l10,38l10,-38h11l-16,54h-10z" />
+    <!-- H -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M222,60h10v22h14v-22h10v54h-10v-23h-14v23h-10z" />
+    <!-- U -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M262,60h10v40a6,6 0,0 0,12 0v-40h10v40a16,16 0,0 1,-32 0z" />
+    <!-- B -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M300,60h8a13,13 0,0 1,4 25a14,14 0,0 1,-4 29h-8zM308,70v11a5,5 0,0 0,0 -11zM308,90v14a7,7 0,0 0,0 -14z" />
+    </group>
+</vector>
