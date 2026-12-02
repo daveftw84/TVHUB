@@ -400,6 +400,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Trakt TV calendar: episodes of your shows airing this week (shows in your library). */
     var hubCalendar by mutableStateOf<List<HubTitle>>(emptyList())
+        private set
     /** New episodes of your shows (last 10 days), the exact episode when it's on Plex. */
     var hubNewEpisodes by mutableStateOf<List<HubTitle>>(emptyList())
         private set
@@ -443,7 +444,6 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             HubTitle(e.title, e.subtitle.substringBefore(" · "), e.poster ?: have.getOrNull(i)?.let { poster(it) }, have.getOrNull(i), 0f, e.overview, traktId = e.id)
         }
     }
-        private set
     var hubLoading by mutableStateOf(false)
         private set
     private var hubJob: Job? = null
