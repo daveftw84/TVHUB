@@ -46,18 +46,19 @@ data class NavItem(val label: String, val icon: ImageVector, val selected: Boole
 fun FloatingNavBar(items: List<NavItem>, modifier: Modifier = Modifier) {
     Row(
         modifier.padding(horizontal = 20.dp, vertical = 10.dp).fillMaxWidth().height(68.dp)
-            .clip(RoundedCornerShape(34.dp)).background(Color(0xFF26272B))
+            .clip(RoundedCornerShape(34.dp)).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xF01A1E2E), Color(0xF0241B38))))
             .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(34.dp)).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEach { it ->
-            val color = if (it.selected) Color(0xFF4D8DFF) else Color(0xFFDDDDDD)
+            val color = if (it.selected) Color.White else Color(0xFFB8BECC)
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable(onClick = it.onClick).padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.clip(RoundedCornerShape(20.dp)).background(if (it.selected) Color(0xFF3A3B40) else Color.Transparent)
+                Box(Modifier.clip(RoundedCornerShape(20.dp)).background(if (it.selected) androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF3D7BFF), Color(0xFF8E2DE2)))
+                    else androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
                     .padding(horizontal = 18.dp, vertical = 4.dp)) {
                     Icon(it.icon, contentDescription = it.label, tint = color)
                 }

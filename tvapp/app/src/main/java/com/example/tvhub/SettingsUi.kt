@@ -241,6 +241,11 @@ fun LibraryLookSettings() {
             "Great with Kid Mode: kids can't press Home to leave.", { on = !on; msg = AppLauncher.set(lctx, on) }) {
             Switch(checked = on, onCheckedChange = { on = it; msg = AppLauncher.set(lctx, it) })
         }
+        SettingsDivider()
+        val helper = AppLauncher.homeButtonOn(lctx)
+        RowBase("Home button helper" + if (helper) " ✓ on" else "", if (AppLauncher.isFireTv()) "Needed on Fire TV Stick / Cube" else "For devices that won't let you change the home screen",
+            "Opens Accessibility: turn on \"TV Hub Home button\". Then the remote's Home button opens TV Hub. It only watches which app opens.",
+            { AppLauncher.openAccessibility(lctx) }) {}
     }
     val plex: PlexViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     SettingsHeader("Your Home rows")

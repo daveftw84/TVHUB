@@ -53,17 +53,23 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 
+/** Each section's colour in the menus. */
+private fun tabColor(name: String): androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(when (name) {
+    "HOME" -> 0xFF4D8DFF; "LIVE" -> 0xFFFF5A5F; "GUIDE" -> 0xFF26C6DA; "LIBRARY" -> 0xFFFFB300; "YOUTUBE" -> 0xFFFF3D3D
+    "MUSIC" -> 0xFFEC407A; "SPORTS" -> 0xFF43A047; "GAMES" -> 0xFF8E5CF7; "RECORDINGS" -> 0xFFFF7043; else -> 0xFF90A4AE
+})
+
 private enum class Tab(val label: String, val icon: ImageVector) {
-    HOME("Home", Icons.Default.Home),
-    LIVE("Live TV", Icons.Default.PlayArrow),
-    GUIDE("Guide", Icons.Default.List),
-    LIBRARY("Library", Icons.Default.Menu),
-    YOUTUBE("YouTube", Icons.Default.ThumbUp),
-    MUSIC("Music", Icons.Default.Favorite),
-    SPORTS("Sports", Icons.Default.Star),
-    GAMES("Games", Icons.Default.Star),
-    RECORDINGS("Recordings", Icons.Default.DateRange),
-    SETTINGS("Settings", Icons.Default.Settings),
+    HOME("Home", HubIcons.Home),
+    LIVE("Live TV", HubIcons.LiveTv),
+    GUIDE("Guide", HubIcons.Guide),
+    LIBRARY("Library", HubIcons.Library),
+    YOUTUBE("YouTube", HubIcons.YouTube),
+    MUSIC("Music", HubIcons.Music),
+    SPORTS("Sports", HubIcons.Sports),
+    GAMES("Games", HubIcons.Games),
+    RECORDINGS("Recordings", HubIcons.Recordings),
+    SETTINGS("Settings", HubIcons.Settings),
 }
 
 @Composable
@@ -72,7 +78,7 @@ fun App() {
     val oled = Opt.str("theme", "dark") == "oled"
     MaterialTheme(colorScheme = if (oled) darkColorScheme(background = androidx.compose.ui.graphics.Color.Black,
         surface = androidx.compose.ui.graphics.Color.Black) else darkColorScheme()) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Surface(Modifier.fillMaxSize().then(if (oled) Modifier else Modifier.hubBackground()), color = if (oled) MaterialTheme.colorScheme.background else androidx.compose.ui.graphics.Color.Transparent) {
             val ctx = LocalContext.current
             val vm: LiveViewModel = viewModel()
             val plex: PlexViewModel = viewModel()
@@ -271,16 +277,7 @@ fun App() {
             if (tv) {
                 // TV: side menu, driven by the remote's arrow keys.
                 Row(Modifier.fillMaxSize()) {
-                    NavigationRail {
-                        Tab.values().filter { !Profiles.blocks(it.name) }.forEach { t ->
-                            NavigationRailItem(
-                                selected = tab == t,
-                                onClick = { tab = t },
-                                icon = { Icon(t.icon, contentDescription = t.label) },
-                                label = { Text(t.label) },
-                            )
-                        }
-                    }
+                    TvSideMenu(Tab.values().filter { !Profiles.blocks(it.name) }.map { t -> SideItem(t.label, t.icon, tabColor(t.name), tab == t) { tab = t } })
                     body(Modifier.weight(1f).fillMaxHeight())
                 }
             } else {

@@ -26,12 +26,27 @@ object AppLauncher {
         ctx.packageManager.setComponentEnabledSetting(alias(ctx),
             if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
         if (!on) return "Launcher mode is off. Press Home and pick your usual home screen."
+        if (isFireTv()) {
+            openAccessibility(ctx)
+            return "Fire TV: turn on \"TV Hub Home button\" here (Accessibility), then the Home button opens TV Hub."
+        }
         return try {
             ctx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Pick TV Hub as the Home app."
         } catch (_: Exception) {
             try { ctx.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
             "Press Home and choose TV Hub, then \"Always\". (Fire TV doesn't allow other home screens without extra tools.)"
         }
+    }
+
+    /** The Home-button helper (needed on Fire TV, where other home screens are blocked) is turned on. */
+    fun homeButtonOn(ctx: Context): Boolean =
+        (Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "")
+            .contains(ctx.packageName + "/", ignoreCase = true) && (Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "").contains("HomeButtonService")
+
+    fun isFireTv(): Boolean = android.os.Build.MANUFACTURER.equals("Amazon", true)
+
+    fun openAccessibility(ctx: Context) {
+        try { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
     }
 
     /** Apps on this device (TV apps first), without TV Hub itself. */

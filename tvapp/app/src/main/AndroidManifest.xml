@@ -140,6 +140,15 @@
                 <action android:name="android.net.VpnService" />
             </intent-filter>
         </service>
+        <!-- Launcher mode on Fire TV: the Home button opens TV Hub (turned on in Accessibility settings). -->
+        <service
+            android:name=".HomeButtonService"
+            android:label="@string/home_button_name"
+            android:exported="false"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/home_button" />
+        </service>
         <!-- Launcher mode (Settings > App Behavior): TV Hub as the home screen. Off until turned on. -->
         <activity-alias
             android:name=".HomeLauncher"
