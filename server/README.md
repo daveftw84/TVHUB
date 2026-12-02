@@ -5,6 +5,7 @@ Runs on any Linux server with Docker. Two things:
 | Service | Port | What it does |
 |---|---|---|
 | `lobby` | 8790 (TCP) | Online game lobbies: anyone with TV Hub (or a browser) sees games being played and joins, with optional room passwords |
+| `web` | 8080 (TCP) | TV Hub for the web: Plex in any browser (iPhone, iPad, Mac, PC, Samsung / LG TVs). Each viewer signs in with their own Plex account |
 | `minecraft` | 19132 (UDP) | Minecraft Bedrock, survival, hard, PvP on (players need their own Minecraft) |
 
 ## Start it
@@ -19,6 +20,13 @@ your server's address (for example `myserver.example.com`). To ship it as the de
 the address in `tvapp/app/src/main/assets/game_server.txt` and rebuild.
 
 For HTTPS (recommended on the open internet) put the lobby behind Caddy or nginx and use `https://` in TV Hub.
+
+## TV Hub for the web
+
+Open `http://your-server:8080` (or your HTTPS address) in any browser and sign in with Plex.
+On iPhone / iPad: Share > **Add to Home Screen** for an app icon. On Samsung / LG TVs: open the address in the
+TV's browser (arrow keys and OK work), or bookmark it. HTTPS is strongly recommended (Apple devices need it to
+reach Plex reliably); Caddy does it in one line: `your.domain { reverse_proxy localhost:8080 }`.
 
 ## Minecraft settings
 
