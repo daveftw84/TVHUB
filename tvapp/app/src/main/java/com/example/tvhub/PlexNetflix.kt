@@ -43,6 +43,7 @@ private val NfBg = Color(0xFF141414)
  */
 @Composable
 fun NetflixHome(vm: PlexViewModel) {
+    if (vm.showMyFiles) { MyFilesScreen { vm.showMyFiles = false }; return }
     val tv = rememberIsTv()
     LaunchedEffect(vm.server, TraktAccount.signedIn) {
         if (vm.hubContinue.isEmpty() && vm.hubSections.isEmpty()) vm.loadHub()
@@ -195,6 +196,7 @@ private fun CategoryPills(vm: PlexViewModel) {
         if (TraktAccount.signedIn) item { Pill("My List") { vm.openTrakt(); vm.selectTraktTab(TraktTab.WATCHLIST) } }
         item { Pill("Trakt") { vm.openTrakt() } }
         item { Pill("🔍 Search") { vm.openSearch() } }
+        item { Pill("📁 My files") { vm.showMyFiles = true } }
     }
 }
 

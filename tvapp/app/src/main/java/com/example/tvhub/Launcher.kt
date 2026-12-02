@@ -13,7 +13,7 @@ import androidx.core.graphics.drawable.toBitmap
  * Launcher mode: TV Hub as the device's home screen (the Home button comes back here, which also keeps
  * kids in Kid Mode), with your other apps in an Apps row.
  */
-object Launcher {
+object AppLauncher {
     data class App(val label: String, val pkg: String, val icon: ImageBitmap?)
 
     private fun alias(ctx: Context) = ComponentName(ctx, "com.example.tvhub.HomeLauncher")

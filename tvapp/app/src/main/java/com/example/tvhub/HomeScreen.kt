@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -108,9 +109,9 @@ fun HomeScreen(
 
     val posterW: Dp = if (tv) 130.dp else 110.dp
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val launcherOn = remember { Launcher.enabled(ctx) }
-    var apps by remember { mutableStateOf<List<Launcher.App>>(emptyList()) }
-    LaunchedEffect(launcherOn) { if (launcherOn) apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Launcher.apps(ctx) } }
+    val launcherOn = remember { AppLauncher.enabled(ctx) }
+    var apps by remember { mutableStateOf<List<AppLauncher.App>>(emptyList()) }
+    LaunchedEffect(launcherOn) { if (launcherOn) apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppLauncher.apps(ctx) } }
     // Refreshes the learned rows every few minutes.
     var minuteTick by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(5 * 60_000L); minuteTick++ } }
@@ -255,7 +256,7 @@ fun HomeScreen(
                 items(apps, key = { "app:" + it.pkg }) { a ->
                     Column(Modifier.width(if (tv) 180.dp else 140.dp)) {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(CardShape, 1.06f).clip(CardShape).background(Color(0xFF2A2A30))
-                            .clickable { Launcher.open(ctx, a.pkg) }, contentAlignment = Alignment.Center) {
+                            .clickable { AppLauncher.open(ctx, a.pkg) }, contentAlignment = Alignment.Center) {
                             a.icon?.let { androidx.compose.foundation.Image(it, contentDescription = a.label, modifier = Modifier.fillMaxSize().padding(8.dp)) }
                                 ?: Text(a.label, textAlign = TextAlign.Center)
                         }

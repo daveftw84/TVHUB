@@ -509,6 +509,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** "My own files" open on the Library home. */
+    var showMyFiles by mutableStateOf(false)
+
     /** Recently added titles per library, for the Netflix-style Library home. */
     var recentByLibrary by mutableStateOf<List<Pair<PlexLibrary, List<PlexItem>>>>(emptyList())
         private set

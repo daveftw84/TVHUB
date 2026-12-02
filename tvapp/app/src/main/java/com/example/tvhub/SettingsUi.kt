@@ -229,11 +229,11 @@ fun LibraryLookSettings() {
     val lctx = androidx.compose.ui.platform.LocalContext.current
     SettingsHeader("Launcher")
     SettingsCard {
-        var on by remember { mutableStateOf(Launcher.enabled(lctx)) }
+        var on by remember { mutableStateOf(AppLauncher.enabled(lctx)) }
         var msg by remember { mutableStateOf<String?>(null) }
         RowBase("Use TV Hub as the home screen", msg ?: "The Home button opens TV Hub; your apps are in an Apps row on Home",
-            "Great with Kid Mode: kids can't press Home to leave.", { on = !on; msg = Launcher.set(lctx, on) }) {
-            Switch(checked = on, onCheckedChange = { on = it; msg = Launcher.set(lctx, it) })
+            "Great with Kid Mode: kids can't press Home to leave.", { on = !on; msg = AppLauncher.set(lctx, on) }) {
+            Switch(checked = on, onCheckedChange = { on = it; msg = AppLauncher.set(lctx, it) })
         }
     }
     val plex: PlexViewModel = androidx.lifecycle.viewmodel.compose.viewModel()

@@ -261,6 +261,14 @@ fun TraktTitleSheet(vm: PlexViewModel, e: TraktEntry, item: PlexItem?, onClose: 
                         if (list != null && list.owner == "me") Action("✕  Remove from \"${list.name}\"") { vm.traktRemoveFromList(e.id, list); onClose() }
                         if (e.id.isShow) Action("⊘  Drop show (hide from Up Next)") { vm.traktDrop(e.id); onClose() }
                     }
+                    if (item == null) {
+                        val c2 = LocalContext.current
+                        Action("🔎  Where to watch (streaming & stores)") {
+                            val q = java.net.URLEncoder.encode(e.title, "UTF-8")
+                            try { c2.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.justwatch.com/us/search?q=$q"))
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                        }
+                    }
                     if (item == null && Seerr.configured) {
                         Action(request) {
                             request = "Requesting…"
