@@ -1202,7 +1202,7 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
 
         // Favorite show: download every episode, and each new one as it comes out.
         if (full.type == "show" && full.ratingKey != null) item {
-            val sc = rememberCoroutineScope()
+            val sc = androidx.compose.runtime.rememberCoroutineScope()
             var auto by remember(full.ratingKey) { mutableStateOf(AutoDownloads.isOn(full.ratingKey)) }
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 DetailPill(if (auto) "⬇ Downloading every episode (tap to stop)" else "⬇ Download every episode, new ones too") {
