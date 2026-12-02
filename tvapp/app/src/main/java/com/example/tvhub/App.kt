@@ -78,7 +78,8 @@ fun App() {
     val oled = Opt.str("theme", "dark") == "oled"
     MaterialTheme(colorScheme = if (oled) darkColorScheme(background = androidx.compose.ui.graphics.Color.Black,
         surface = androidx.compose.ui.graphics.Color.Black) else darkColorScheme()) {
-        Surface(Modifier.fillMaxSize().then(if (oled) Modifier else Modifier.hubBackground()), color = if (oled) MaterialTheme.colorScheme.background else androidx.compose.ui.graphics.Color.Transparent) {
+        Surface(Modifier.fillMaxSize().then(if (oled) Modifier else Modifier.hubBackground()), color = if (oled) MaterialTheme.colorScheme.background else androidx.compose.ui.graphics.Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground) {
             val ctx = LocalContext.current
             val vm: LiveViewModel = viewModel()
             val plex: PlexViewModel = viewModel()

@@ -439,6 +439,7 @@ fun androidx.media3.ui.PlayerView.applyOptions(): androidx.media3.ui.PlayerView 
 /** Rows on the phone Home screen (Settings: Visible Home Categories, the ⚙ on Home). */
 enum class HomeCategory(val label: String) {
     TRENDING("Trending V.O.D"),
+    TRENDING_ROWS("Trending Movies & TV Shows"),
     CONTINUE_MOVIES("Continue Watching Movies"),
     CONTINUE_SHOWS("Continue Watching TV Shows"),
     NEW_EPISODES("New Episodes"),

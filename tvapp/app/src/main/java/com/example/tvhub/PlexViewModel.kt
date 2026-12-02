@@ -407,6 +407,23 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     /** Episodes of your shows airing in the next month (on Plex or not). */
     var hubUpcoming by mutableStateOf<List<HubTitle>>(emptyList())
         private set
+    /** Trending on Trakt right now (what's on your Plex opens there; the rest can be added or requested). */
+    var hubTrendingMovies by mutableStateOf<List<HubTitle>>(emptyList())
+        private set
+    var hubTrendingShows by mutableStateOf<List<HubTitle>>(emptyList())
+        private set
+    private suspend fun loadTrendingRows(key: String) {
+        for (kind in listOf("movies", "shows")) {
+            val list = io { TraktApi.trending(key, kind, 40) }.getOrNull().orEmpty()
+            val have = io { index.matchEach(list.map { it.id }) }.getOrNull() ?: list.map { null }
+            val cards = list.mapIndexed { i, t ->
+                val item = have.getOrNull(i)
+                HubTitle(t.id.title, t.year.takeIf { it > 0 }?.toString().orEmpty(), item?.let { poster(it) } ?: t.poster, item, 0f, t.overview, traktId = t.id)
+            }.filter { it.poster != null }
+            if (kind == "movies") hubTrendingMovies = cards else hubTrendingShows = cards
+        }
+    }
+
     /** Movies coming soon, to add to your collection or watchlist. */
     var hubComingSoon by mutableStateOf<List<HubTitle>>(emptyList())
         private set
@@ -707,7 +724,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 if (token != null && System.currentTimeMillis() - prefs.getLong("trakt_sync_at", 0) > 24 * 3_600_000L && index.count() > 0) syncPlexTrakt()
                 // New episodes first, then what's airing soon, then movies coming soon.
                 if (token != null) loadEpisodeRows(key, token) else { hubNewEpisodes = emptyList(); hubUpcoming = emptyList() }
-                if (key.isNotEmpty()) loadComingSoon(key, token)
+                if (key.isNotEmpty()) { loadTrendingRows(key); loadComingSoon(key, token) }
 
                 // Movies, TV Shows, 4K and Spanish sections
                 val stale = System.currentTimeMillis() - hubListsAt > 60 * 60 * 1000L

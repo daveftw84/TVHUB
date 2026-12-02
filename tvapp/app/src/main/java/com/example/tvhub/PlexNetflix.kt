@@ -62,8 +62,8 @@ fun NetflixHome(vm: PlexViewModel) {
     }
 
     // Billboard picks: trending titles you have, then recently added, with a backdrop.
-    val featured = remember(vm.hubTrending, vm.recentByLibrary) {
-        (vm.hubTrending.mapNotNull { it.item } + vm.recentByLibrary.flatMap { it.second.take(5) })
+    val featured = remember(vm.hubTrending, vm.hubTrendingMovies, vm.hubTrendingShows, vm.recentByLibrary) {
+        ((vm.hubTrending + vm.hubTrendingMovies + vm.hubTrendingShows).mapNotNull { it.item } + vm.recentByLibrary.flatMap { it.second.take(5) })
             .filter { (it.art != null || it.thumb != null) && (it.type == "movie" || it.type == "show") }
             .distinctBy { it.ratingKey }.take(8)
     }
@@ -145,19 +145,44 @@ fun NetflixHome(vm: PlexViewModel) {
                 items(vm.hubNewEpisodes) { t -> NfPoster(t, cardW, badge = if (t.resume) "NEW EPISODE" else null) { openTitle(t) } }
             }
         }
-        val top = vm.hubTrending.filter { it.item != null }.take(10)
+        val top = (vm.hubTrending + vm.hubTrendingMovies + vm.hubTrendingShows).filter { it.item != null }.distinctBy { it.item?.ratingKey }.take(10)
         if (top.size >= 3) item {
             NfRow("Top 10 on Your Server Today") {
                 itemsIndexed(top) { i, t -> TopTenCard(i + 1, t, cardW) { openTitle(t) } }
             }
         }
-        vm.recentByLibrary.forEach { (lib, items) ->
-            item(key = "recent:" + lib.id) {
-                NfRow("Recently Added in ${lib.title}", onSeeAll = { vm.openLibrary(lib) }) {
-                    items(items) { it2 ->
-                        val t = HubTitle(it2.displayTitle, it2.displaySubtitle.orEmpty(), vm.poster(it2), it2, it2.progress, it2.summary)
-                        NfPoster(t, cardW) { vm.open(it2) }
+        // Trending right now (Trakt): what's on Plex plays, the rest can be added or requested.
+        if (vm.hubTrendingMovies.isNotEmpty()) item {
+            NfRow("Trending Movies", "today on Trakt") { items(vm.hubTrendingMovies) { t -> NfPoster(t, cardW) { openTitle(t) } } }
+        }
+        if (vm.hubTrendingShows.isNotEmpty()) item {
+            NfRow("Trending TV Shows", "today on Trakt") { items(vm.hubTrendingShows) { t -> NfPoster(t, cardW) { openTitle(t) } } }
+        }
+        // Browse by genre (opens the Trakt page on that genre, with what's on Plex marked).
+        item {
+            NfRow("Browse by Genre") {
+                items(TraktApi.GENRES.take(18)) { (id, label) ->
+                    GenreTile(label, GENRE_COLORS[(label.hashCode() and 0x7fffffff) % GENRE_COLORS.size]) {
+                        vm.openTrakt(); vm.selectTraktTab(TraktTab.GENRES); vm.setTraktGenre(genre = id)
                     }
+                }
+            }
+        }
+        // One Recently Added row for everything (the same title in 4K and HD shows once), then your libraries.
+        val recent = vm.recentByLibrary.flatMap { it.second }.distinctBy { it.displayTitle.lowercase() + it.year }.take(40)
+        if (recent.isNotEmpty()) item {
+            NfRow("Recently Added") {
+                items(recent) { it2 ->
+                    val t = HubTitle(it2.displayTitle, it2.displaySubtitle.orEmpty(), vm.poster(it2), it2, it2.progress, it2.summary)
+                    NfPoster(t, cardW) { vm.open(it2) }
+                }
+            }
+        }
+        if (vm.libraries.isNotEmpty()) item {
+            NfRow("Your Libraries") {
+                items(vm.libraries) { lib ->
+                    val art = vm.recentByLibrary.firstOrNull { it.first.id == lib.id }?.second?.firstOrNull()?.let { vm.backdrop(it) }
+                    LibraryTile(lib.title, if (lib.type == "movie") "Movies" else "TV Shows", art, tv) { vm.openLibrary(lib) }
                 }
             }
         }
@@ -280,6 +305,35 @@ private fun TopTenCard(n: Int, t: HubTitle, width: Dp, onClick: () -> Unit) {
             style = TextStyle(shadow = Shadow(Color(0xFFBBBBBB), blurRadius = 3f)), modifier = Modifier.padding(end = 0.dp).offset(x = 6.dp))
         Box(Modifier.width(width).aspectRatio(2f / 3f).clip(shape).background(Color(0xFF2A2A2A))) {
             t.poster?.let { AsyncImage(model = it, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        }
+    }
+}
+
+
+private val GENRE_COLORS = listOf(Color(0xFFE53935), Color(0xFF8E24AA), Color(0xFF3949AB), Color(0xFF00897B), Color(0xFFF4511E),
+    Color(0xFF6D4C41), Color(0xFF1E88E5), Color(0xFFD81B60), Color(0xFF43A047), Color(0xFFFFB300))
+
+/** A colourful genre tile. */
+@Composable
+private fun GenreTile(label: String, color: Color, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(Modifier.size(150.dp, 84.dp).focusRing(shape, 1.08f).clip(shape)
+        .background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.55f), Color(0xFF141414)))).clickable(onClick = onClick).padding(12.dp),
+        contentAlignment = Alignment.BottomStart) {
+        Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp)
+    }
+}
+
+/** A library as a big picture tile (art from its newest title). */
+@Composable
+private fun LibraryTile(title: String, kind: String, art: String?, tv: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(Modifier.width(if (tv) 260.dp else 210.dp).aspectRatio(16f / 9f).focusRing(shape, 1.06f).clip(shape).background(Color(0xFF2A2A2A)).clickable(onClick = onClick)) {
+        art?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x22000000), Color(0xDD000000)))))
+        Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(kind, color = Color(0xFFCCCCCC), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

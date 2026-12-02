@@ -214,6 +214,16 @@ fun HomeScreen(
             }
         }
 
+        // Trending right now on Trakt: movies and TV shows ("ON PLEX" ones play; the rest can be added or requested).
+        if (vod && show(HomeCategory.TRENDING_ROWS)) {
+            if (plex.hubTrendingMovies.isNotEmpty()) item {
+                HubRow("Trending Movies", "on Trakt today", plex.hubTrendingMovies.size) { items(plex.hubTrendingMovies) { t -> PosterCard(t, posterW) { onTitle(t) } } }
+            }
+            if (plex.hubTrendingShows.isNotEmpty()) item {
+                HubRow("Trending TV Shows", "on Trakt today", plex.hubTrendingShows.size) { items(plex.hubTrendingShows) { t -> PosterCard(t, posterW) { onTitle(t) } } }
+            }
+        }
+
         // Hero carousel: what's trending (Trakt), swipe or scroll through.
         // Trending movies and shows, taking turns.
         val trending = plex.hubTrending
