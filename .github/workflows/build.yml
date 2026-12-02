@@ -44,4 +44,5 @@ jobs:
           cp tvapp/app/build/outputs/apk/debug/app-debug.apk tvhub.apk
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "TV Hub (latest)" --notes "Newest TV Hub build. Install tvhub.apk on Android TV, Fire TV or a phone."
           cp tvapp/wear/build/outputs/apk/debug/wear-debug.apk tvhub-watch.apk
-          gh release upload latest tvhub.apk tvhub-watch.apk --clobber
+          (cd roku && zip -qr ../tvhub-roku.zip .)
+          gh release upload latest tvhub.apk tvhub-watch.apk tvhub-roku.zip --clobber

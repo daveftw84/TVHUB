@@ -40,7 +40,7 @@ import java.util.concurrent.Executors
 
 /** Sending to a TV running TV Hub: finding it on the network, casting, and being its game controller. */
 object CastSend {
-    data class Tv(val name: String, val base: String, val room: String?, val game: String?)
+    data class Tv(val name: String, val base: String, val room: String?, val game: String?, val kind: String = "tvhub")
 
     private fun get(url: String, timeout: Int = 2500): String {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -95,7 +95,52 @@ object CastSend {
             lock?.release()
         } catch (_: Exception) {
         }
-        return bases.mapNotNull { probe(it) }.distinctBy { it.base }
+        return bases.mapNotNull { probe(it) }.distinctBy { it.base } + findRokus(ctx)
+    }
+
+    /** Rokus on this network (they answer "roku:ecp"); TV Hub Receiver plays on them. */
+    fun findRokus(ctx: Context): List<Tv> {
+        val found = LinkedHashSet<String>()
+        try {
+            val wifi = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+            val lock = wifi?.createMulticastLock("tvhub-roku")?.apply { acquire() }
+            DatagramSocket().use { s ->
+                s.soTimeout = 500
+                val msg = "M-SEARCH * HTTP/1.1\r\nHost: 239.255.255.250:1900\r\nMan: \"ssdp:discover\"\r\nST: roku:ecp\r\n\r\n"
+                repeat(2) { s.send(DatagramPacket(msg.toByteArray(), msg.length, InetAddress.getByName("239.255.255.250"), 1900)) }
+                val end = System.currentTimeMillis() + 2000
+                val buf = ByteArray(1024)
+                while (System.currentTimeMillis() < end) {
+                    try {
+                        val p = DatagramPacket(buf, buf.size); s.receive(p)
+                        Regex("(?im)^LOCATION:\\s*(\\S+)").find(String(p.data, 0, p.length))?.groupValues?.get(1)?.let { found += it.trimEnd('/') }
+                    } catch (_: SocketTimeoutException) {}
+                }
+            }
+            lock?.release()
+        } catch (_: Exception) {}
+        return found.map { base ->
+            val info = runCatching { get("$base/query/device-info", 1500) }.getOrDefault("")
+            val name = Regex("<user-device-name>(.*?)</user-device-name>").find(info)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
+                ?: Regex("<friendly-device-name>(.*?)</friendly-device-name>").find(info)?.groupValues?.get(1) ?: "Roku"
+            Tv("$name (Roku)", base, null, null, "roku")
+        }
+    }
+
+    /** Plays on a Roku: YouTube (and songs) in Roku's YouTube channel; everything else in TV Hub Receiver. */
+    private fun castRoku(tv: Tv, req: CastRequest) {
+        fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+        val yt = Regex("(?:v=|youtu\\.be/)([\\w-]{11})").find(req.url)?.groupValues?.get(1)
+        val url = if (yt != null && (req.type == "youtube" || req.type == "song")) "${tv.base}/launch/837?contentId=$yt&mediaType=movie"
+        else {
+            // Rokus play HLS: Xtream Codes live channels have the same channel as .m3u8.
+            val stream = if (Regex("/live/[^/]+/[^/]+/\\d+\\.ts$").containsMatchIn(req.url)) req.url.removeSuffix(".ts") + ".m3u8" else req.url
+            "${tv.base}/launch/dev?url=${enc(stream)}&title=${enc(req.title)}&startMs=${req.startMs}"
+        }
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.requestMethod = "POST"; c.connectTimeout = 3000; c.readTimeout = 3000; c.doOutput = true
+        c.outputStream.use { }
+        if (c.responseCode !in 200..299) throw java.io.IOException(if (c.responseCode == 404) "Install TV Hub Receiver on the Roku first (see the Roku guide)." else "The Roku said HTTP ${c.responseCode}")
     }
 
     /** Tries an address typed by hand ("192.168.1.20", or with a port). */
@@ -111,6 +156,7 @@ object CastSend {
     fun saveAddress(ctx: Context, base: String) = prefs(ctx).edit().putString("cast_tv", base).apply()
 
     fun cast(tv: Tv, req: CastRequest) {
+        if (tv.kind == "roku") { castRoku(tv, req); return }
         post("${tv.base}/cast", JSONObject().put("type", req.type).put("url", req.url).put("title", req.title).put("startMs", req.startMs)
             .put("ratingKey", req.ratingKey).put("channelKey", req.channelKey).put("rommId", req.rommId)
             .put("artist", req.artist).put("art", req.art))

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="MainScene" extends="Scene">
+  <interface>
+    <field id="request" type="assocarray" onChange="onRequest" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
+  <children>
+    <Rectangle id="bg" width="1920" height="1080" color="0x0B1020FF" />
+    <Label id="logo" text="TV Hub" translation="[120,380]" width="1680" horizAlign="center" font="font:LargeBoldSystemFont" color="0x7FA6FFFF" />
+    <Label id="hint" translation="[120,480]" width="1680" horizAlign="center" wrap="true" font="font:MediumSystemFont" color="0xCCCCCCFF"
+      text="Ready. On your phone, open TV Hub, play something and press Cast, then pick this Roku." />
+    <Video id="video" width="1920" height="1080" visible="false" />
+    <Label id="title" translation="[60,40]" width="1800" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" visible="false" />
+  </children>
+</component>
