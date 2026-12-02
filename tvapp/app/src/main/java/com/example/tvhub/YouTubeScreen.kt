@@ -16,7 +16,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -81,23 +86,104 @@ private fun TubeChip(label: String, selected: Boolean = false, onClick: () -> Un
 
 @Composable
 private fun TubeTopBar(vm: YouTubeViewModel) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        item { Text("YouTube", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(end = 8.dp)) }
-        if (vm.screen != null) item { TubeChip("‹ Back") { vm.back() } }
-        item { TubeChip("Home", vm.screen == null) { vm.goHome() } }
-        item { TubeChip("🔍 Search", vm.screen == TubeScreen.Search) { vm.openSearch() } }
-        item { TubeChip("Explore", vm.screen == TubeScreen.Explore) { vm.openExplore() } }
-        item { TubeChip("Library", vm.screen == TubeScreen.Library) { vm.openLibrary() } }
-        item { TubeChip(if (vm.hideShorts) "Shorts: hidden" else "Shorts: shown") { vm.toggleHideShorts() } }
-        item { TubeChip(if (vm.sponsorBlock) "SponsorBlock: on" else "SponsorBlock: off") { vm.toggleSponsorBlock() } }
-        item { TubeChip("Quality: up to ${vm.maxQuality}p") { vm.cycleQuality() } }
-        item { TubeChip(if (vm.autoplayNext) "Autoplay: on" else "Autoplay: off") { vm.toggleAutoplay() } }
-        item { TubeChip("⟳ Refresh") { vm.loadHome(true) } }
+    val ctx = LocalContext.current
+    remember { GoogleAccount.load(ctx); true }
+    var settings by remember { mutableStateOf(false) }
+    var account by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Logo
+        Box(Modifier.size(34.dp, 24.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFFFF0000)), contentAlignment = Alignment.Center) {
+            Text("▶", color = Color.White, style = MaterialTheme.typography.labelLarge)
+        }
+        Text("YouTube", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            modifier = Modifier.padding(start = 6.dp, end = 16.dp))
+        LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (vm.screen != null) item { TubeChip("‹ Back") { vm.back() } }
+            item { TubeChip("Home", vm.screen == null) { vm.goHome() } }
+            item { TubeChip("🔍 Search", vm.screen == TubeScreen.Search) { vm.openSearch() } }
+            item { TubeChip("Explore", vm.screen == TubeScreen.Explore) { vm.openExplore() } }
+            item { TubeChip("Library", vm.screen == TubeScreen.Library) { vm.openLibrary() } }
+        }
+        Text("⚙", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 6.dp).focusRing(CircleShape)
+            .clip(CircleShape).clickable { settings = true }.padding(8.dp))
+        // Your account: avatar when signed in, otherwise a Sign in button.
+        Box(Modifier.size(36.dp).focusRing(CircleShape, 1.1f).clip(CircleShape)
+            .background(if (GoogleAccount.signedIn) Color(0xFF5E35B1) else MaterialTheme.colorScheme.surfaceVariant)
+            .clickable { account = true }, contentAlignment = Alignment.Center) {
+            val av = GoogleAccount.avatar
+            if (av != null) AsyncImage(model = av, contentDescription = "Account", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else Text(GoogleAccount.name?.take(1)?.uppercase() ?: "👤", color = Color.White)
+        }
     }
+    if (settings) AlertDialog(
+        onDismissRequest = { settings = false },
+        title = { Text("YouTube settings") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TubeChip(if (vm.hideShorts) "Shorts: hidden" else "Shorts: shown") { vm.toggleHideShorts() }
+                TubeChip(if (vm.sponsorBlock) "SponsorBlock (skip sponsors): on" else "SponsorBlock (skip sponsors): off") { vm.toggleSponsorBlock() }
+                TubeChip("Quality: up to ${vm.maxQuality}p") { vm.cycleQuality() }
+                TubeChip(if (vm.autoplayNext) "Autoplay next: on" else "Autoplay next: off") { vm.toggleAutoplay() }
+                TubeChip("⟳ Refresh home") { vm.loadHome(true); settings = false }
+            }
+        },
+        confirmButton = { TextButton(onClick = { settings = false }, modifier = Modifier.focusRing(ButtonShape)) { Text("Done") } },
+    )
+    if (account) GoogleSignInDialog(vm) { account = false }
+}
+
+/** Sign in with Google (code at google.com/device), then sync subscriptions, likes and playlists. */
+@Composable
+private fun GoogleSignInDialog(vm: YouTubeViewModel, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    var id by remember { mutableStateOf(GoogleAccount.clientId(ctx)) }
+    var secret by remember { mutableStateOf(GoogleAccount.clientSecret(ctx)) }
+    LaunchedEffect(GoogleAccount.signedIn) { if (GoogleAccount.signedIn && GoogleAccount.pending == null && vm.liked.isEmpty()) vm.syncGoogle() }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(if (GoogleAccount.signedIn) (GoogleAccount.name ?: "Your YouTube account") else "Sign in to YouTube") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                val code = GoogleAccount.pending
+                when {
+                    GoogleAccount.signedIn -> {
+                        Text("Signed in. Your YouTube subscriptions, liked videos and playlists come into TV Hub. Videos still play with no ads and SponsorBlock.")
+                        Spacer(Modifier.height(10.dp))
+                        Button(onClick = { vm.syncGoogle(); onClose() }, modifier = Modifier.focusRing(ButtonShape)) { Text("⟳ Sync subscriptions now") }
+                        TextButton(onClick = { GoogleAccount.signOut(ctx) }, modifier = Modifier.focusRing(ButtonShape)) { Text("Sign out") }
+                    }
+                    code != null -> {
+                        Text("Scan with your phone, or go to")
+                        Text(code.url.removePrefix("https://").removePrefix("www."), color = Color(0xFFFF4E45), style = MaterialTheme.typography.titleMedium)
+                        val qr = remember(code.url) { SetupServer.qr(code.url) }
+                        androidx.compose.foundation.Image(qr, contentDescription = "QR code", modifier = Modifier.padding(8.dp).size(170.dp))
+                        Text("and enter", style = MaterialTheme.typography.bodySmall)
+                        Text(code.userCode, style = MaterialTheme.typography.displaySmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Black)
+                        Text("This closes by itself when you're done.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    else -> {
+                        Text("Bring your YouTube subscriptions, liked videos and playlists into TV Hub. You enter a code on your phone; TV Hub only gets read access.",
+                            style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.height(8.dp))
+                        if (GoogleAccount.clientId(ctx).isEmpty()) {
+                            Text("One-time setup: Google needs a free \"TVs and Limited Input devices\" OAuth client from console.cloud.google.com (turn on YouTube Data API v3). Paste its Client ID and secret:",
+                                style = MaterialTheme.typography.bodySmall)
+                            OutlinedTextField(id, { id = it }, singleLine = true, label = { Text("Client ID") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(secret, { secret = it }, singleLine = true, label = { Text("Client secret") }, modifier = Modifier.fillMaxWidth())
+                            Text("No account needed otherwise: you can also subscribe to channels right in TV Hub.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = {
+                            if (GoogleAccount.clientId(ctx).isEmpty()) GoogleAccount.saveClient(ctx, id, secret)
+                            GoogleAccount.startSignIn(ctx)
+                        }, modifier = Modifier.focusRing(ButtonShape)) { Text("Sign in with Google") }
+                    }
+                }
+                GoogleAccount.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { if (!GoogleAccount.signedIn) GoogleAccount.cancel(); onClose() }, modifier = Modifier.focusRing(ButtonShape)) { Text("Close") } },
+    )
 }
 
 // ---------------------------------------------------------------- Cards and rows
@@ -166,8 +252,22 @@ private fun VideoGrid(videos: List<TubeVideo>, vm: YouTubeViewModel, header: (@C
 @Composable
 private fun TubeHome(vm: YouTubeViewModel) {
     val cont = vm.continueWatching
+    val chips: @Composable () -> Unit = {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(vm.categories) { c -> TubeChip(c, vm.category == c) { vm.selectCategory(c) } }
+        }
+    }
+    if (vm.category == "Subscriptions") {
+        VideoGrid(vm.feed, vm, header = { Column { chips(); if (vm.feed.isEmpty()) Text(if (vm.subscriptions.isEmpty()) "Subscribe to channels (or sign in to bring in your YouTube subscriptions)." else "Loading…", modifier = Modifier.padding(top = 12.dp)) } })
+        return
+    }
+    if (vm.category != "All") {
+        VideoGrid(vm.categoryVideos, vm, header = { Column { chips(); if (vm.categoryVideos.isEmpty()) Text("Loading…", modifier = Modifier.padding(top = 12.dp)) } })
+        return
+    }
     VideoGrid(vm.recommended, vm, header = {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            chips()
             if (cont.isNotEmpty()) {
                 val w = cardWidth()
                 Column {
@@ -343,7 +443,14 @@ private fun TubeLibrary(vm: YouTubeViewModel) {
                 }
             }
         }
+        if (GoogleAccount.signedIn) item {
+            Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TubeChip("⟳ Sync from YouTube") { vm.syncGoogle() }
+            }
+        }
         item { TubeRow("Watch Later", vm.watchLater) { vm.openVideo(it) } }
+        item { TubeRow("Liked videos", vm.liked) { vm.openVideo(it) } }
+        items(vm.playlists) { (name, videos) -> TubeRow(name, videos) { vm.openVideo(it) } }
         item { TubeRow("History", vm.history.map { it.video }) { vm.openVideo(it) } }
         if (vm.history.isNotEmpty()) item {
             Row(Modifier.padding(horizontal = 20.dp)) { TubeChip("Clear history") { vm.clearHistory() } }

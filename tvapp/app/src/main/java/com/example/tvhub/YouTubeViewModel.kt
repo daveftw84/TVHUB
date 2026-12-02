@@ -202,6 +202,57 @@ class YouTubeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openExplore() { if (screen != TubeScreen.Explore) stack.add(TubeScreen.Explore) }
 
+    // --- Category chips on Home (All, Music, Gaming, News, Live...) like the YouTube app ---
+
+    val categories = listOf("All", "Subscriptions", "Music", "Gaming", "News", "Live", "Sports", "Podcasts", "Comedy", "Movie trailers",
+        "Cooking", "Learning", "Tech", "Kids")
+    var category by mutableStateOf("All")
+        private set
+    var categoryVideos by mutableStateOf<List<TubeVideo>>(emptyList())
+        private set
+    fun selectCategory(c: String) {
+        category = c
+        categoryVideos = emptyList()
+        if (c == "All" || c == "Subscriptions") return
+        viewModelScope.launch {
+            loading = true
+            val q = when (c) { "Live" -> "live now"; "Kids" -> "kids videos"; "Learning" -> "learn something new"; else -> c }
+            // A YouTube list when there is one for this name (Trending Music, Gaming, Live...), else a search.
+            val kiosk = kiosks.firstOrNull { it.first.contains(c, ignoreCase = true) }?.second
+            categoryVideos = kiosk ?: io { YouTube.search(q).first }.getOrNull()?.let { shown(it) }.orEmpty()
+            loading = false
+        }
+    }
+
+    // --- Your Google account (optional): subscriptions, playlists and liked videos from YouTube ---
+
+    var liked by mutableStateOf<List<TubeVideo>>(emptyList())
+        private set
+    var playlists by mutableStateOf<List<Pair<String, List<TubeVideo>>>>(emptyList())
+        private set
+
+    /** Adds every channel you're subscribed to on YouTube to TV Hub's subscriptions, and loads your likes and playlists. */
+    fun syncGoogle() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            notice = "Bringing in your YouTube subscriptions…"
+            val subs = io { GoogleAccount.subscriptions(app) }
+            subs.getOrNull()?.let { list ->
+                val have = subscriptions.map { it.url }.toSet()
+                val added = list.filter { it.url !in have }
+                subscriptions = subscriptions + added
+                val a = JSONArray()
+                subscriptions.forEach { a.put(JSONObject().put("url", it.url).put("name", it.name).put("avatar", it.avatar ?: "")) }
+                prefs.edit().putString("yt_subs", a.toString()).apply()
+                notice = "Synced ${list.size} subscriptions from YouTube (${added.size} new)."
+                loadFeed()
+            } ?: run { notice = "Couldn't get your subscriptions: ${subs.exceptionOrNull()?.message}" }
+            liked = io { GoogleAccount.liked(app) }.getOrNull()?.let { shown(it) }.orEmpty()
+            playlists = io { GoogleAccount.playlists(app).take(12).map { (id, title) -> title to GoogleAccount.playlistVideos(app, id) } }
+                .getOrNull().orEmpty().filter { it.second.isNotEmpty() }
+        }
+    }
+
     private var feedJob: Job? = null
 
     /** New videos from your subscriptions, newest first (a few channels at a time). */
