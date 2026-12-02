@@ -279,12 +279,18 @@ class PlayerActivity : ComponentActivity() {
         retroView.sendKeyEvent(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, code, port)
     }
 
+    override fun onDestroy() {
+        GameShare.stop()
+        super.onDestroy()
+    }
+
     /** Opens the room (a code friends type to join) and shows how to invite them. */
     private fun showRoom() {
         // Controllers plugged into this TV keep players 1, 2...; friends get the next free numbers.
         GameRoom.reservedPorts = (0 until gamepadCount()).toSet()
         val code = GameRoom.open(title)
-        val link = "http://${SetupServer.localIp() ?: "?"}:${CastHub.port}/pad?code=$code"
+        GameShare.start(retroView)   // players' phones can show their part of the screen
+        val link = GameRoom.joinLink()
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(40, 20, 40, 0)
@@ -301,8 +307,27 @@ class PlayerActivity : ComponentActivity() {
             textSize = 16f
             setPadding(30, 0, 0, 0)
             text = "Code: $code\n\nFriends join with TV Hub on their phone (Games > Join a game), or by scanning this / opening:\n$link\n\n$players\n\n" +
-                "Everyone uses the same Wi-Fi as this TV. Each player gets the next free player number."
+                "Everyone uses the same Wi-Fi as this TV. Each player gets the next free player number, and their phone shows the game."
         })
+        // Split screen: which part of the picture each player's phone shows; and texting the invite.
+        val side = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 0, 0, 0) }
+        GameShare.modes.forEach { (mode, label) ->
+            side.addView(android.widget.Button(this).apply {
+                text = (if (GameShare.split == mode) "● " else "○ ") + label
+                isAllCaps = false
+                setOnClickListener { GameShare.split = mode; menu?.dismiss(); showRoom() }
+            })
+        }
+        side.addView(android.widget.Button(this).apply {
+            text = "💬 Text an invite"
+            isAllCaps = false
+            setOnClickListener {
+                val sms = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:"))
+                    .putExtra("sms_body", GameRoom.inviteText())
+                try { startActivity(sms) } catch (_: Exception) { shareInvite(this@PlayerActivity, GameRoom.inviteText()) }
+            }
+        })
+        box.addView(side)
         menu = AlertDialog.Builder(this)
             .setTitle("Multiplayer · $title")
             .setView(box)

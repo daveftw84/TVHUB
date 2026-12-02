@@ -235,6 +235,11 @@ object CastHub {
                 json(out, JSONObject().put("ok", true))
             }
             "/room/leave" -> { GameRoom.leave(o.optString("token")); json(out, JSONObject().put("ok", true)) }
+            // Split screen: this player's part of the game picture.
+            "/room/view" -> {
+                val port = GameRoom.portOf(r.query["token"].orEmpty())
+                if (port == null) send(out, "403 Forbidden", "text/plain", "Join first") else GameShare.stream(out, port)
+            }
             "/room/info" -> json(out, JSONObject().put("open", GameRoom.code != null).put("game", GameRoom.title ?: ""))
             else -> send(out, "404 Not Found", "text/plain", "Not found")
         }
@@ -523,7 +528,10 @@ async function post(p,o){const r=await fetch(p,{method:'POST',headers:{'Content-
 async function join(){const r=await post('/room/join',{code:document.getElementById('code').value.trim().toUpperCase(),name:document.getElementById('name').value||'Player'});
 if(!r.ok){document.getElementById('err').textContent=r.error||'Could not join';return}token=r.token;
 document.getElementById('join').style.display='none';document.getElementById('pad').style.display='block';
-document.getElementById('info').textContent='Player '+r.player+' · '+r.game;build()}
+document.getElementById('info').textContent='Player '+r.player+' · '+r.game;
+const v=document.createElement('img');v.id='view';v.src='/room/view?token='+encodeURIComponent(token);
+v.style.cssText='position:absolute;top:30px;left:50%;transform:translateX(-50%);max-width:100%;max-height:42vh;border-radius:8px;background:#000';
+v.onerror=()=>{v.style.display='none'};document.getElementById('pad').appendChild(v);build()}
 function send(k,d){if(token)post('/room/input',{token:token,key:k,down:d})}
 function btn(k,l,c,x,y){const e=document.createElement('div');e.className='b '+c;e.textContent=l;e.style.left=x;e.style.top=y;
 const on=ev=>{ev.preventDefault();e.classList.add('on');send(k,true);if(navigator.vibrate)navigator.vibrate(15)};
@@ -593,15 +601,26 @@ object GameRoom {
         Handler(Looper.getMainLooper()).post { guests.removeAll { it.token == token } }
     }
 
+    fun portOf(token: String): Int? = synchronized(this) { ports[token] }
+
     fun input(token: String, key: String, down: Boolean) {
         val port = synchronized(this) { ports[token] } ?: return
         sink?.invoke(port, key, down)
     }
 
-    /** The link and message to send friends. */
+    /** Where people get TV Hub (always the newest build). */
+    const val DOWNLOAD = "https://github.com/daveftw84/TVHUB/releases/latest/download/tvhub.apk"
+
+    /** The link players open (on the same Wi-Fi as the TV). */
+    fun joinLink(): String = "http://${SetupServer.localIp() ?: "your-tv"}:${CastHub.port}/pad?code=${code ?: ""}"
+
+    /** The invite to send friends: what game, the code, the join link and where to get the app. */
     fun inviteText(): String {
         val c = code ?: return ""
-        val link = "http://${SetupServer.localIp() ?: "your-tv"}:${CastHub.port}/pad?code=$c"
-        return "Join my game ${title ?: ""} on TV Hub! Code: $c\nOn TV Hub: Games > Join a game. Or open on your phone: $link"
+        return "🎮 Come play ${title ?: "a game"} with me on TV Hub!\n\n" +
+            "▶ Join now (on my Wi-Fi): ${joinLink()}\n" +
+            "Room code: $c\n\n" +
+            "Have TV Hub? Open Games > Join a game and enter the code.\n" +
+            "Get TV Hub (Android): $DOWNLOAD"
     }
 }
