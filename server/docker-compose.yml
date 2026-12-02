@@ -34,6 +34,23 @@ services:
     volumes:
       - ./data/libretranslate:/home/libretranslate/.local
 
+  # AI dubbing: speaks Plex movies and shows in another language as you watch (Whisper + LibreTranslate + Piper).
+  # CPU works; a NVIDIA GPU makes it much faster (see README). WHISPER_MODEL: tiny, base (default), small, medium.
+  dubber:
+    build: ./dubber
+    restart: unless-stopped
+    ports:
+      - "8791:8791"
+    environment:
+      - TRANSLATE_URL=http://translate:5000
+      - WHISPER_MODEL=base
+      - MAX_SESSIONS=3
+    volumes:
+      - ./data/voices:/voices
+      - ./data/whisper:/root/.cache/huggingface
+    depends_on:
+      - translate
+
   # Minecraft Bedrock (phones, tablets, Windows, Xbox, PlayStation, Switch): survival with PvP on.
   # Players need their own copy of Minecraft. TV Hub's Minecraft button adds this server and opens it.
   minecraft:

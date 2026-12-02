@@ -7,6 +7,7 @@ Runs on any Linux server with Docker. Two things:
 | `lobby` | 8790 (TCP) | Online game lobbies: anyone with TV Hub (or a browser) sees games being played and joins, with optional room passwords |
 | `web` | 8080 (TCP) | TV Hub for the web: Plex in any browser (iPhone, iPad, Mac, PC, Samsung / LG TVs). Each viewer signs in with their own Plex account |
 | `translate` | 5000 (TCP) | LibreTranslate: AI subtitle translation for TV Hub on Fire TV and other devices without Google services |
+| `dubber` | 8791 (TCP) | AI dubbing: Plex movies and shows spoken in another language as you watch |
 | `minecraft` | 19132 (UDP) | Minecraft Bedrock, survival, hard, PvP on (players need their own Minecraft) |
 
 ## Start it
@@ -28,6 +29,20 @@ Open `http://your-server:8080` (or your HTTPS address) in any browser and sign i
 On iPhone / iPad: Share > **Add to Home Screen** for an app icon. On Samsung / LG TVs: open the address in the
 TV's browser (arrow keys and OK work), or bookmark it. HTTPS is strongly recommended (Apple devices need it to
 reach Plex reliably); Caddy does it in one line: `your.domain { reverse_proxy localhost:8080 }`.
+
+## AI dubbing
+
+TV Hub: Settings > Player Behavior > **AI dub (voice) to** Spanish (or English, French, Portuguese, German, Italian).
+When you play from Plex, the server takes the soundtrack, writes down what's said (Whisper), translates it
+(LibreTranslate) and speaks it with an AI voice (Piper), mixed over the original music and effects. TV Hub
+starts the video once about a minute is ready and keeps the voice in sync.
+
+- Speed: on a modern 4–8 core CPU the `base` model keeps ahead of playback. `small` sounds better but needs
+  a fast CPU or a GPU. For an NVIDIA GPU, install the NVIDIA container toolkit, then add to the `dubber`
+  service: `deploy: { resources: { reservations: { devices: [ { capabilities: [gpu] } ] } } }` and set
+  `DEVICE=cuda`, `COMPUTE=float16`, `WHISPER_MODEL=small`.
+- It only accepts Plex links carrying the viewer's own Plex token, so Plex still decides who can play what.
+- Voices and the speech model download on first use (a few hundred MB, kept in `data/`).
 
 ## Minecraft settings
 

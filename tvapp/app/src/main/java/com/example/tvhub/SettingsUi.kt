@@ -310,6 +310,15 @@ fun PlayerBehaviorSettings() {
         SettingsDivider()
         SwitchRow("Subtitle background", Opt.SUB_BG, true, "A dark box behind subtitles and captions")
         SettingsDivider()
+        ChoiceRow("AI dub (voice) to", "ai_dub", "off", AiDub.languages,
+            note = "Plex movies and shows are spoken in this language by an AI voice, made on your TV Hub server as you watch. The video starts after about a minute of voice is ready. Needs your game server (or the address below) running the dubbing service.")
+        SettingsDivider()
+        var dubs by remember { mutableStateOf(Opt.str("dub_server", "")) }
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) {
+            androidx.compose.material3.OutlinedTextField(dubs, { dubs = it; Opt.set("dub_server", it.trim()) }, singleLine = true,
+                label = { Text("AI dubbing server (optional)") }, placeholder = { Text("your game server, port 8791") }, modifier = Modifier.fillMaxWidth())
+        }
+        SettingsDivider()
         ChoiceRow("AI translate subtitles to", "translate_to", "off", LiveTranslate.languages,
             note = "Plex subtitles and live TV captions are translated as you watch. On the device (free, offline after a one-time ~30 MB download per language); on Fire TV through your server's LibreTranslate.")
         SettingsDivider()

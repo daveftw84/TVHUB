@@ -1559,6 +1559,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
             )
         }
         TranslatedCaptions(player)   // AI-translated subtitles, when turned on
+        AiDubController(player, url, media.duration)   // AI voice in another language, when turned on
         LaunchedEffect(Corners.mainMuted) { player.volume = if (Corners.mainMuted) 0f else 1f }
         if (cornerPicker) CornerPickerDialog { cornerPicker = false }
         skipFor?.let { m ->
