@@ -640,6 +640,12 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     .getOrNull().orEmpty().filter { Kids.ratingOk(it.contentRating) }
                 if (lib.type == "movie") movies += items else shows += items
             }
+            // "Only PBS stuff": keep titles from that studio / network (or with it in the title).
+            if (Kids.focus.isNotEmpty()) {
+                val focusKeys = autoPlaylistItems(Kids.focus, "").mapNotNull { it.ratingKey }.toSet()
+                movies.retainAll { it.ratingKey in focusKeys || it.title.contains(Kids.focus, true) }
+                shows.retainAll { it.ratingKey in focusKeys || it.title.contains(Kids.focus, true) }
+            }
             PlexIndex.kidsKeys = (movies + shows).mapNotNull { it.ratingKey }.toSet()
             kidsMovies = movies; kidsShows = shows
         }

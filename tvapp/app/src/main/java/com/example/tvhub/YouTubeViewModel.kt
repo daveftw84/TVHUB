@@ -65,7 +65,7 @@ class YouTubeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Shorts hidden if you like; in kid mode, only videos from channels a grown-up approved. */
     private fun shown(list: List<TubeVideo>) = (if (hideShorts) list.filter { !it.isShort } else list).let { l ->
-        if (!Profiles.kids) l else l.filter { v -> Kids.isApproved(v.channelUrl) || Kids.tubeChannels.any { it.name.equals(v.channel, true) } }
+        if (!Profiles.kids) l else l.filter { v -> Kids.activeTube.any { it.url == v.channelUrl || it.name.equals(v.channel, true) } }
     }
 
     // --- Subscriptions, history, watch later (saved on this device, like NewPipe) ---
@@ -260,7 +260,7 @@ class YouTubeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** New videos from your subscriptions, newest first (a few channels at a time). */
     fun loadFeed() {
-        val subs = if (Profiles.kids) Kids.tubeChannels else subscriptions
+        val subs = if (Profiles.kids) Kids.activeTube else subscriptions
         feedJob?.cancel()
         if (subs.isEmpty()) { feed = emptyList(); return }
         feedJob = viewModelScope.launch {

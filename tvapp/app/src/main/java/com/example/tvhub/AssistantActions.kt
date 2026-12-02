@@ -10,7 +10,7 @@ import org.json.JSONObject
 fun assistantActions(
     ctx: Context, live: LiveViewModel, plex: PlexViewModel, tube: YouTubeViewModel,
     go: (String) -> Unit, onParty: () -> Unit,
-): suspend (String, JSONObject) -> String = { name, input ->
+): suspend (String, JSONObject) -> String = assistantActions@{ name, input ->
     fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
     fun j(vararg pairs: Pair<String, Any?>) = JSONObject().apply { pairs.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) } }.toString()
     when (name) {
@@ -159,11 +159,62 @@ fun assistantActions(
             }
         }
 
+        "set_reminder", "record" -> {
+            val now = System.currentTimeMillis()
+            val title = input.optString("title")
+            val chKey = input.optString("channel_key").ifEmpty { null }
+            val fmt = java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault())
+            fun chan(k: String) = live.allChannels.firstOrNull { it.key == k }
+            if (name == "record" && input.optString("action") == "list")
+                return@assistantActions ScheduledRecordings.upcoming(ctx).joinToString("\n").ifEmpty { "No recordings scheduled." } +
+                    (if (Recorder.active.isNotEmpty()) "\nRecording now: " + Recorder.active.values.joinToString() else "")
+            // What's on now on a channel ("record this").
+            if (name == "record" && title.isEmpty()) {
+                val ch = chKey?.let(::chan) ?: live.current ?: throw IllegalStateException("Which channel? Nothing is playing.")
+                val p = live.nowNext(ch).first
+                return@assistantActions ScheduledRecordings.schedule(ctx, ch.url, live.nameOf(ch) + (p?.let { " · " + it.title } ?: ""), now, p?.end ?: (now + 3_600_000L))
+            }
+            var airings = live.findAirings(title, 40)
+            if (chKey != null) airings = airings.filter { it.first.key == chKey }.ifEmpty { airings }
+            // Games and events found by name (no guide): use the channel and the listed time.
+            if (airings.isEmpty()) {
+                val q = title.lowercase().split(' ').filter { it.length > 2 }
+                val ev = live.sportsEvents.firstOrNull { e -> e.end > now && q.isNotEmpty() && q.all { it in (e.title + " " + (e.league ?: "")).lowercase() } }
+                    ?: throw IllegalStateException("\"$title\" isn't in the guide. Try find_live for the exact name or channel.")
+                val ch = (chKey?.let(::chan) ?: ev.channels.firstOrNull()) ?: throw IllegalStateException("No channel for ${ev.title}.")
+                airings = listOf(ch to Programme(ch.key, ev.title, "", ev.start, ev.end))
+            }
+            val pick = if (input.optBoolean("all_airings")) airings.take(20) else airings.take(1)
+            pick.joinToString("\n") { (ch, p) ->
+                if (name == "set_reminder") {
+                    Reminders.set(ctx, "${ch.key}-${p.start}", p.title, "Starting now on ${live.nameOf(ch)}", p.start)
+                    "Reminder set: ${p.title}, ${fmt.format(java.util.Date(p.start))} on ${live.nameOf(ch)}."
+                } else ScheduledRecordings.schedule(ctx, ch.url, p.title + " · " + live.nameOf(ch), p.start, p.end) + " (on ${live.nameOf(ch)})"
+            }
+        }
+
         "kid_mode" -> {
             if (Profiles.kids) throw IllegalStateException("Kid Mode can only be changed from a grown-up's profile.")
             val v = input.optString("value")
+            suspend fun focusOn(word: String): String {
+                Kids.setFocus(word)
+                if (word.isEmpty()) return "Kid Mode shows all kids content again."
+                // Their YouTube channel too (e.g. PBS KIDS), so videos fill in.
+                val c = withContext(Dispatchers.IO) { runCatching { YouTube.search("$word kids").second.firstOrNull { it.name.contains(word, true) } }.getOrNull() }
+                if (c != null && !Kids.isApproved(c.url)) Kids.toggleTube(c)
+                val n = live.allChannels.distinctBy { it.key }.count { Kids.isKidsChannel(it) }
+                return "Kid Mode is now only $word: $n live channels" + (c?.let { ", ${it.name} on YouTube" } ?: "") + " and $word titles from Plex."
+            }
             when (input.optString("action")) {
-                "status" -> j("age" to Kids.ages.firstOrNull { it.id == Kids.age }?.label, "allowed" to Kids.allowed.joinToString(),
+                "set_focus" -> focusOn(v)
+                "start" -> {
+                    val msg = focusOn(v)
+                    val kidsProfile = Profiles.all.firstOrNull { it.kids } ?: Profiles.newProfile("Kids", null, true).also { Profiles.upsert(it) }
+                    val a = CastHub.activity?.get() ?: throw IllegalStateException("Open TV Hub on screen first.")
+                    withContext(Dispatchers.Main) { kotlinx.coroutines.delay(1500); Profiles.switchTo(a, kidsProfile) }
+                    "$msg Switching to ${kidsProfile.name}'s profile now."
+                }
+                "status" -> j("focus" to Kids.focus.ifEmpty { "none" }, "age" to Kids.ages.firstOrNull { it.id == Kids.age }?.label, "allowed" to Kids.allowed.joinToString(),
                     "youtube_channels" to Kids.tubeChannels.joinToString { it.name }, "exit_pin_set" to Kids.exitPinSet(),
                     "kids_profiles" to Profiles.all.filter { it.kids }.joinToString { it.name })
                 "activity" -> Kids.activity().takeLast(40).joinToString("\n").ifEmpty { "Nothing watched in Kid Mode yet." }

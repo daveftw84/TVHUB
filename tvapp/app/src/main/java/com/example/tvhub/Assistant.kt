@@ -89,16 +89,21 @@ object Assistant {
                     "sync_to_trakt" to prop("boolean", "Also keep a Trakt list updated")), listOf("name")),
             tool("home_rows", "Show, hide or list the rows on the Home screen.",
                 mapOf("action" to prop("string", "What to do", mapOf("enum" to listOf("list", "show", "hide"))), "row" to prop("string", "Row name, as listed")), listOf("action")),
-            tool("kid_mode", "See or change Kid Mode for the family: status, recent activity (what the kids watched), set the age level, allow or block a source, approve a YouTube channel for kids. (Kid Mode's PIN can only be changed in Settings.)",
-                mapOf("action" to prop("string", "What to do", mapOf("enum" to listOf("status", "activity", "set_age", "allow_source", "block_source", "approve_youtube"))),
-                    "value" to prop("string", "Age (little, kids, preteen, teen), source (plex, live, youtube, games, music) or YouTube channel name")), listOf("action")),
+            tool("kid_mode", "See or change Kid Mode for the family: start Kid Mode now (switches to the kids profile; value = an optional focus like 'PBS' so live channels, Plex cartoons and YouTube are only that), set or clear the focus, status, recent activity (what the kids watched), set the age level, allow or block a source, approve a YouTube channel for kids. (Kid Mode's PIN can only be changed in Settings.)",
+                mapOf("action" to prop("string", "What to do", mapOf("enum" to listOf("start", "set_focus", "status", "activity", "set_age", "allow_source", "block_source", "approve_youtube"))),
+                    "value" to prop("string", "Focus word (e.g. PBS, Disney), age (little, kids, preteen, teen), source (plex, live, youtube, games, music) or YouTube channel name")), listOf("action")),
+            tool("set_reminder", "Remind the user when a show, movie or game starts on Live TV (a notification on the TV and phone). Give the title; optionally the channel key from find_live.",
+                mapOf("title" to prop("string", "Programme or game title as in the guide"), "channel_key" to prop("string", "Channel key (optional)")), listOf("title")),
+            tool("record", "Record from Live TV: now (what's on a channel) or a future programme (scheduled; it records from start to end with the user's padding). Use action list to see what's scheduled.",
+                mapOf("action" to prop("string", "What to do", mapOf("enum" to listOf("record", "list"))), "title" to prop("string", "Programme or game title (omit to record what's on now)"),
+                    "channel_key" to prop("string", "Channel key from find_live (optional)"), "all_airings" to prop("boolean", "Record every airing in the guide (a series recording)")), listOf("action")),
             tool("whats_on", "What the user is watching or listening to right now, and their Continue Watching.", emptyMap(), emptyList()),
         )
     }
 
     private const val SYSTEM = "You are TV Hub's assistant, living inside a TV app (Android TV / Fire TV / phones). You can act in the app with tools: " +
         "play from the user's Plex, find and play Live TV (including several channels side by side), play YouTube and music, run party mode as the DJ, " +
-        "make and edit Trakt lists and self-updating playlists, change Home rows, move between screens, and look after Kid Mode for parents. " +
+        "set reminders and recordings for Live TV, make and edit Trakt lists and self-updating playlists, change Home rows, move between screens, and look after Kid Mode for parents (e.g. 'start Kid Mode with only PBS' = kid_mode start with value PBS). " +
         "Use web search for facts you aren't sure of (cast, release dates, sports schedules, news). Prefer doing over asking: when the request is clear, " +
         "act, then say briefly what you did. If several matches are equally likely, pick the best one and mention the others. Keep replies short; " +
         "they're read on a TV. Content only plays through the user's own accounts (their Plex sign-in, their channels); never offer other sources."

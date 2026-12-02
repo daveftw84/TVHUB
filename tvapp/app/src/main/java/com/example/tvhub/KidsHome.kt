@@ -71,9 +71,10 @@ fun KidsHome(
             }
         }
         if ("live" in Kids.allowed) {
-            val chans = live.channels.distinctBy { it.key }.take(40)
+            // Channels named for kids first (PBS KIDS before the PBS stations).
+            val chans = live.channels.distinctBy { it.key }.sortedByDescending { it.name.contains("kid", true) }.take(40)
             item {
-                KidRow("📺 On TV right now", pad) {
+                KidRow(if (Kids.focus.isNotEmpty()) "📺 ${Kids.focus} on TV right now" else "📺 On TV right now", pad) {
                     if (chans.isEmpty()) item { KidEmpty(if (live.allChannels.isEmpty()) "Loading channels…" else "No kids channels found in your playlist.") }
                     items(chans) { ch ->
                         val now = live.nowNext(ch).first
@@ -91,13 +92,14 @@ fun KidsHome(
             }
         }
         if ("plex" in Kids.allowed) {
-            item { KidRow("🎬 Movies", pad) { if (plex.kidsMovies.isEmpty()) item { KidEmpty("No movies for this age on Plex yet.") }; items(plex.kidsMovies.take(60)) { m -> KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) } } } }
-            item { KidRow("🍿 Shows", pad) { if (plex.kidsShows.isEmpty()) item { KidEmpty("No shows for this age on Plex yet.") }; items(plex.kidsShows.take(60)) { m -> KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) } } } }
+            val f = Kids.focus.takeIf { it.isNotEmpty() }?.let { "$it " } ?: ""
+            item { KidRow("🍿 ${f}Cartoons & Shows", pad) { if (plex.kidsShows.isEmpty()) item { KidEmpty("No ${f}shows for this age on Plex yet.") }; items(plex.kidsShows.take(60)) { m -> KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) } } } }
+            item { KidRow("🎬 ${f}Movies", pad) { if (plex.kidsMovies.isEmpty()) item { KidEmpty("No ${f}movies for this age on Plex yet.") }; items(plex.kidsMovies.take(60)) { m -> KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) } } } }
         }
         if ("youtube" in Kids.allowed) {
             item {
                 KidRow("▶️ Videos", pad) {
-                    if (tube.feed.isEmpty()) item { KidEmpty(if (Kids.tubeChannels.isEmpty()) "A grown-up can pick video channels in Settings > Kid Mode." else "Loading videos…") }
+                    if (tube.feed.isEmpty()) item { KidEmpty(if (Kids.activeTube.isEmpty()) "A grown-up can pick video channels in Settings > Kid Mode." else "Loading videos…") }
                     items(tube.feed.take(40)) { v -> TubeCard(v, if (tv) 260.dp else 200.dp) { onOpenTube(v) } }
                 }
             }

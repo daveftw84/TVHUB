@@ -48,6 +48,7 @@ object Kids {
     fun load(ctx: Context) {
         val s = ctx.getSharedPreferences("tvhub", Context.MODE_PRIVATE)
         age = s.getString("kids_age", "kids") ?: "kids"
+        focus = s.getString("kids_focus", "") ?: ""
         allowed = s.getStringSet("kids_sources", null) ?: setOf("plex", "live", "youtube", "games", "music")
         tubeChannels = try {
             val a = JSONArray(s.getString("kids_tube", null) ?: "[]")
@@ -104,8 +105,20 @@ object Kids {
     private val kidsWords = Regex("(?i)\\b(kids?|junior|jr\\.?|cartoons?|toon|disney\\s*(channel|junior|xd)?|nick(elodeon|\\s*jr)?|nicktoons|boomerang|baby\\s*tv|babyfirst|pbs\\s*kids|cbeebies|cbbc|citv|pop|tiny\\s*pop|universal\\s*kids|duck\\s*tv|discovery\\s*family|family|animation|anime\\s*kids)\\b")
     private val adultWords = Regex("(?i)\\b(adult|xxx|18\\+|porn|playboy|hustler|for\\s*men)\\b")
 
-    /** Live TV: kids groups and channels only (never anything adult). */
+    /** "Only PBS stuff": a word every kids channel, show and video must match (empty = all kids content). */
+    var focus by mutableStateOf("")
+        private set
+    fun setFocus(word: String) { focus = word.trim(); p()?.edit()?.putString("kids_focus", focus)?.apply() }
+    private fun focusOk(text: String) = focus.isEmpty() || text.contains(focus, ignoreCase = true)
+    /** The YouTube channels kids see now (only ones matching the focus, when there is one). */
+    val activeTube: List<TubeChannel> get() = if (focus.isEmpty()) tubeChannels else tubeChannels.filter { focusOk(it.name) }
+
+    /** Live TV: kids groups and channels only (never anything adult); with a focus, only channels matching it. */
     fun isKidsChannel(ch: Channel): Boolean =
+        if (focus.isEmpty()) isKidsChannelAny(ch)
+        // With a focus like "PBS", every channel with that name is in (PBS KIDS and the PBS stations' cartoons), never adult ones.
+        else focusOk(ch.name + " " + ch.group) && !adultWords.containsMatchIn(ch.name + " " + ch.group)
+    private fun isKidsChannelAny(ch: Channel): Boolean =
         !adultWords.containsMatchIn(ch.name + " " + ch.group) && (kidsWords.containsMatchIn(ch.group) || kidsWords.containsMatchIn(ch.name))
 
     /** Tabs a kids profile can open. */
