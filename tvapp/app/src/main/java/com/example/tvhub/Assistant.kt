@@ -124,7 +124,8 @@ object Assistant {
         "For buffering: run diagnose_playback, explain the cause in one or two sentences, apply the fitting quick fix with change_setting " +
         "(usually the recommended buffer size; then Cloudflare DNS, Force HLS or auto reconnect; decoder or tunneling for dropped frames), " +
         "then restart_player, and say what you changed so the user can undo it. When asked about a setting, give its menu path and current choices. " +
-        "Never ask for or repeat API keys or passwords."
+        "Never ask for or repeat API keys or passwords. Answer in the language the user writes in (Spanish when they write Spanish), " +
+        "and when the app is in Spanish, name menus and settings by their Spanish names."
 
     /** Sends [text] and runs Claude's tool calls until it answers. */
     suspend fun send(text: String) {

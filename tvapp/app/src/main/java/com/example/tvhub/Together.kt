@@ -115,31 +115,31 @@ fun WatchTogetherDialog(vm: PlexViewModel, item: PlexItem, onClose: () -> Unit) 
     }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onClose,
-        title = { androidx.compose.material3.Text("👥 Watch Together") },
+        title = { Text("👥 Watch Together") },
         text = {
             androidx.compose.foundation.layout.Column {
-                androidx.compose.material3.Text("Everyone on this Wi-Fi with TV Hub watches in sync: play, pause and skipping happen for all. " +
+                Text("Everyone on this Wi-Fi with TV Hub watches in sync: play, pause and skipping happen for all. " +
                     "Each device plays from Plex, so everyone needs access to this server.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                 androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(10.dp))
                 androidx.compose.material3.Button(onClick = {
                     Together.host(item.ratingKey.orEmpty(), item.displayTitle); onClose(); vm.play(item)
-                }, modifier = androidx.compose.ui.Modifier.fillMaxWidth().focusRing(ButtonShape)) { androidx.compose.material3.Text("▶ Start \"${item.displayTitle}\" for the group") }
+                }, modifier = androidx.compose.ui.Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("▶ Start \"${item.displayTitle}\" for the group") }
                 androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(10.dp))
-                androidx.compose.material3.Text("Sessions nearby", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+                Text("Sessions nearby", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
                 when {
-                    sessions == null -> androidx.compose.material3.Text("Looking…")
-                    sessions!!.isEmpty() -> androidx.compose.material3.Text("None right now.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                    sessions == null -> Text("Looking…")
+                    sessions!!.isEmpty() -> Text("None right now.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                 }
                 sessions.orEmpty().forEach { (tv, st) ->
                     androidx.compose.material3.OutlinedButton(onClick = {
                         Together.join(tv.base, st.title); onClose()
                         scope.launch { if (!vm.playByKey(st.ratingKey, st.posMs)) android.widget.Toast.makeText(ctx, "This title isn't on your Plex server.", android.widget.Toast.LENGTH_LONG).show() }
-                    }, modifier = androidx.compose.ui.Modifier.fillMaxWidth().focusRing(ButtonShape)) { androidx.compose.material3.Text("Join ${st.host}: ${st.title}") }
+                    }, modifier = androidx.compose.ui.Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("Join ${st.host}: ${st.title}") }
                 }
                 if (Together.hosting != null || Together.joined != null) androidx.compose.material3.TextButton(onClick = { Together.stop(); onClose() },
-                    modifier = androidx.compose.ui.Modifier.focusRing(ButtonShape)) { androidx.compose.material3.Text("Leave Watch Together") }
+                    modifier = androidx.compose.ui.Modifier.focusRing(ButtonShape)) { Text("Leave Watch Together") }
             }
         },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = onClose, modifier = androidx.compose.ui.Modifier.focusRing(ButtonShape)) { androidx.compose.material3.Text("Close") } },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onClose, modifier = androidx.compose.ui.Modifier.focusRing(ButtonShape)) { Text("Close") } },
     )
 }

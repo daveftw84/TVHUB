@@ -24,7 +24,9 @@ jobs:
           gradle-version: 8.9
 
       - name: Refresh the assistant's settings list
-        run: python3 tools/settings_catalog.py
+        run: |
+          python3 tools/settings_catalog.py
+          python3 tools/ui_strings.py
 
       - name: Build debug APK
         working-directory: tvapp

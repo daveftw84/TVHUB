@@ -126,6 +126,19 @@
  },
  {
   "section": "App",
+  "title": "App language",
+  "kind": "choice",
+  "key": "ui_language",
+  "default": "auto",
+  "choices": {
+   "auto": "Same as the device (Spanish in Spanish mode)",
+   "en": "English",
+   "es": "Español"
+  },
+  "note": "Menus, settings and messages in Spanish. Titles, channel names and descriptions stay as your sources send them."
+ },
+ {
+  "section": "App",
   "title": "On app load open",
   "kind": "choice",
   "key": "start_tab",

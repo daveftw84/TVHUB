@@ -14,7 +14,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -202,6 +201,9 @@ fun MinutesRow(title: String, key: String, def: Int, choices: List<Int>, note: S
 fun AppBehaviorSettings() {
     SettingsHeader("App")
     SettingsCard {
+        ChoiceRow("App language", Ui.KEY, "auto", listOf("auto" to "Same as the device (Spanish in Spanish mode)", "en" to "English", "es" to "Español"),
+            note = "Menus, settings and messages in Spanish. Titles, channel names and descriptions stay as your sources send them.") { Ui.changed() }
+        SettingsDivider()
         ChoiceRow("On app load open", Opt.START_TAB, "HOME", listOf("HOME" to "Home", "LIVE" to "Live TV", "GUIDE" to "Guide",
             "LIBRARY" to "Library", "SPORTS" to "Sports", "YOUTUBE" to "YouTube", "MUSIC" to "Music", "GAMES" to "Games", "LAST" to "Where I left off"))
         SettingsDivider()

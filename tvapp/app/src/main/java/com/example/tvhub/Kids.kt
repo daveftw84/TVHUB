@@ -140,7 +140,7 @@ fun KidModeSettings() {
     androidx.compose.runtime.remember { Kids.load(ctx); true }
     SettingsHeader("Kid Mode")
     SettingsCard {
-        androidx.compose.material3.Text("Make a Kids profile (Settings > Profiles) and it opens Kid Mode: a bright, simple home with cartoons, kids shows and kids channels, " +
+        Text("Make a Kids profile (Settings > Profiles) and it opens Kid Mode: a bright, simple home with cartoons, kids shows and kids channels, " +
             "limited to what you choose here.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
             modifier = androidx.compose.ui.Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
         SettingsDivider()
@@ -151,7 +151,7 @@ fun KidModeSettings() {
             val on = id in Kids.allowed
             androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth().focusRing().clickable { Kids.toggleSource(id) }
                 .padding(horizontal = 22.dp, vertical = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                androidx.compose.material3.Text(label, modifier = androidx.compose.ui.Modifier.weight(1f))
+                Text(label, modifier = androidx.compose.ui.Modifier.weight(1f))
                 androidx.compose.material3.Switch(checked = on, onCheckedChange = { Kids.toggleSource(id) })
             }
         }
@@ -159,19 +159,19 @@ fun KidModeSettings() {
         var pin by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
         var set by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Kids.exitPinSet()) }
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(horizontal = 22.dp, vertical = 12.dp)) {
-            androidx.compose.material3.Text("PIN to leave Kid Mode", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
-            androidx.compose.material3.Text(if (set) "Set. Kids need it to switch profile." else "Not set: anyone can switch profile.",
+            Text("PIN to leave Kid Mode", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+            Text(if (set) "Set. Kids need it to switch profile." else "Not set: anyone can switch profile.",
                 style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
             androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 androidx.compose.material3.OutlinedTextField(pin, { pin = it.filter { c -> c.isDigit() }.take(4) }, singleLine = true,
-                    label = { androidx.compose.material3.Text("4-digit PIN") },
+                    label = { Text("4-digit PIN") },
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
                     modifier = androidx.compose.ui.Modifier.width(180.dp))
                 androidx.compose.material3.TextButton(enabled = pin.length == 4, onClick = { Kids.setExitPin(pin); pin = ""; set = true },
-                    modifier = androidx.compose.ui.Modifier.focusRing()) { androidx.compose.material3.Text("Save PIN") }
+                    modifier = androidx.compose.ui.Modifier.focusRing()) { Text("Save PIN") }
                 if (set) androidx.compose.material3.TextButton(onClick = { Kids.setExitPin(null); set = false },
-                    modifier = androidx.compose.ui.Modifier.focusRing()) { androidx.compose.material3.Text("Remove") }
+                    modifier = androidx.compose.ui.Modifier.focusRing()) { Text("Remove") }
             }
         }
     }
@@ -179,25 +179,25 @@ fun KidModeSettings() {
     SettingsCard {
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
-        androidx.compose.material3.Text("Kids only see videos from these channels. Add more from any channel page in YouTube (\"Allow in Kid Mode\").",
+        Text("Kids only see videos from these channels. Add more from any channel page in YouTube (\"Allow in Kid Mode\").",
             style = androidx.compose.material3.MaterialTheme.typography.bodySmall, modifier = androidx.compose.ui.Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
         Kids.tubeChannels.forEach { c ->
             SettingsDivider()
             androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                androidx.compose.material3.Text(c.name, modifier = androidx.compose.ui.Modifier.weight(1f))
-                androidx.compose.material3.TextButton(onClick = { Kids.toggleTube(c) }, modifier = androidx.compose.ui.Modifier.focusRing()) { androidx.compose.material3.Text("Remove") }
+                Text(c.name, modifier = androidx.compose.ui.Modifier.weight(1f))
+                androidx.compose.material3.TextButton(onClick = { Kids.toggleTube(c) }, modifier = androidx.compose.ui.Modifier.focusRing()) { Text("Remove") }
             }
         }
         SettingsDivider()
-        androidx.compose.material3.Text("Suggested (tap to allow):", style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+        Text("Suggested (tap to allow):", style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
             modifier = androidx.compose.ui.Modifier.padding(horizontal = 22.dp, vertical = 6.dp))
         androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp, vertical = 6.dp),
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
             items(Kids.suggestedTube.size) { i ->
                 val name = Kids.suggestedTube[i]
                 val have = Kids.tubeChannels.any { it.name.startsWith(name.substringBefore(" -"), true) }
-                androidx.compose.material3.FilterChip(selected = have, label = { androidx.compose.material3.Text(if (busy == name) "Finding…" else name) },
+                androidx.compose.material3.FilterChip(selected = have, label = { Text(if (busy == name) "Finding…" else name) },
                     modifier = androidx.compose.ui.Modifier.focusRing(), onClick = {
                         if (have || busy != null) return@FilterChip
                         busy = name

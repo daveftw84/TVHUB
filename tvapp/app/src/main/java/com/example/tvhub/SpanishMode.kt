@@ -84,7 +84,7 @@ object SpanishMode {
 fun SpanishModeSettings() {
     SettingsHeader("Modo Español")
     SettingsCard {
-        SwitchRow("Spanish mode", SpanishMode.KEY, false, "Spanish channels, movies and shows first; Spanish audio by default",
+        SwitchRow("Spanish mode", SpanishMode.KEY, false, "Spanish channels, movies and shows first; Spanish audio by default", onChange = { Ui.changed() },
             note = "Live TV: Spanish channels and groups at the top. Plex: Spanish libraries and titles with a Spanish audio track first, playing in Spanish. Anything without Spanish audio gets Spanish subtitles (found online or AI-translated). Works with Kid Mode.")
         SettingsDivider()
         ChoiceRow("Live TV not in Spanish", SpanishMode.LIVE, "auto", listOf("auto" to "Spanish subtitles automatically (AI translated)", "ask" to "Only when I turn on subtitles"),

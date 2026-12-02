@@ -59,6 +59,7 @@ object SettingsCatalog {
         when (k) {
             "kids_focus" -> Kids.chooseFocus(value)
             "kids_age" -> Kids.chooseAge(value)
+            Ui.KEY, SpanishMode.KEY -> Ui.changed()
         }
         val shown = r.optJSONObject("choices")?.optString(value)?.takeIf { it.isNotEmpty() } ?: value
         return "$title: $current → $shown." + if (r.optString("section") in setOf("Media Player", "Player Behavior", "Network") || "restart" in r.optString("note") + r.optString("subtitle"))

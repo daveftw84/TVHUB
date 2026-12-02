@@ -29,7 +29,7 @@ object AiPicks {
 
     private var client: AnthropicClient? = null
     private var clientKey = ""
-    private fun client(): AnthropicClient {
+    internal fun client(): AnthropicClient {
         val k = apiKey
         if (client == null || clientKey != k) {
             client = AnthropicOkHttpClient.builder().apiKey(k).build()
