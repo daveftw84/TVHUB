@@ -108,7 +108,7 @@ object Kids {
     /** "Only PBS stuff": a word every kids channel, show and video must match (empty = all kids content). */
     var focus by mutableStateOf("")
         private set
-    fun setFocus(word: String) { focus = word.trim(); p()?.edit()?.putString("kids_focus", focus)?.apply() }
+    fun chooseFocus(word: String) { focus = word.trim(); p()?.edit()?.putString("kids_focus", focus)?.apply() }
     private fun focusOk(text: String) = focus.isEmpty() || text.contains(focus, ignoreCase = true)
     /** The YouTube channels kids see now (only ones matching the focus, when there is one). */
     val activeTube: List<TubeChannel> get() = if (focus.isEmpty()) tubeChannels else tubeChannels.filter { focusOk(it.name) }

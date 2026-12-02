@@ -197,7 +197,7 @@ fun assistantActions(
             if (Profiles.kids) throw IllegalStateException("Kid Mode can only be changed from a grown-up's profile.")
             val v = input.optString("value")
             suspend fun focusOn(word: String): String {
-                Kids.setFocus(word)
+                Kids.chooseFocus(word)
                 if (word.isEmpty()) return "Kid Mode shows all kids content again."
                 // Their YouTube channel too (e.g. PBS KIDS), so videos fill in.
                 val c = withContext(Dispatchers.IO) { runCatching { YouTube.search("$word kids").second.firstOrNull { it.name.contains(word, true) } }.getOrNull() }
