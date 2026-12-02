@@ -35,9 +35,11 @@ sealed interface PlexScreen {
     object Trakt : PlexScreen
 }
 
-enum class TraktTab(val label: String) {
-    UPCOMING("Calendar"), WATCHLIST("Watchlist"), RECOMMENDED("Recommended"), FAVORITES("Favorites"),
-    RATED("Rated"), COLLECTION("Collection"), LISTS("Lists"), POPULAR_LISTS("Popular lists"), HISTORY("History"),
+enum class TraktTab(val label: String, val needsSignIn: Boolean = true) {
+    NEW_EPISODES("New Episodes"), UPCOMING("Upcoming"), COMING_SOON("Coming Soon", false), NEW_SHOWS("New Shows", false),
+    WATCHLIST("Watchlist"), RECOMMENDED("For You"), COLLECTION("Collection"), FAVORITES("Favorites"), RATED("Top Rated"),
+    GENRES("Genres", false), LISTS("My Lists"), TRENDING_LISTS("Trending Lists", false), POPULAR_LISTS("Popular Lists", false),
+    SEARCH("Search", false), HISTORY("History"),
 }
 
 enum class LibTab(val label: String) {
@@ -72,6 +74,8 @@ data class HubTitle(
     val progress: Float = 0f,
     val overview: String? = null,
     val resume: Boolean = false,   // Continue Watching: plays instead of opening the page
+    val playbackId: Long = 0,      // Trakt paused-item id (Continue Watching), for removing it
+    val traktId: TraktId? = null,  // the Trakt title, for Trakt actions
 )
 
 class PlexViewModel(app: Application) : AndroidViewModel(app) {
@@ -652,6 +656,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 item = item,
                 progress = pct,
                 resume = true,
+                playbackId = p.playbackId,
+                traktId = p.id,
             )
         }
     }
@@ -1751,7 +1757,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ Trakt page (needs Trakt sign-in)
 
-    var traktTab by mutableStateOf(TraktTab.UPCOMING)
+    var traktTab by mutableStateOf(TraktTab.NEW_EPISODES)
         private set
     /** Each Trakt entry with the matching Plex item, when it's in your library. */
     var traktEntries by mutableStateOf<List<Pair<TraktEntry, PlexItem?>>>(emptyList())
@@ -1779,10 +1785,39 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     private fun titleEntry(t: TraktApi.Title) =
-        TraktEntry(t.id.title, listOfNotNull(t.year.takeIf { it > 0 }?.toString(), if (t.id.isShow) "Show" else "Movie").joinToString(" · "), t.id)
+        TraktEntry(t.id.title, listOfNotNull(t.year.takeIf { it > 0 }?.toString(), if (t.id.isShow) "Show" else "Movie").joinToString(" · "),
+            t.id, t.poster, t.overview, t.year)
 
     fun openTraktList(l: TraktApi.UserList?) {
         traktListOpen = l
+        loadTraktTab()
+    }
+
+    // Genres tab: movies or shows, a genre and a decade.
+    var traktGenreKind by mutableStateOf("movies")
+        private set
+    var traktGenre by mutableStateOf<String?>("action")
+        private set
+    var traktDecade by mutableStateOf<String?>(null)
+        private set
+    fun setTraktGenre(kind: String = traktGenreKind, genre: String? = traktGenre, decade: String? = traktDecade) {
+        traktGenreKind = kind; traktGenre = genre; traktDecade = decade
+        loadTraktTab()
+    }
+    /** What to search for on the Search tab (titles) and the list tabs (lists by name). */
+    var traktQuery by mutableStateOf("")
+        private set
+    fun searchTrakt(q: String) {
+        traktQuery = q.trim()
+        traktListOpen = null
+        loadTraktTab()
+    }
+    /** Hide titles that aren't on your Plex server. */
+    var traktOnlyPlex by mutableStateOf(prefs.getBoolean("trakt_only_plex", false))
+        private set
+    fun toggleTraktOnlyPlex() {
+        traktOnlyPlex = !traktOnlyPlex
+        prefs.edit().putBoolean("trakt_only_plex", traktOnlyPlex).apply()
         loadTraktTab()
     }
 
@@ -1790,54 +1825,117 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         val tab = traktTab
         val list0 = traktListOpen
+        val query = traktQuery
         traktPageJob?.cancel()
         traktEntries = emptyList()
-        if (tab != TraktTab.LISTS && tab != TraktTab.POPULAR_LISTS) traktLists = emptyList()
+        val listTabs = setOf(TraktTab.LISTS, TraktTab.POPULAR_LISTS, TraktTab.TRENDING_LISTS)
+        if (tab !in listTabs) traktLists = emptyList()
         notice = null
         traktLoading = true
         traktPageJob = viewModelScope.launch {
             val r = io {
                 val id = TraktAccount.clientId(ctx)
-                val token = TraktAccount.token(ctx) ?: throw IllegalStateException("Sign in to Trakt in Settings.")
-                fun both(f: (String) -> List<TraktApi.Title>) = (f("movies") + f("shows")).map { titleEntry(it) }
+                val token = TraktAccount.token(ctx)
+                fun signed() = token ?: throw IllegalStateException("Sign in to Trakt (Settings > Trakt) to see this.")
+                fun both(path: (String) -> String) = TraktApi.entries(id, path("movies"), "movies", signed()) + TraktApi.entries(id, path("shows"), "shows", signed())
                 when (tab) {
-                    TraktTab.UPCOMING -> {
-                        val start = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-                        TraktApi.calendar(id, token, start, 14)
-                    }
-                    TraktTab.WATCHLIST -> both { TraktApi.watchlistTitles(id, token, it) }
-                    TraktTab.RECOMMENDED -> both { TraktApi.recommended(id, token, it, 100) }
-                    TraktTab.FAVORITES -> both { TraktApi.favorites(id, token, it) }
-                    TraktTab.RATED -> both { TraktApi.ratedHigh(id, token, it) }
-                    TraktTab.COLLECTION -> both { TraktApi.collection(id, token, it) }
-                    TraktTab.LISTS, TraktTab.POPULAR_LISTS -> {
+                    TraktTab.NEW_EPISODES -> TraktApi.newEpisodes(id, signed())
+                    TraktTab.UPCOMING -> TraktApi.upcomingEpisodes(id, signed())
+                    TraktTab.COMING_SOON -> TraktApi.comingSoon(id, token)
+                    TraktTab.NEW_SHOWS -> TraktApi.newShows(id)
+                    TraktTab.WATCHLIST -> both { "/sync/watchlist/$it/added?extended=full,images" }
+                    TraktTab.RECOMMENDED -> both { "/recommendations/$it?limit=60&ignore_collected=false&extended=full,images" }
+                    TraktTab.FAVORITES -> both { "/users/me/favorites/$it?extended=full,images" }
+                    TraktTab.RATED -> both { "/sync/ratings/$it/10,9,8?extended=full,images" }
+                    TraktTab.COLLECTION -> both { "/sync/collection/$it?extended=full,images" }
+                    TraktTab.GENRES -> TraktApi.browse(id, traktGenreKind, traktGenre, traktDecade)
+                    TraktTab.SEARCH -> if (query.isEmpty()) emptyList() else TraktApi.searchTitles(id, query)
+                    TraktTab.LISTS, TraktTab.POPULAR_LISTS, TraktTab.TRENDING_LISTS -> {
                         if (list0 != null) {
                             TraktApi.listItems(id, token, list0.id).map { titleEntry(it) }
                         } else {
-                            val lists = if (tab == TraktTab.LISTS) TraktApi.myLists(id, token) else TraktApi.popularLists(id)
-                            traktLists = lists
+                            traktLists = when {
+                                query.isNotEmpty() && tab != TraktTab.LISTS -> TraktApi.searchLists(id, query)
+                                tab == TraktTab.LISTS -> TraktApi.myLists(id, signed())
+                                tab == TraktTab.TRENDING_LISTS -> TraktApi.trendingLists(id)
+                                else -> TraktApi.popularLists(id, 30)
+                            }
                             emptyList()
                         }
                     }
-                    TraktTab.HISTORY -> TraktApi.history(id, token, 100)
+                    TraktTab.HISTORY -> TraktApi.historyEntries(id, signed(), 100)
                 }
             }
             val list = r.getOrNull()
             if (list == null) {
-                notice = "Couldn't load from Trakt: ${r.exceptionOrNull()?.message}"
+                notice = r.exceptionOrNull()?.message?.let { if (it.startsWith("Sign in")) it else "Couldn't load from Trakt: $it" }
             } else {
                 val matches = io { index.matchEach(list.map { it.id }) }.getOrNull() ?: list.map { null }
-                // Only what's in your Plex library is shown.
-                traktEntries = list.zip(matches).filter { it.second != null }.distinctBy { it.second?.ratingKey + it.first.subtitle }
-                val listsTab = tab == TraktTab.LISTS || tab == TraktTab.POPULAR_LISTS
+                // Everything is shown; what's on your Plex server is marked and opens there (like Umbrella's library links).
+                traktEntries = list.zip(matches).filter { !traktOnlyPlex || it.second != null }
+                    .distinctBy { (it.second?.ratingKey ?: it.first.id.imdb ?: it.first.title) + it.first.subtitle }
+                val listsTab = tab in listTabs
                 if (traktEntries.isEmpty() && !(listsTab && list0 == null)) notice = when (tab) {
-                    TraktTab.UPCOMING -> "Nothing from your library airing in the next two weeks."
-                    TraktTab.HISTORY -> "Nothing you watched is in your library."
-                    else -> "None of these are in your Plex library."
+                    TraktTab.NEW_EPISODES -> "No new episodes of your shows in the last 10 days. Shows you watch, collect or add to your watchlist show up here."
+                    TraktTab.UPCOMING -> "Nothing from your shows airing in the next month."
+                    TraktTab.SEARCH -> if (query.isEmpty()) "Search Trakt for any movie or show." else "Nothing found for \"$query\"."
+                    TraktTab.HISTORY -> "Nothing watched yet."
+                    else -> if (traktOnlyPlex) "None of these are on your Plex server." else "Nothing here yet."
                 }
-                if (listsTab && list0 == null && traktLists.isEmpty()) notice = "No lists yet."
+                if (listsTab && list0 == null && traktLists.isEmpty()) notice = if (query.isNotEmpty()) "No lists found for \"$query\"." else "No lists yet."
             }
             traktLoading = false
+        }
+    }
+
+    // --- Trakt actions on any title (also ones not on your Plex server) ---
+
+    /** Runs a Trakt change for [id] and shows [done] (or the error). */
+    fun traktDo(id: TraktId, done: String, after: () -> Unit = {}, block: (String, String, TraktId) -> Unit) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val r = io {
+                val t = TraktAccount.token(ctx) ?: throw IllegalStateException("Sign in to Trakt in Settings.")
+                block(traktKey(), t, id)
+            }
+            notice = if (r.isSuccess) done else "Trakt: ${r.exceptionOrNull()?.message}"
+            if (r.isSuccess) { watchlistKeys = null; collectionKeys = null; after() }
+        }
+    }
+
+    fun traktSetWatchlist(id: TraktId, add: Boolean) = traktDo(id, if (add) "Added to your Trakt watchlist." else "Removed from your Trakt watchlist.") { k, t, i -> TraktApi.setWatchlist(k, t, i, add) }
+    fun traktSetCollection(id: TraktId, add: Boolean) = traktDo(id, if (add) "Added to your Trakt collection." else "Removed from your Trakt collection.") { k, t, i -> TraktApi.setCollection(k, t, i, add) }
+    fun traktSetFavorite(id: TraktId, add: Boolean) = traktDo(id, if (add) "Added to your Trakt favorites." else "Removed from your Trakt favorites.") { k, t, i -> TraktApi.setFavorite(k, t, i, add) }
+    fun traktUnwatch(id: TraktId) = traktDo(id, "Removed from your Trakt history.", { if (traktTab == TraktTab.HISTORY) loadTraktTab() }) { k, t, i -> TraktApi.unwatch(k, t, i) }
+    fun traktDrop(id: TraktId) = traktDo(id, "Dropped: ${id.title} won't show in Up Next any more.", { refreshHome() }) { k, t, i -> TraktApi.dropShow(k, t, i) }
+    fun traktAddToList(id: TraktId, list: TraktApi.UserList) = traktDo(id, "Added to \"${list.name}\".") { k, t, i -> TraktApi.addToList(k, t, list.id, i) }
+    fun traktRemoveFromList(id: TraktId, list: TraktApi.UserList) = traktDo(id, "Removed from \"${list.name}\".", { loadTraktTab() }) { k, t, i -> TraktApi.removeFromList(k, t, list.id, i) }
+    fun traktCreateListAndAdd(id: TraktId, name: String) = traktDo(id, "Made the list \"$name\" and added ${id.title}.") { k, t, i ->
+        val l = TraktApi.createList(k, t, name); TraktApi.addToList(k, t, l.id, i)
+    }
+
+    /** Your own Trakt lists, for "Add to list". */
+    var ownTraktLists by mutableStateOf<List<TraktApi.UserList>?>(null)
+        private set
+    fun loadOwnTraktLists() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            ownTraktLists = io { TraktApi.ownLists(traktKey(), TraktAccount.token(ctx) ?: return@io emptyList()) }.getOrNull().orEmpty()
+        }
+    }
+
+    /** Removes a paused title from Continue Watching (on Trakt) and refreshes Home. */
+    fun clearContinueWatching(title: HubTitle) {
+        val ctx = getApplication<Application>()
+        val pid = title.playbackId
+        viewModelScope.launch {
+            val r = io {
+                val t = TraktAccount.token(ctx) ?: throw IllegalStateException("Sign in to Trakt in Settings.")
+                if (pid > 0) TraktApi.clearPlayback(traktKey(), t, pid)
+            }
+            title.item?.ratingKey?.let { rk -> io { server?.let { PlexApi.removeFromContinueWatching(it, clientId, rk) } } }
+            notice = if (r.isSuccess) "Removed from Continue Watching." else "Trakt: ${r.exceptionOrNull()?.message}"
+            refreshHome()
         }
     }
 

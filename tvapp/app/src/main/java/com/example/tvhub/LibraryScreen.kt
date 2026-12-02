@@ -140,7 +140,7 @@ private fun Browser(vm: PlexViewModel) {
         }
         is PlexScreen.Detail -> DetailScreen(vm, scr.item)
         PlexScreen.Search -> SearchPage(vm)
-        PlexScreen.Trakt -> TraktPage(vm)
+        PlexScreen.Trakt -> TraktHub(vm, onBack = { vm.back() }, onSearchPlex = { vm.openSearch() })
     }
 }
 
@@ -969,6 +969,8 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
     var more by remember { mutableStateOf(false) }
     var rate by remember { mutableStateOf(false) }
     var addTo by remember { mutableStateOf(false) }
+    var addToList by remember { mutableStateOf<TraktId?>(null) }
+    addToList?.let { id -> AddToTraktListDialog(vm, id) { addToList = null } }
     fun playTrailer() {
         val t = vm.detailExtras.firstOrNull { it.title.contains("trailer", true) } ?: vm.detailExtras.firstOrNull()
         if (t != null) vm.play(t) else vm.showNotice("No trailer on your server for this title.")
@@ -1217,6 +1219,7 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
                 Pick("✔", if (vm.onWatchlist == true) "Remove from Trakt Watchlist" else "Trakt Watchlist", vm.onWatchlist) { vm.toggleWatchlist() }
                 Pick("▦", if (vm.inCollection == true) "Remove from Trakt Collection" else "Trakt Collection", vm.inCollection) { vm.toggleCollection() }
                 Pick("♥", "Trakt Favorites", null) { vm.traktFavorite() }
+                Pick("☰", "A Trakt list…", null) { addToList = vm.detailTrakt?.id }
             }
         }
     }
@@ -1235,6 +1238,10 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
                 if (!full.watched && TraktAccount.signedIn && vm.detailTrakt != null) vm.traktMarkWatched()   // on Trakt too
             }
             Item("★", "Rate") { rate = true }
+            if (TraktAccount.signedIn) vm.detailTrakt?.id?.let { tid ->
+                Item("↺", "Remove from Trakt History") { vm.traktUnwatch(tid) }
+                if (tid.isShow) Item("⊘", "Drop Show (hide from Up Next)") { vm.traktDrop(tid) }
+            }
             if (target != null) {
                 Item("⤓", "Download") { download() }
                 Item("↗", "Play in External Player") {
@@ -1566,50 +1573,6 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
         }
     }
 }
-
-/** Your Trakt calendar, watchlist, recommendations and history, linked to what's in your library. */
-@Composable
-private fun TraktPage(vm: PlexViewModel) {
-    val ctx = LocalContext.current
-    remember { TraktAccount.load(ctx); true }
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Trakt", TraktAccount.username, onBack = { vm.back() }, onSearch = { vm.openSearch() })
-        androidx.compose.foundation.lazy.LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(TraktTab.values().size) { i ->
-                val t = TraktTab.values()[i]
-                Chip(t.label, vm.traktTab == t) { vm.selectTraktTab(t) }
-            }
-        }
-        vm.traktListOpen?.let { l ->
-            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(l.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Chip("All lists", false) { vm.openTraktList(null) }
-            }
-        }
-        Notice(vm)
-        if (vm.traktLoading) Text("Loading from Trakt…", modifier = Modifier.padding(16.dp))
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp)) {
-            if (vm.traktListOpen == null) {
-                items(vm.traktLists.size) { i ->
-                    val l = vm.traktLists[i]
-                    ListRow(title = l.name, subtitle = "${l.count} titles", onClick = { vm.openTraktList(l) })
-                }
-            }
-            items(vm.traktEntries.size) { i ->
-                val (entry, item) = vm.traktEntries[i]
-                ListRow(
-                    title = entry.title,
-                    subtitle = entry.subtitle,
-                    onClick = { if (item != null) vm.open(item) },
-                )
-            }
-        }
-    }
-}
-
 
 @Composable
 private fun DetailPill(text: String, onClick: (() -> Unit)? = null) {

@@ -454,6 +454,11 @@ object PlexApi {
         request("${s.url}/:/${if (watched) "scrobble" else "unscrobble"}?identifier=com.plexapp.plugins.library&key=$ratingKey", s.token, clientId)
     }
 
+    /** Takes a title off Plex's Continue Watching (On Deck) without marking it watched. */
+    fun removeFromContinueWatching(s: PlexServer, clientId: String, ratingKey: String) {
+        request("${s.url}/actions/removeFromContinueWatching?ratingKey=$ratingKey", s.token, clientId, method = "PUT")
+    }
+
     /** Your rating, 0-10 (0 clears it). */
     fun rate(s: PlexServer, clientId: String, ratingKey: String, rating: Int) {
         request("${s.url}/:/rate?identifier=com.plexapp.plugins.library&key=$ratingKey&rating=${if (rating <= 0) -1 else rating}",

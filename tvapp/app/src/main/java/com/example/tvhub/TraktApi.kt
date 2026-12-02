@@ -16,7 +16,8 @@ data class TraktId(
 )
 
 /** One line on the Trakt page: a title, a detail line, and the IDs used to find it in Plex. */
-data class TraktEntry(val title: String, val subtitle: String, val id: TraktId)
+data class TraktEntry(val title: String, val subtitle: String, val id: TraktId, val poster: String? = null, val overview: String? = null,
+                      val year: Int = 0, val badge: String? = null)
 
 /** Thrown while a sign-in code is still waiting to be entered at trakt.tv/activate. */
 class TraktPending : Exception("pending")
@@ -197,6 +198,7 @@ object TraktApi {
         val pausedAt: String,       // when paused (or, for Up Next, when you last watched the show)
         val poster: String?,
         val upNext: Boolean = false, // the next episode you haven't watched, not a paused one
+        val playbackId: Long = 0,    // Trakt's id for a paused item (to remove it from Continue Watching)
     )
 
     /** Trakt image paths come without "https://"; first poster (or other kind) of an object. */
@@ -233,6 +235,7 @@ object TraktApi {
                 progress = el.optDouble("progress", 0.0),
                 pausedAt = el.optString("paused_at"),
                 poster = image(owner),
+                playbackId = el.optLong("id"),
             )
         }
         return out.sortedByDescending { it.pausedAt }
@@ -391,7 +394,7 @@ object TraktApi {
                 Title(id, obj.optInt("year"), obj.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, image(obj))
             }
 
-    data class UserList(val id: String, val name: String, val count: Int)
+    data class UserList(val id: String, val name: String, val count: Int, val owner: String? = null)
 
     /** Your own lists, plus lists you liked. */
     fun myLists(clientId: String, token: String): List<UserList> {
@@ -525,6 +528,158 @@ object TraktApi {
             if (id == 0) null else Match(id, o.optString("title"), o.optInt("year"))
         }
     }
+
+    // --- More lists: new and upcoming episodes, coming soon, genres, list discovery ---
+
+    private fun day(offsetDays: Int): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() + offsetDays * 86_400_000L))
+
+    private fun niceDate(iso: String): String = try {
+        val inFmt = java.text.SimpleDateFormat(if (iso.length > 10) "yyyy-MM-dd'T'HH:mm" else "yyyy-MM-dd", java.util.Locale.US)
+        if (iso.length > 10) inFmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
+        val d = inFmt.parse(iso.take(if (iso.length > 10) 16 else 10)) ?: throw IllegalArgumentException()
+        java.text.SimpleDateFormat(if (iso.length > 10) "EEE, MMM d · h:mm a" else "EEE, MMM d", java.util.Locale.getDefault()).format(d)
+    } catch (_: Exception) { iso.take(10) }
+
+    private fun obj(el: JSONObject, id: TraktId) = el.optJSONObject(if (id.isShow) "show" else "movie") ?: el
+
+    private fun entry(el: JSONObject, id: TraktId, subtitle: String? = null, badge: String? = null): TraktEntry {
+        val o = obj(el, id)
+        val year = o.optInt("year")
+        return TraktEntry(id.title, subtitle ?: listOfNotNull(year.takeIf { it > 0 }?.toString(), if (id.isShow) "Show" else "Movie").joinToString(" · "),
+            id, image(o), o.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, year, badge)
+    }
+
+    private fun episodeEntries(path: String, token: String, clientId: String, past: Boolean): List<TraktEntry> =
+        parseItems(JSONArray(get(clientId, path, token)), "shows").map { (el, id) ->
+            val ep = el.optJSONObject("episode")
+            val aired = el.optString("first_aired")
+            val code = "S${ep?.optInt("season")} E${ep?.optInt("number")}"
+            val epTitle = ep?.optString("title")?.takeIf { it.isNotEmpty() && it != "null" }
+            entry(el, id, listOfNotNull(code, epTitle, niceDate(aired)).joinToString(" · "),
+                badge = if (past) "NEW" else niceDate(aired).substringBefore(" ·")) to aired
+        }.let { l ->
+            val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
+            if (past) l.filter { it.second < now }.sortedByDescending { it.second } else l.filter { it.second >= now }.sortedBy { it.second }
+        }.map { it.first }
+
+    /** Episodes of your shows that aired in the last [days] days, newest first. */
+    fun newEpisodes(clientId: String, token: String, days: Int = 10): List<TraktEntry> =
+        episodeEntries("/calendars/my/shows/${day(-days)}/${days + 1}?extended=full,images", token, clientId, past = true)
+
+    /** Episodes of your shows airing in the next [days] days, soonest first. */
+    fun upcomingEpisodes(clientId: String, token: String, days: Int = 30): List<TraktEntry> =
+        episodeEntries("/calendars/my/shows/${day(0)}/$days?extended=full,images", token, clientId, past = false)
+
+    /** Movies coming out soon: the ones you follow, then the most anticipated on Trakt. */
+    fun comingSoon(clientId: String, token: String?): List<TraktEntry> {
+        val mine = if (token == null) emptyList() else try {
+            parseItems(JSONArray(get(clientId, "/calendars/my/movies/${day(0)}/90?extended=full,images", token)), "movies").map { (el, id) ->
+                entry(el, id, "Out ${niceDate(el.optString("released"))}", badge = niceDate(el.optString("released")))
+            }
+        } catch (_: Exception) { emptyList() }
+        val premieres = try {
+            parseItems(JSONArray(get(clientId, "/calendars/all/movies/${day(0)}/30?extended=full,images", token)), "movies")
+                .filter { obj(it.first, it.second).optInt("votes") > 0 || obj(it.first, it.second).optJSONObject("images") != null }
+                .take(60).map { (el, id) -> entry(el, id, "Out ${niceDate(el.optString("released"))}", badge = niceDate(el.optString("released"))) }
+        } catch (_: Exception) { emptyList() }
+        val anticipated = parseItems(JSONArray(get(clientId, "/movies/anticipated?limit=60&extended=full,images")), "movies").map { (el, id) ->
+            val o = obj(el, id)
+            entry(el, id, listOfNotNull(o.optString("released").takeIf { it.length >= 10 }?.let { "Out ${niceDate(it)}" } ?: "Coming soon",
+                "${el.optInt("list_count")} lists").joinToString(" · "), badge = "SOON")
+        }
+        return (mine + anticipated + premieres).distinctBy { it.id.imdb ?: it.id.tmdb ?: it.title }
+    }
+
+    /** Shows premiering soon (new shows and new seasons). */
+    fun newShows(clientId: String): List<TraktEntry> =
+        parseItems(JSONArray(get(clientId, "/calendars/all/shows/premieres/${day(0)}/30?extended=full,images")), "shows").map { (el, id) ->
+            val ep = el.optJSONObject("episode")
+            entry(el, id, "Season ${ep?.optInt("season")} · ${niceDate(el.optString("first_aired"))}",
+                badge = if (ep?.optInt("season") == 1) "NEW SHOW" else "NEW SEASON")
+        }.distinctBy { it.id.imdb ?: it.id.tmdb ?: it.title }.take(60)
+
+    val GENRES = listOf("action" to "Action", "adventure" to "Adventure", "animation" to "Animation", "anime" to "Anime",
+        "comedy" to "Comedy", "crime" to "Crime", "documentary" to "Documentary", "drama" to "Drama", "family" to "Family",
+        "fantasy" to "Fantasy", "history" to "History", "holiday" to "Holiday", "horror" to "Horror", "music" to "Music",
+        "musical" to "Musical", "mystery" to "Mystery", "reality" to "Reality", "romance" to "Romance",
+        "science-fiction" to "Sci-Fi", "sporting-event" to "Sports", "superhero" to "Superhero", "suspense" to "Suspense",
+        "thriller" to "Thriller", "war" to "War", "western" to "Western")
+    val DECADES = listOf("2020-2029" to "2020s", "2010-2019" to "2010s", "2000-2009" to "2000s", "1990-1999" to "90s",
+        "1980-1989" to "80s", "1970-1979" to "70s", "1960-1969" to "60s", "1950-1959" to "50s")
+
+    /** Popular titles by genre and/or decade. kind: movies or shows; sort: popular, trending, watched/weekly, ... */
+    fun browse(clientId: String, kind: String, genre: String?, years: String?, sort: String = "popular", limit: Int = 60): List<TraktEntry> {
+        val q = listOfNotNull(genre?.let { "genres=$it" }, years?.let { "years=$it" }, "limit=$limit", "extended=full,images").joinToString("&")
+        return parseItems(JSONArray(get(clientId, "/$kind/$sort?$q")), kind).map { (el, id) -> entry(el, id) }
+    }
+
+    private fun userLists(a: JSONArray): List<UserList> =
+        (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let { el -> el.optJSONObject("list") ?: el } }.map {
+            UserList(it.optJSONObject("ids")?.optString("trakt").orEmpty(), it.optString("name"), it.optInt("item_count"),
+                it.optJSONObject("user")?.optString("username"))
+        }.filter { it.id.isNotEmpty() && it.count > 0 }
+
+    /** Lists people are liking right now. */
+    fun trendingLists(clientId: String, limit: Int = 30): List<UserList> = userLists(JSONArray(get(clientId, "/lists/trending?limit=$limit")))
+
+    /** Searches every public Trakt list by name. */
+    fun searchLists(clientId: String, query: String): List<UserList> =
+        userLists(JSONArray(get(clientId, "/search/list?query=${java.net.URLEncoder.encode(query, "UTF-8")}&limit=40")))
+
+    /** Searches movies and shows (with posters), for the Trakt page. */
+    fun searchTitles(clientId: String, query: String): List<TraktEntry> =
+        parseItems(JSONArray(get(clientId, "/search/movie,show?query=${java.net.URLEncoder.encode(query, "UTF-8")}&limit=40&extended=full,images")), null)
+            .map { (el, id) -> entry(el, id) }
+
+    /** Signed-in lists as entries with posters (watchlist, collection, favorites, recommendations...). */
+    fun entries(clientId: String, path: String, kind: String, token: String?): List<TraktEntry> =
+        parseItems(JSONArray(get(clientId, path, token)), kind).map { (el, id) -> entry(el, id) }
+
+    /** Your watch history with posters; [TraktEntry.badge] holds the history id (for removing one play). */
+    fun historyEntries(clientId: String, token: String, limit: Int = 100): List<TraktEntry> =
+        parseItems(JSONArray(get(clientId, "/sync/history?limit=$limit&extended=full,images", token)), null).map { (el, id) ->
+            val ep = el.optJSONObject("episode")
+            val what = if (ep != null) "S${ep.optInt("season")} E${ep.optInt("number")} · ${ep.optString("title")}" else "Movie"
+            entry(el, id, "$what · ${niceDate(el.optString("watched_at"))}")
+        }
+
+    // --- Changing your Trakt data ---
+
+    private fun delete(clientId: String, token: String, path: String) {
+        val c = call(clientId, path, "DELETE", null, token)
+        if (c.responseCode !in 200..299) throw IOException("Trakt returned HTTP ${c.responseCode}")
+    }
+
+    /** Only the lists you made (the ones you can add to). */
+    fun ownLists(clientId: String, token: String): List<UserList> {
+        val a = JSONArray(get(clientId, "/users/me/lists", token))
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map {
+            UserList(it.optJSONObject("ids")?.optString("trakt").orEmpty(), it.optString("name"), it.optInt("item_count"), "me")
+        }.filter { it.id.isNotEmpty() }
+    }
+
+    fun createList(clientId: String, token: String, name: String): UserList {
+        val c = call(clientId, "/users/me/lists", "POST", JSONObject().put("name", name).put("privacy", "private"), token)
+        val o = JSONObject(text(c))
+        return UserList(o.optJSONObject("ids")?.optString("trakt").orEmpty(), o.optString("name"), 0, "me")
+    }
+
+    fun addToList(clientId: String, token: String, listId: String, id: TraktId) =
+        send(clientId, token, "/users/me/lists/$listId/items", syncBody(id))
+
+    fun removeFromList(clientId: String, token: String, listId: String, id: TraktId) =
+        send(clientId, token, "/users/me/lists/$listId/items/remove", syncBody(id))
+
+    /** Removes every play of a movie or show from your history ("unwatch"). */
+    fun unwatch(clientId: String, token: String, id: TraktId) = send(clientId, token, "/sync/history/remove", syncBody(id))
+
+    /** Hides a show you've given up on from Up Next and progress ("drop"); [drop] false brings it back. */
+    fun dropShow(clientId: String, token: String, id: TraktId, drop: Boolean = true) =
+        send(clientId, token, if (drop) "/users/hidden/progress_watched" else "/users/hidden/progress_watched/remove", syncBody(id))
+
+    /** Removes a paused movie or episode from Continue Watching. */
+    fun clearPlayback(clientId: String, token: String, playbackId: Long) = delete(clientId, token, "/sync/playback/$playbackId")
 
     // --- scrobbling ---
 

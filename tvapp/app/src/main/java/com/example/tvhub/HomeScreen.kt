@@ -2,6 +2,7 @@ package com.example.tvhub
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,6 +70,27 @@ fun HomeScreen(
 ) {
     val tv = rememberIsTv()
     var info by remember { mutableStateOf<HubTitle?>(null) }
+    // Hold OK (or long-press) on Continue Watching: remove it, drop the show, or open it.
+    var cwMenu by remember { mutableStateOf<HubTitle?>(null) }
+    cwMenu?.let { t ->
+        AlertDialog(
+            onDismissRequest = { cwMenu = null },
+            title = { Text(t.title) },
+            text = {
+                Column {
+                    Text(t.subtitle, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    @Composable fun CwOpt(label: String, go: () -> Unit) {
+                        OutlinedButton(onClick = { cwMenu = null; go() }, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).focusRing(ButtonShape)) { Text(label) }
+                    }
+                    t.item?.let { item -> CwOpt("▶  Play") { onPlayPlex(item) }; CwOpt("ⓘ  Open page") { onOpenPlex(item) } }
+                    CwOpt("✕  Remove from Continue Watching") { plex.clearContinueWatching(t) }
+                    t.traktId?.let { id -> if (id.isShow && TraktAccount.signedIn) CwOpt("⊘  Drop show (stop showing it)") { plex.traktDrop(id) } }
+                }
+            },
+            confirmButton = { TextButton(onClick = { cwMenu = null }, modifier = Modifier.focusRing(ButtonShape)) { Text("Close") } },
+        )
+    }
     var searching by remember { mutableStateOf(false) }
     var categories by remember { mutableStateOf(false) }
     var whoIs by remember { mutableStateOf(false) }
@@ -220,13 +244,13 @@ fun HomeScreen(
         if (vod && show(HomeCategory.CONTINUE_MOVIES) && (contMovies.isNotEmpty() || empties)) item {
             if (contMovies.isEmpty()) EmptyRow("Continue Watching Movies", "Watch your first movie to populate this category", goVod)
             else HubRow("Continue Watching Movies", "from ${plex.hubContinueFrom}", contMovies.size) {
-                items(contMovies) { t -> PosterCard(t, posterW) { onTitle(t) } }
+                items(contMovies) { t -> PosterCard(t, posterW, onLongClick = { cwMenu = t }) { onTitle(t) } }
             }
         }
         if (vod && show(HomeCategory.CONTINUE_SHOWS) && (contShows.isNotEmpty() || empties)) item {
             if (contShows.isEmpty()) EmptyRow("Continue Watching TV Shows", "Watch your first episode to populate this category", goVod)
             else HubRow("Continue Watching TV Shows", "from ${plex.hubContinueFrom}", contShows.size) {
-                items(contShows) { t -> PosterCard(t, posterW) { onTitle(t) } }
+                items(contShows) { t -> PosterCard(t, posterW, onLongClick = { cwMenu = t }) { onTitle(t) } }
             }
         }
 
@@ -718,7 +742,7 @@ private fun HubRow(
 private val CardShape = RoundedCornerShape(8.dp)
 
 @Composable
-private fun PosterCard(t: HubTitle, width: Dp, onClick: () -> Unit) {
+private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     Column(Modifier.width(width)) {
         Box(
             Modifier
@@ -727,7 +751,7 @@ private fun PosterCard(t: HubTitle, width: Dp, onClick: () -> Unit) {
                 .focusRing(CardShape, 1.06f)
                 .clip(CardShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable(onClick = onClick),
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
             contentAlignment = Alignment.Center,
         ) {
             Text(t.title, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis,
