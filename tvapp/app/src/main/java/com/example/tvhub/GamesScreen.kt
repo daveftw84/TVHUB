@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -144,8 +145,10 @@ fun GamesScreen(vm: GamesViewModel) {
             )
         }
         when {
+            vm.tab == GamesTab.HOME -> GamesHome(vm) { selected = it }
             !vm.rommConnected && vm.tab != GamesTab.MANAGE && vm.tab != GamesTab.DOWNLOADED && vm.tab != GamesTab.CLOUD -> NotConnected(vm)
             else -> when (vm.tab) {
+                GamesTab.HOME -> GamesHome(vm) { selected = it }
                 GamesTab.CONSOLES -> if (vm.list == null) ConsoleGrid(vm) else GameGridPage(vm, back = true) { selected = it }
                 GamesTab.COLLECTIONS -> if (vm.list == null) CollectionGrid(vm) else GameGridPage(vm, back = true) { selected = it }
                 GamesTab.RECENT, GamesTab.FAVORITES -> GameGridPage(vm, back = false) { selected = it }
@@ -977,3 +980,57 @@ private fun AchievementsDialog(a: GamesViewModel.AchievementView, onClose: () ->
 }
 
 private fun ctx2(vm: GamesViewModel): android.content.Context = vm.getApplication<android.app.Application>()
+
+
+/** Games home: keep playing, play together (invite friends nearby), cloud gaming and your consoles. */
+@Composable
+private fun GamesHome(vm: GamesViewModel, onGame: (Game) -> Unit) {
+    val tv = rememberIsTv()
+    var joining by remember { mutableStateOf(false) }
+    if (joining) JoinGameDialog(onDismiss = { joining = false })
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        if (vm.recentGames.isNotEmpty()) item {
+            Column {
+                Text("Continue playing", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(vm.recentGames.take(20)) { r -> Box(Modifier.width(if (tv) 150.dp else 120.dp)) { GameCard(vm, r.game) { onGame(r.game) } } }
+                }
+            }
+        }
+        item {
+            Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(0xFF6C2BD9), androidx.compose.ui.graphics.Color(0xFF1E88E5))))
+                .padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("🎮 Play together", style = MaterialTheme.typography.titleLarge, color = androidx.compose.ui.graphics.Color.White)
+                    Text("Start any game, open its menu and choose Multiplayer. Friends on your Wi-Fi join with TV Hub or just their phone's browser: " +
+                        "each gets a controller and, with split screen, their own part of the picture. Send the invite by text: it has the game, the join link and the app download.",
+                        style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color(0xDDFFFFFF))
+                }
+                Spacer(Modifier.width(12.dp))
+                Button(onClick = { joining = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("Join a game") }
+            }
+        }
+        item {
+            Column {
+                Text("Cloud gaming", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
+                CloudGamingRow(Modifier.padding(vertical = 8.dp))
+            }
+        }
+        if (vm.rommConnected && vm.consoles.isNotEmpty()) item {
+            Column {
+                Text("Your consoles", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(vm.consoles) { c ->
+                        Text(c.name, modifier = Modifier.focusRing(RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant).clickable { vm.openTab(GamesTab.CONSOLES); vm.openConsole(c) }
+                            .padding(horizontal = 18.dp, vertical = 14.dp))
+                    }
+                }
+            }
+        } else if (!vm.rommConnected) item {
+            Text("Connect your RomM server (Games > Settings) to see your game library here.", style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp))
+        }
+    }
+}

@@ -25,7 +25,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 enum class GamesTab(val label: String) {
-    CONSOLES("Consoles"), RECENT("Recently played"), FAVORITES("Favorites"), COLLECTIONS("Collections"),
+    HOME("Home"), CONSOLES("Consoles"), RECENT("Recently played"), FAVORITES("Favorites"), COLLECTIONS("Collections"),
     DOWNLOADED("Downloaded"), CLOUD("Cloud gaming"), MANAGE("Settings"),
 }
 
@@ -45,7 +45,7 @@ class GamesViewModel(app: Application) : AndroidViewModel(app) {
 
     var catalog by mutableStateOf(GameCatalog.load(app))
         private set
-    var tab by mutableStateOf(GamesTab.CONSOLES)
+    var tab by mutableStateOf(GamesTab.HOME)
         private set
     var notice by mutableStateOf<String?>(null)
         private set
