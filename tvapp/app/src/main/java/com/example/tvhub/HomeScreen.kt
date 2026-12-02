@@ -280,6 +280,22 @@ fun HomeScreen(
                 }
             }
         }
+        // New & Popular on each service: on your Plex it plays here, otherwise it opens in that service's own app.
+        if (vod && show(HomeCategory.SERVICE_ROWS) && !Profiles.kids) plex.hubServices.forEach { (service, cards) ->
+            item(key = "svc:$service") {
+                HubRow("New & Popular on $service", "opens in the $service app") {
+                    items(cards) { t ->
+                        PosterCard(t, posterW) {
+                            val item = t.item
+                            if (item != null) onOpenPlex(item)
+                            else StreamingApps.all.firstOrNull { it.name == service }?.let { app ->
+                                StreamingApps.search(ctx, app, t.title)?.let { m -> android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_LONG).show() }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         // Launcher mode: your other apps.
         if (show(HomeCategory.APPS) && launcherOn) item {
             HubRow("Apps", count = apps.size) {

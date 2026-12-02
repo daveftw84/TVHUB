@@ -449,6 +449,7 @@ enum class HomeCategory(val label: String) {
     UP_NEXT("TV Calendar"),
     APPS("Apps"),
     STREAMING("Streaming Apps"),
+    SERVICE_ROWS("New & Popular on Netflix, Hulu, Prime Video, Disney+"),
     SHOWS_ON_NOW("Your Shows on Live TV"),
     USUAL_NOW("Usually Watched Now"),
     LAST_CHANNELS("Last Watched Channels"),

@@ -413,6 +413,21 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var hubTrendingShows by mutableStateOf<List<HubTitle>>(emptyList())
         private set
+    /** "New & Popular on Netflix / Hulu / Prime Video / Disney+": each service's shows from Trakt, on Plex or not. */
+    var hubServices by mutableStateOf<List<Pair<String, List<HubTitle>>>>(emptyList())
+        private set
+    private suspend fun loadServiceRows(key: String) {
+        val out = ArrayList<Pair<String, List<HubTitle>>>()
+        for (service in listOf("Netflix", "Hulu", "Prime Video", "Disney+")) {
+            val list = io { TraktApi.publicList(key, "shows", "trending", 30, 1, network = service) }.getOrNull().orEmpty()
+                .ifEmpty { io { TraktApi.publicList(key, "shows", "popular", 30, 1, network = service) }.getOrNull().orEmpty() }
+            val have = io { index.matchEach(list.map { it.id }) }.getOrNull() ?: list.map { null }
+            val cards = list.mapIndexed { i, t -> HubTitle(t.id.title, service, have.getOrNull(i)?.let { poster(it) } ?: t.poster, have.getOrNull(i), 0f, t.overview, traktId = t.id) }
+                .filter { it.poster != null }
+            if (cards.size >= 4) { out += service to cards; hubServices = out.toList() }
+        }
+    }
+
     /** The season's rows and rotating picks for Home (AutoWidget-style): a different pick on every visit. */
     var hubDynamic by mutableStateOf<List<Pair<String, List<HubTitle>>>>(emptyList())
         private set
@@ -756,7 +771,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 if (token != null && System.currentTimeMillis() - prefs.getLong("trakt_sync_at", 0) > 24 * 3_600_000L && index.count() > 0) syncPlexTrakt()
                 // New episodes first, then what's airing soon, then movies coming soon.
                 if (token != null) loadEpisodeRows(key, token) else { hubNewEpisodes = emptyList(); hubUpcoming = emptyList() }
-                if (key.isNotEmpty()) { loadTrendingRows(key); loadDynamicRows(key); loadComingSoon(key, token) }
+                if (key.isNotEmpty()) { loadTrendingRows(key); loadDynamicRows(key); loadServiceRows(key); loadComingSoon(key, token) }
 
                 // Movies, TV Shows, 4K and Spanish sections
                 val stale = System.currentTimeMillis() - hubListsAt > 60 * 60 * 1000L
