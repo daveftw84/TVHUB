@@ -43,7 +43,7 @@ enum class TraktTab(val label: String, val needsSignIn: Boolean = true) {
 }
 
 enum class LibTab(val label: String) {
-    RECOMMENDED("Recommended"),
+    RECOMMENDED("Home"),
     TRAKT("Trakt"),
     BROWSE("Browse"),
     COLLECTIONS("Collections"),

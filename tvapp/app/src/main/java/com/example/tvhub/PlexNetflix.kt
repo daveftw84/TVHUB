@@ -337,3 +337,68 @@ private fun LibraryTile(title: String, kind: String, art: String?, tv: Boolean, 
         }
     }
 }
+
+/**
+ * A library's own home (Movies, TV, 4K...), Netflix-style: a rotating billboard from this library, our rows
+ * first (Continue Watching, then Trakt's trending / popular in this library), then Plex's rows, with shortcut
+ * tiles for Genres, Collections, Trakt and A–Z.
+ */
+@Composable
+fun LibraryNetflix(vm: PlexViewModel, lib: PlexLibrary) {
+    val tv = rememberIsTv()
+    val rows = vm.libHubs
+    val cont = rows.filter { it.title.startsWith("Continue", true) || it.title.startsWith("On Deck", true) }
+    val trakt = rows.filter { it.title.endsWith("· Trakt") }
+    val plexRows = rows.filter { it !in cont && it !in trakt }
+    val featured = remember(rows) { rows.flatMap { it.items }.filter { it.art != null && (it.type == "movie" || it.type == "show") }.distinctBy { it.ratingKey }.take(8) }
+    var heroIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(featured.size) { if (featured.size > 1) while (true) { delay(9_000); heroIndex = (heroIndex + 1) % featured.size } }
+    val cardW: Dp = if (tv) 132.dp else 108.dp
+    LazyColumn(Modifier.fillMaxSize().background(NfBg), contentPadding = PaddingValues(bottom = 32.dp)) {
+        featured.getOrNull(heroIndex.coerceAtMost((featured.size - 1).coerceAtLeast(0)))?.let { hero ->
+            item {
+                Box(Modifier.fillMaxWidth().height(if (tv) 360.dp else 420.dp)) {
+                    Crossfade(targetState = hero, animationSpec = tween(700), label = "libhero") { h ->
+                        AsyncImage(model = if (tv) vm.backdrop(h) else vm.poster(h, 600), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x55000000), Color.Transparent, Color(0xAA141414), NfBg))))
+                    Column(Modifier.align(if (tv) Alignment.BottomStart else Alignment.BottomCenter).padding(start = if (tv) 40.dp else 16.dp, end = 16.dp, bottom = 16.dp),
+                        horizontalAlignment = if (tv) Alignment.Start else Alignment.CenterHorizontally) {
+                        Text(lib.title.uppercase(), color = NfRed, fontWeight = FontWeight.Black, fontSize = 12.sp, letterSpacing = 3.sp)
+                        val logo = hero.clearLogo?.let { vm.image(it, 600, 240) }
+                        if (logo != null) AsyncImage(model = logo, contentDescription = hero.displayTitle, contentScale = ContentScale.Fit,
+                            modifier = Modifier.padding(vertical = 6.dp).height(76.dp).fillMaxWidth(if (tv) 0.4f else 0.8f))
+                        else Text(hero.displayTitle, color = Color.White, fontWeight = FontWeight.Black, fontSize = 32.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(shadow = Shadow(Color.Black, blurRadius = 12f)))
+                        Text(listOfNotNull(hero.year.takeIf { it > 0 }?.toString(), hero.contentRating, hero.genres.take(3).joinToString(" • ").ifEmpty { null }).joinToString("  ·  "),
+                            color = Color(0xFFDDDDDD), style = MaterialTheme.typography.bodyMedium)
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            HeroButton("▶  Play", primary = true) { if (hero.playable) vm.play(hero) else vm.open(hero) }
+                            HeroButton("ⓘ  More Info") { vm.open(hero) }
+                        }
+                    }
+                }
+            }
+        }
+        // Shortcuts: genres, collections, Trakt lists, everything A to Z.
+        item {
+            LazyRow(contentPadding = PaddingValues(horizontal = if (tv) 40.dp else 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { GenreTile("Genres", Color(0xFFE53935)) { vm.selectLibTab(LibTab.CATEGORIES) } }
+                item { GenreTile("Collections", Color(0xFF8E24AA)) { vm.selectLibTab(LibTab.COLLECTIONS) } }
+                if (lib.type == "movie" || lib.type == "show") item { GenreTile("Trakt", Color(0xFFED1C24)) { vm.selectLibTab(LibTab.TRAKT) } }
+                item { GenreTile("A – Z", Color(0xFF1E88E5)) { vm.selectLibTab(LibTab.BROWSE) } }
+            }
+        }
+        if (rows.isEmpty()) item { Text(if (vm.libLoading) "Loading…" else "Nothing here yet.", color = Color.White, modifier = Modifier.padding(16.dp)) }
+        (cont + trakt + plexRows).forEach { r ->
+            item(key = "lib:" + r.title) {
+                NfRow(r.title.removeSuffix(" · Trakt"), note = if (r in trakt) "Trakt" else null, onSeeAll = r.seeAll?.let { path -> { vm.openGrid(r.title, path) } }) {
+                    items(r.items) { m ->
+                        val t = HubTitle(m.displayTitle, m.displaySubtitle.orEmpty(), vm.poster(m), m, m.progress, m.summary)
+                        if (r in cont) WideCard(vm, t, tv) { if (m.playable) vm.play(m) else vm.open(m) } else NfPoster(t, cardW) { vm.open(m) }
+                    }
+                }
+            }
+        }
+    }
+}

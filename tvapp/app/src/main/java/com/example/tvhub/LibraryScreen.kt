@@ -527,7 +527,7 @@ private fun LibraryPage(vm: PlexViewModel, lib: PlexLibrary) {
         Notice(vm)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (vm.libTab) {
-                LibTab.RECOMMENDED -> RecommendedTab(vm)
+                LibTab.RECOMMENDED -> if (Opt.str("lib_home_style", "netflix") == "netflix") LibraryNetflix(vm, lib) else RecommendedTab(vm)
                 LibTab.BROWSE -> BrowseTab(vm, lib)
                 LibTab.COLLECTIONS -> CollectionsTab(vm)
                 LibTab.CATEGORIES -> CategoriesTab(vm)
