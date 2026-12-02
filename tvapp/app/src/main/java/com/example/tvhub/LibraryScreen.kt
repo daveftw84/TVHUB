@@ -1188,6 +1188,16 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
             }
         }
 
+        // Watch Together with others on this Wi-Fi.
+        if (full.type == "movie" || full.type == "episode" || full.type == "show") item {
+            var together by remember { mutableStateOf(false) }
+            if (together) {
+                val playable = if (full.type == "show") null else full
+                if (playable != null) WatchTogetherDialog(vm, playable) { together = false } else { together = false }
+            }
+            if (full.type != "show") Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { DetailPill("👥 Watch Together") { together = true } }
+        }
+
         // Look it up elsewhere: IMDb, TVDB, Trakt, TMDB.
         if (full.imdb != null || full.tvdb != null || full.tmdb != null) item {
             val c3 = LocalContext.current
@@ -1395,6 +1405,8 @@ private fun EpisodeRow(vm: PlexViewModel, ep: PlexItem) {
 @Composable
 private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
     val context = LocalContext.current
+    // Watch Together: publish (host) or follow (guest) this player.
+    val togetherOn = Together.hosting?.ratingKey == media.ratingKey || Together.joined != null
     val prefs = remember { AppPrefs(context) }
     val spanish = remember(media.ratingKey) { vm.isSpanish(media) }
     val player = remember {
@@ -1454,6 +1466,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
     var rotationLocked by remember { mutableStateOf(false) }
     var tick by remember { mutableStateOf(0) }            // redraws the clock
     LaunchedEffect(Unit) { while (true) { delay(15_000); tick++ } }
+    LaunchedEffect(togetherOn) { if (togetherOn) Together.keepInSync(player) }
 
     DisposableEffect(Unit) {
         // Auto-play the next episode when this one ends.

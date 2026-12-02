@@ -215,6 +215,12 @@ object CastHub {
                 json(out, JSONObject().put("ok", true))
             }
             r.path.startsWith("/room/") -> room(r, out)
+            // Watch Together: the host's playback, and pause/play/seek from the group.
+            r.path == "/together" -> json(out, Together.stateJson())
+            r.path == "/together/control" && r.method == "POST" -> {
+                Together.request = runCatching { JSONObject(r.body) }.getOrNull()
+                json(out, JSONObject().put("ok", true))
+            }
             r.path.startsWith("/dlna/") -> dlna(r, out)
             else -> send(out, "404 Not Found", "text/plain", "Not found")
         }
