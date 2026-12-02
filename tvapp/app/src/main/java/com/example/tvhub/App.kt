@@ -85,6 +85,7 @@ fun App() {
             var phonePlayer by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }   // survives turning the phone
             var more by remember { mutableStateOf(false) }
             var kidSwitch by remember { mutableStateOf(false) }
+            var tvControl by remember { mutableStateOf(false) }
             val tv = rememberIsTv()
             var tab by remember {
                 // Settings > App Behavior > "On app load open" (or where you left off).
@@ -295,6 +296,34 @@ fun App() {
                                 NavItem("More", Icons.Default.Menu, tab !in main) { more = true },
                             Modifier.align(Alignment.BottomCenter),
                         )
+                        // Control a TV from anywhere: send what's playing here, or use the remote.
+                        if (!Profiles.kids) androidx.compose.material3.SmallFloatingActionButton(onClick = { tvControl = true },
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 96.dp)) { Text("📺") }
+                    }
+                    if (tvControl) {
+                        androidx.activity.compose.BackHandler { tvControl = false }
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                            androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                                androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    androidx.compose.material3.TextButton(onClick = { tvControl = false }) { Text("✕") }
+                                    Text("Control a TV", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                                }
+                                // What's playing on this phone, ready to send.
+                                val song = MusicPlayer.current
+                                val req: CastRequest? = when {
+                                    tube.playing != null -> tube.playing?.let { v -> CastRequest("youtube", url = v.url, title = v.title, art = v.thumb.orEmpty(), artist = v.channel, startMs = tube.resumeAt(v.url)) }
+                                    plex.playing != null -> plex.playing?.let { p -> CastRequest("plex", url = plex.streamUrl(p).orEmpty(), title = p.displayTitle, ratingKey = p.ratingKey.orEmpty(), startMs = p.viewOffset) }
+                                    song != null && MusicPlayer.playing -> CastRequest("song", url = song.url, title = song.title, artist = song.artist, art = song.art.orEmpty())
+                                    vm.current != null -> vm.current?.let { c -> CastRequest("channel", url = c.url, title = c.name, channelKey = c.key) }
+                                    else -> null
+                                }
+                                if (req != null) androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Now on this phone: ${req.title}", modifier = Modifier.weight(1f), maxLines = 1)
+                                    CastButton({ req }, label = "📺 Send to TV")
+                                }
+                                Box(Modifier.weight(1f)) { CompanionRemote() }
+                            }
+                        }
                     }
                     if (more) MoreSheet(
                         (listOf(Tab.HOME, Tab.LIVE, Tab.LIBRARY, Tab.SPORTS).filter { Opt.bool(Opt.navHidden(it.name), false) } +
