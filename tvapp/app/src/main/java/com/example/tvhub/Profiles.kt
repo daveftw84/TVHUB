@@ -47,7 +47,7 @@ object Profiles {
     private val COLORS = listOf(0xFFE8A0A0, 0xFF7FA6FF, 0xFF8BD17C, 0xFFF2C46D, 0xFFC58BF2, 0xFF6FD6D0)
 
     /** Settings every profile shares (the rest belong to each profile). */
-    private val SHARED = Regex("^(playlists|playlist_active|client_id|romm_.*|vpn_.*|cast_.*|trakt_client_.*|plex_downloads|onboarded|button.*|btn_.*)$")
+    private val SHARED = Regex("^(kids_.*|playlists|playlist_active|client_id|romm_.*|vpn_.*|cast_.*|trakt_client_.*|plex_downloads|onboarded|button.*|btn_.*)$")
 
     var all by mutableStateOf<List<Profile>>(emptyList())
         private set
@@ -95,7 +95,7 @@ object Profiles {
     fun pinOk(p: Profile, pin: String) = p.pinHash == null || p.pinHash == hash(pin)
 
     /** Tabs a Kids profile doesn't see. */
-    fun blocks(tab: String) = kids && tab in setOf("LIVE", "GUIDE", "SPORTS", "YOUTUBE", "RECORDINGS")
+    fun blocks(tab: String) = kids && !Kids.tabAllowed(tab)
 
     fun upsert(p: Profile) {
         all = if (all.any { it.id == p.id }) all.map { if (it.id == p.id) p else it } else all + p
@@ -176,10 +176,32 @@ fun ProfileAvatar(p: Profiles.Profile, size: Int = 56) {
 fun ProfilePicker(onDone: () -> Unit) {
     val ctx = LocalContext.current
     var pinFor by remember { mutableStateOf<Profiles.Profile?>(null) }
-    fun pick(p: Profiles.Profile) {
+    var exitFor by remember { mutableStateOf<Profiles.Profile?>(null) }
+    fun pick(p: Profiles.Profile, exitChecked: Boolean = false) {
         if (p.id == Profiles.activeId) onDone()
+        // Leaving kid mode can need the kid-mode PIN (Settings > Kid Mode).
+        else if (Profiles.kids && !p.kids && Kids.exitPinSet() && !exitChecked) exitFor = p
         else if (p.pinHash != null) pinFor = p
         else (ctx as? Activity)?.let { Profiles.switchTo(it, p) }
+    }
+    exitFor?.let { target ->
+        var pin by remember { mutableStateOf("") }
+        var wrong by remember { mutableStateOf(false) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { exitFor = null },
+            title = { Text("Grown-ups only") },
+            text = { Column {
+                Text("Enter the kid mode PIN to leave kid mode.")
+                androidx.compose.material3.OutlinedTextField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); wrong = false }, singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), label = { Text("PIN") },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword))
+                if (wrong) Text("That's not it.", color = Color(0xFFFF8A80))
+            } },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                if (Kids.exitPinOk(pin)) { exitFor = null; pick(target, exitChecked = true) } else wrong = true
+            }) { Text("OK") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { exitFor = null }) { Text("Cancel") } },
+        )
     }
     Column(Modifier.fillMaxSize().background(Color.Black).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center) {

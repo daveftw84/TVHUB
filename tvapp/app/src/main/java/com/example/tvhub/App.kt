@@ -84,6 +84,7 @@ fun App() {
             // Phones: Live TV shows the channel list first; picking a channel opens the player.
             var phonePlayer by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }   // survives turning the phone
             var more by remember { mutableStateOf(false) }
+            var kidSwitch by remember { mutableStateOf(false) }
             val tv = rememberIsTv()
             var tab by remember {
                 // Settings > App Behavior > "On app load open" (or where you left off).
@@ -211,7 +212,13 @@ fun App() {
             val body: @Composable (Modifier) -> Unit = { m ->
                 Box(m) {
                     when (tab) {
-                        Tab.HOME -> HomeScreen(
+                        Tab.HOME -> if (Profiles.kids) KidsHome(vm, plex, tube,
+                            onWatchChannel = { ch -> vm.play(ch); phonePlayer = true; tab = Tab.LIVE },
+                            onOpenPlex = { item -> plex.open(item); tab = Tab.LIBRARY },
+                            onOpenTube = { v -> tube.openVideo(v); tab = Tab.YOUTUBE },
+                            onGoTab = { name -> Tab.values().firstOrNull { it.name == name }?.let { if (it == Tab.LIVE) phonePlayer = false; tab = it } },
+                            onSwitchProfile = { kidSwitch = true },
+                        ) else HomeScreen(
                             live = vm,
                             plex = plex,
                             games = games,
@@ -298,6 +305,7 @@ fun App() {
             }
 
             // "Who's watching?" when the app opens (with 2+ profiles).
+            if (kidSwitch) ProfilePicker { kidSwitch = false }
             var picking by remember { mutableStateOf(Profiles.askAtStart && !Profiles.chosen) }
             if (picking) ProfilePicker { picking = false; Profiles.chosen = true }
 

@@ -489,6 +489,26 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // --- Kid mode: movies and shows rated for the kids' age ---
+    var kidsMovies by mutableStateOf<List<PlexItem>>(emptyList())
+        private set
+    var kidsShows by mutableStateOf<List<PlexItem>>(emptyList())
+        private set
+    fun loadKids() {
+        val s = server ?: return
+        viewModelScope.launch {
+            val movies = ArrayList<PlexItem>(); val shows = ArrayList<PlexItem>()
+            val ratings = java.net.URLEncoder.encode(Kids.ratingCsv(), "UTF-8")
+            for (lib in libraries.filter { it.type == "movie" || it.type == "show" }) {
+                val items = io { PlexApi.page(s, clientId, "/library/sections/${lib.id}/all?contentRating=$ratings&sort=addedAt:desc", 0, 2000).items }
+                    .getOrNull().orEmpty().filter { Kids.ratingOk(it.contentRating) }
+                if (lib.type == "movie") movies += items else shows += items
+            }
+            PlexIndex.kidsKeys = (movies + shows).mapNotNull { it.ratingKey }.toSet()
+            kidsMovies = movies; kidsShows = shows
+        }
+    }
+
     /** Recently added titles per library, for the Netflix-style Library home. */
     var recentByLibrary by mutableStateOf<List<Pair<PlexLibrary, List<PlexItem>>>>(emptyList())
         private set

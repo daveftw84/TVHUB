@@ -185,7 +185,7 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_index.db", n
             val items = ArrayList<PlexItem>()
             while (c.moveToNext()) {
                 libs += c.getString(13)
-                items += readRow(c).copy(sectionId = c.getString(13))
+                readRow(c).takeIf { kidsAllow(it) }?.let { items += it.copy(sectionId = c.getString(13)) }
             }
             items.filterIndexed { i, _ -> libOk == null || libOk(libs[i]) }
         }
@@ -201,9 +201,12 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_index.db", n
 
     private fun read(c: Cursor): List<PlexItem> {
         val out = ArrayList<PlexItem>()
-        while (c.moveToNext()) out += readRow(c)
+        while (c.moveToNext()) readRow(c).takeIf { kidsAllow(it) }?.let { out += it }
         return out
     }
+
+    /** Kid mode: only titles rated for the kids' age (the list is filled when a Kids profile starts). */
+    private fun kidsAllow(i: PlexItem): Boolean = !Profiles.kids || i.ratingKey in (kidsKeys ?: emptySet())
 
     private fun readRow(c: Cursor): PlexItem {
             val thumb = if (c.isNull(4)) null else c.getString(4)
@@ -232,6 +235,8 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_index.db", n
         Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
 
     companion object {
+        /** Kid mode: rating keys of titles rated for the kids' age. */
+        @Volatile var kidsKeys: Set<String>? = null
         private const val COLUMNS = "rk, title, type, year, thumb, rating, leaf, viewed, views, imdb, guid, tmdb, tvdb"
         private val IMDB = Regex("(?i)\\btt\\d{6,10}\\b")
 

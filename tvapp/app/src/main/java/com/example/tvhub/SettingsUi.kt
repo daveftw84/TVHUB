@@ -35,6 +35,7 @@ object Opt {
         private set
 
     fun init(ctx: Context) { if (!::p.isInitialized) p = ctx.applicationContext.getSharedPreferences("tvhub", Context.MODE_PRIVATE) }
+    fun prefs(): SharedPreferences? = if (::p.isInitialized) p else null
 
     fun bool(key: String, def: Boolean): Boolean { version; return p.getBoolean(key, def) }
     fun str(key: String, def: String): String { version; return p.getString(key, def) ?: def }

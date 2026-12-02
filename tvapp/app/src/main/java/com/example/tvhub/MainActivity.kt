@@ -11,6 +11,7 @@ class MainActivity : ComponentActivity() {
         CrashLog.install(this)
         Opt.init(this)
         Profiles.load(this)
+        Kids.load(this)
         if (intent?.getBooleanExtra("profile_chosen", false) == true) Profiles.chosen = true
         Downloads.load(this)
         MusicPlayer.init(this)

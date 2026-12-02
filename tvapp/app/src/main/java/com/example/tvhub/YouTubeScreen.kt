@@ -387,6 +387,7 @@ private fun TubeVideoPage(vm: YouTubeViewModel, v: TubeVideo) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TubeChip(channel.name + (if (channel.subscribers > 0) " · " + YouTube.compact(channel.subscribers) else "")) { vm.openChannel(channel) }
                             TubeChip(if (vm.isSubscribed(channel.url)) "✓ Subscribed" else "Subscribe", vm.isSubscribed(channel.url)) { vm.toggleSubscribe(channel) }
+                            if (!Profiles.kids) TubeChip(if (Kids.isApproved(channel.url)) "✓ OK for Kid Mode" else "Allow in Kid Mode", Kids.isApproved(channel.url)) { Kids.toggleTube(channel) }
                         }
                     }
                 }
@@ -423,6 +424,7 @@ private fun TubeChannelPage(vm: YouTubeViewModel, c: TubeChannel) {
                     if (ch.subscribers > 0) Text(YouTube.compact(ch.subscribers) + " subscribers", style = MaterialTheme.typography.bodySmall)
                 }
                 TubeChip(if (vm.isSubscribed(ch.url)) "✓ Subscribed" else "Subscribe", vm.isSubscribed(ch.url)) { vm.toggleSubscribe(ch) }
+                if (!Profiles.kids) TubeChip(if (Kids.isApproved(ch.url)) "✓ OK for Kid Mode" else "Allow in Kid Mode", Kids.isApproved(ch.url)) { Kids.toggleTube(ch) }
             }
             if (page == null) Text("Loading…")
         }

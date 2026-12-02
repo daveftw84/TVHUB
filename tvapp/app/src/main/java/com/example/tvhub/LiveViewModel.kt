@@ -186,7 +186,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         val pos = channelOrder.withIndex().associate { it.value to it.index }
         val gpos = allGroups.withIndex().associate { it.value to it.index }
         allChannels.withIndex()
-            .filter { it.value.group !in hiddenGroups && it.value.key !in hiddenChannels }
+            .filter { it.value.group !in hiddenGroups && it.value.key !in hiddenChannels && (!Profiles.kids || Kids.isKidsChannel(it.value)) }
             .sortedWith(compareBy({ gpos[it.value.group] ?: 0 }, { pos[it.value.key] ?: (100_000 + it.index) }))
             .map { it.value }
     }
