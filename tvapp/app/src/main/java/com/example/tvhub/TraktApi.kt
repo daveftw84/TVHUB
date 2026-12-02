@@ -17,7 +17,7 @@ data class TraktId(
 
 /** One line on the Trakt page: a title, a detail line, and the IDs used to find it in Plex. */
 data class TraktEntry(val title: String, val subtitle: String, val id: TraktId, val poster: String? = null, val overview: String? = null,
-                      val year: Int = 0, val badge: String? = null)
+                      val year: Int = 0, val badge: String? = null, val season: Int = 0, val episode: Int = 0, val airs: String? = null)
 
 /** Thrown while a sign-in code is still waiting to be entered at trakt.tv/activate. */
 class TraktPending : Exception("pending")
@@ -557,7 +557,8 @@ object TraktApi {
             val code = "S${ep?.optInt("season")} E${ep?.optInt("number")}"
             val epTitle = ep?.optString("title")?.takeIf { it.isNotEmpty() && it != "null" }
             entry(el, id, listOfNotNull(code, epTitle, niceDate(aired)).joinToString(" · "),
-                badge = if (past) "NEW" else niceDate(aired).substringBefore(" ·")) to aired
+                badge = if (past) "NEW" else niceDate(aired).substringBefore(" ·"))
+                .copy(season = ep?.optInt("season") ?: 0, episode = ep?.optInt("number") ?: 0, airs = aired) to aired
         }.let { l ->
             val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
             if (past) l.filter { it.second < now }.sortedByDescending { it.second } else l.filter { it.second >= now }.sortedBy { it.second }

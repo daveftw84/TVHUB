@@ -241,6 +241,12 @@ fun HomeScreen(
         val contShows = plex.hubContinue.filter { it.item?.type != "movie" }
         val empties = section != 0      // a chosen section shows its empty rows too, with a way to fill them
         val goVod = listOf("Go to Movies" to { onGoTab("LIBRARY") }, "Go to TV Shows" to { onGoTab("LIBRARY") })
+        // New episodes of your shows come first: ready-to-play ones lead.
+        if (vod && show(HomeCategory.NEW_EPISODES) && plex.hubNewEpisodes.isNotEmpty()) item {
+            HubRow("New Episodes", "your shows · last 10 days", plex.hubNewEpisodes.size) {
+                items(plex.hubNewEpisodes) { t -> PosterCard(t, posterW) { onTitle(t) } }
+            }
+        }
         if (vod && show(HomeCategory.CONTINUE_MOVIES) && (contMovies.isNotEmpty() || empties)) item {
             if (contMovies.isEmpty()) EmptyRow("Continue Watching Movies", "Watch your first movie to populate this category", goVod)
             else HubRow("Continue Watching Movies", "from ${plex.hubContinueFrom}", contMovies.size) {
@@ -254,6 +260,16 @@ fun HomeScreen(
             }
         }
 
+        if (vod && show(HomeCategory.UPCOMING_EPISODES) && plex.hubUpcoming.isNotEmpty()) item {
+            HubRow("Coming Up on Your Shows", "next 30 days", plex.hubUpcoming.size) {
+                items(plex.hubUpcoming) { t -> PosterCard(t, posterW) { info = t } }
+            }
+        }
+        if (vod && show(HomeCategory.COMING_SOON) && plex.hubComingSoon.isNotEmpty()) item {
+            HubRow("Coming Soon Movies", "add them to your collection", plex.hubComingSoon.size) {
+                items(plex.hubComingSoon) { t -> PosterCard(t, posterW) { info = t } }
+            }
+        }
         if (vod && show(HomeCategory.UP_NEXT) && plex.hubCalendar.isNotEmpty()) item {
             HubRow("On TV This Week", "your shows on Trakt") {
                 items(plex.hubCalendar) { t -> PosterCard(t, posterW) { onTitle(t) } }
@@ -356,7 +372,7 @@ fun HomeScreen(
         }
     }
 
-    info?.let { t -> TitleInfoDialog(t) { info = null } }
+    info?.let { t -> TitleInfoDialog(t, plex, onOpenPlex) { info = null } }
     if (categories) HomeCategoriesDialog { categories = false }
     if (whoIs) androidx.compose.ui.window.Dialog(onDismissRequest = { whoIs = false },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { ProfilePicker { whoIs = false } }
@@ -920,7 +936,7 @@ private fun ago(ms: Long): String {
 
 /** For titles that aren't in your Plex library: poster, year and overview. */
 @Composable
-private fun TitleInfoDialog(t: HubTitle, onClose: () -> Unit) {
+private fun TitleInfoDialog(t: HubTitle, plex: PlexViewModel, onOpen: (PlexItem) -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(t.title) },
@@ -932,10 +948,18 @@ private fun TitleInfoDialog(t: HubTitle, onClose: () -> Unit) {
                 }
                 Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
                     if (t.subtitle.isNotEmpty()) Text(t.subtitle, style = MaterialTheme.typography.bodySmall)
-                    Text("Not in your Plex library.", style = MaterialTheme.typography.bodySmall,
+                    Text(if (t.item != null) "On your Plex server." else "Not on your Plex server yet.", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                     Text(t.overview ?: "No description.")
+                    // Add it on Trakt so it's tracked (and shows in your calendar and collection).
+                    val tid = t.traktId
+                    if (tid != null && TraktAccount.signedIn) {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(onClick = { plex.traktSetCollection(tid, true); onClose() }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("▦  Add to Trakt Collection") }
+                        OutlinedButton(onClick = { plex.traktSetWatchlist(tid, true); onClose() }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("＋  Add to Trakt Watchlist") }
+                    }
+                    t.item?.let { item -> OutlinedButton(onClick = { onClose(); onOpen(item) }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("▶  Open on Plex") } }
                 }
             }
         },

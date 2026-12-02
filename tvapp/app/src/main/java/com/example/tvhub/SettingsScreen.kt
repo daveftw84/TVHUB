@@ -219,9 +219,10 @@ private fun TraktAccountSection(scope: kotlinx.coroutines.CoroutineScope) {
     when {
         code != null -> {
             Text("On your phone or computer, go to ${code.url} and enter this code:")
-            Text(code.userCode, style = MaterialTheme.typography.headlineMedium)
+            Text(code.userCode.chunked(4).joinToString(" "), style = MaterialTheme.typography.displaySmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Black)
             val qr = remember(code.url) { SetupServer.qr(code.url) }
-            Image(qr, contentDescription = "QR code for ${code.url}", modifier = Modifier.size(160.dp))
+            Image(qr, contentDescription = "QR code for ${code.url}", modifier = Modifier.size(200.dp))
+            Text("Scan the QR code with your phone's camera, enter the code, tap Yes. That's it.", style = MaterialTheme.typography.bodySmall)
             Text("Waiting for you to approve…", style = MaterialTheme.typography.bodySmall)
             Button(onClick = { TraktAccount.cancelSignIn() }, modifier = Modifier.focusRing(ButtonShape)) { Text("Cancel") }
         }

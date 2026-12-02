@@ -48,6 +48,8 @@ fun TraktHub(vm: PlexViewModel, onBack: () -> Unit, onSearchPlex: () -> Unit) {
     val tv = rememberIsTv()
     var sheet by remember { mutableStateOf<Pair<TraktEntry, PlexItem?>?>(null) }
     var addToList by remember { mutableStateOf<TraktId?>(null) }
+    var signIn by remember { mutableStateOf(false) }
+    if (signIn) TraktSignInDialog { signIn = false; vm.selectTraktTab(vm.traktTab) }
     val tabs = TraktTab.values().filter { TraktAccount.signedIn || !it.needsSignIn }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF0B0B0F))) {
@@ -59,8 +61,13 @@ fun TraktHub(vm: PlexViewModel, onBack: () -> Unit, onSearchPlex: () -> Unit) {
             }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text("Trakt", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
-                Text(if (TraktAccount.signedIn) "Signed in as ${TraktAccount.username}" else "Not signed in. Sign in under Settings > Trakt for your shows and lists.",
+                Text(if (TraktAccount.signedIn) "Signed in as ${TraktAccount.username}" else "Sign in to see your shows, new episodes and lists.",
                     style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (!TraktAccount.signedIn) {
+                Button(onClick = { signIn = true }, colors = ButtonDefaults.buttonColors(containerColor = TraktRed),
+                    modifier = Modifier.focusRing(ButtonShape)) { Text("Sign in", color = Color.White) }
+                Spacer(Modifier.width(6.dp))
             }
             FilterChip(selected = vm.traktOnlyPlex, onClick = { vm.toggleTraktOnlyPlex() }, label = { Text("Only on Plex") },
                 modifier = Modifier.focusRing(RoundedCornerShape(8.dp)))
@@ -299,5 +306,59 @@ fun AddToTraktListDialog(vm: PlexViewModel, id: TraktId, onClose: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onClose, modifier = Modifier.focusRing(ButtonShape)) { Text("Cancel") } },
+    )
+}
+
+/**
+ * One-tap Trakt sign-in, usable anywhere: a big code, a QR code to scan with your phone (opens
+ * trakt.tv/activate), and on phones a button that copies the code and opens the page. Closes by itself
+ * once Trakt says yes.
+ */
+@Composable
+fun TraktSignInDialog(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val tv = rememberIsTv()
+    LaunchedEffect(Unit) { TraktAccount.load(ctx); if (!TraktAccount.signedIn && TraktAccount.pending == null) TraktAccount.startSignIn(ctx) }
+    LaunchedEffect(TraktAccount.signedIn) { if (TraktAccount.signedIn) { kotlinx.coroutines.delay(1200); onClose() } }
+    val code = TraktAccount.pending
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(if (TraktAccount.signedIn) "You're in ✓" else "Sign in to Trakt") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                when {
+                    TraktAccount.signedIn -> Text("Signed in" + (TraktAccount.username?.let { " as $it" } ?: "") + ". Your shows, lists and recommendations are loading.")
+                    code == null -> {
+                        CircularProgressIndicator(color = TraktRed)
+                        Text(TraktAccount.message ?: "Getting a code…", modifier = Modifier.padding(top = 10.dp))
+                    }
+                    else -> {
+                        Text("1. Scan with your phone, or go to", style = MaterialTheme.typography.bodyMedium)
+                        Text(code.url.removePrefix("https://"), fontWeight = FontWeight.Bold, color = TraktRed, style = MaterialTheme.typography.titleMedium)
+                        val qr = remember(code.url) { SetupServer.qr(code.url) }
+                        androidx.compose.foundation.Image(qr, contentDescription = "QR code", modifier = Modifier.padding(8.dp).size(if (tv) 190.dp else 160.dp).clip(RoundedCornerShape(8.dp)))
+                        Text("2. Enter this code", style = MaterialTheme.typography.bodyMedium)
+                        Text(code.userCode.chunked(4).joinToString(" "), fontWeight = FontWeight.Black, letterSpacing = 4.sp,
+                            style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(vertical = 6.dp)
+                                .border(2.dp, Color(0x55FFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 16.dp, vertical = 6.dp))
+                        Text("3. Tap Yes on Trakt. This window closes by itself.", style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+                        TraktAccount.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+                        if (!tv) {
+                            Spacer(Modifier.height(8.dp))
+                            Button(onClick = {
+                                val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                cm.setPrimaryClip(android.content.ClipData.newPlainText("Trakt code", code.userCode))
+                                try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(code.url))) } catch (_: Exception) {}
+                            }, modifier = Modifier.focusRing(ButtonShape)) { Text("Copy code & open Trakt") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { if (!TraktAccount.signedIn) TraktAccount.cancelSignIn(); onClose() }, modifier = Modifier.focusRing(ButtonShape)) {
+                Text(if (TraktAccount.signedIn) "Done" else "Cancel")
+            }
+        },
     )
 }

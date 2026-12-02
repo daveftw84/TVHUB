@@ -400,6 +400,49 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Trakt TV calendar: episodes of your shows airing this week (shows in your library). */
     var hubCalendar by mutableStateOf<List<HubTitle>>(emptyList())
+    /** New episodes of your shows (last 10 days), the exact episode when it's on Plex. */
+    var hubNewEpisodes by mutableStateOf<List<HubTitle>>(emptyList())
+        private set
+    /** Episodes of your shows airing in the next month (on Plex or not). */
+    var hubUpcoming by mutableStateOf<List<HubTitle>>(emptyList())
+        private set
+    /** Movies coming soon, to add to your collection or watchlist. */
+    var hubComingSoon by mutableStateOf<List<HubTitle>>(emptyList())
+        private set
+
+    /** The Plex episode for a show's season and episode number, if you have it. */
+    private suspend fun episodeOnPlex(show: PlexItem?, season: Int, episode: Int): PlexItem? {
+        val s = server ?: return null
+        val rk = show?.ratingKey ?: return null
+        val leaves = synchronized(leavesCache) { leavesCache[rk] }
+            ?: io { PlexApi.page(s, clientId, "/library/metadata/$rk/allLeaves", 0, 3000).items }.getOrNull()
+                ?.also { synchronized(leavesCache) { leavesCache[rk] = it } }
+        return leaves?.firstOrNull { it.season == season && it.index == episode }
+    }
+
+    private suspend fun loadEpisodeRows(key: String, token: String) {
+        val fresh = io { TraktApi.newEpisodes(key, token, 10) }.getOrNull().orEmpty()
+        val freshShows = io { index.matchEach(fresh.map { it.id }) }.getOrNull() ?: fresh.map { null }
+        hubNewEpisodes = fresh.mapIndexed { i, e ->
+            val ep = episodeOnPlex(freshShows.getOrNull(i), e.season, e.episode)
+            HubTitle(e.title, if (ep != null) "New · S${e.season} E${e.episode}" else "S${e.season} E${e.episode} · not on Plex yet",
+                e.poster ?: freshShows.getOrNull(i)?.let { poster(it) }, ep ?: freshShows.getOrNull(i), 0f, e.overview, resume = ep != null, traktId = e.id)
+        }.sortedByDescending { it.resume }   // ready to watch first
+        val soon = io { TraktApi.upcomingEpisodes(key, token, 30) }.getOrNull().orEmpty()
+        val soonShows = io { index.matchEach(soon.map { it.id }) }.getOrNull() ?: soon.map { null }
+        hubUpcoming = soon.mapIndexed { i, e ->
+            HubTitle(e.title, "${e.badge ?: ""} · S${e.season} E${e.episode}", e.poster ?: soonShows.getOrNull(i)?.let { poster(it) },
+                soonShows.getOrNull(i), 0f, e.overview, traktId = e.id)
+        }.distinctBy { it.title + it.subtitle }
+    }
+
+    private suspend fun loadComingSoon(key: String, token: String?) {
+        val movies = io { TraktApi.comingSoon(key, token) }.getOrNull().orEmpty().take(40)
+        val have = io { index.matchEach(movies.map { it.id }) }.getOrNull() ?: movies.map { null }
+        hubComingSoon = movies.mapIndexed { i, e ->
+            HubTitle(e.title, e.subtitle.substringBefore(" · "), e.poster ?: have.getOrNull(i)?.let { poster(it) }, have.getOrNull(i), 0f, e.overview, traktId = e.id)
+        }
+    }
         private set
     var hubLoading by mutableStateOf(false)
         private set
@@ -472,6 +515,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     hubCalendar = emptyList()
                 }
+                // New episodes first, then what's airing soon, then movies coming soon.
+                if (token != null) loadEpisodeRows(key, token) else { hubNewEpisodes = emptyList(); hubUpcoming = emptyList() }
+                if (key.isNotEmpty()) loadComingSoon(key, token)
 
                 // Movies, TV Shows, 4K and Spanish sections
                 val stale = System.currentTimeMillis() - hubListsAt > 60 * 60 * 1000L
