@@ -87,6 +87,7 @@ fun LiveVideo(vm: LiveViewModel, modifier: Modifier, resize: Int = 0) {
                 },
             )
         }
+        TranslatedCaptions(vm.player)
         vm.error?.let { Text(it, modifier = Modifier.padding(16.dp)) }
         if (vm.connecting && vm.playError == null) {
             Text("Connecting…", color = Color.White, modifier = Modifier.align(Alignment.Center).background(Color(0x88000000)).padding(10.dp))

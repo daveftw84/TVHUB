@@ -86,7 +86,10 @@ dependencies {
     // One fast HTTP client for streams, playlists and guides, with optional Cloudflare DNS-over-HTTPS (1.1.1.1).
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.android.gms:play-services-wearable:18.2.0")   // the watch app talks to the phone
-    implementation("androidx.webkit:webkit:1.11.0")   // cloud gaming: scripts that run before the page (Better xCloud)
+    implementation("androidx.webkit:webkit:1.11.0")
+    // AI subtitle translation on the device (free, offline after the first download of a language)
+    implementation("com.google.mlkit:translate:17.0.3")
+    implementation("com.google.mlkit:language-id:17.0.6")   // cloud gaming: scripts that run before the page (Better xCloud)
     implementation("androidx.documentfile:documentfile:1.0.1")   // "My own files": folders you pick
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
 }

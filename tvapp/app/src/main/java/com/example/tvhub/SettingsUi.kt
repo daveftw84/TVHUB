@@ -310,6 +310,15 @@ fun PlayerBehaviorSettings() {
         SettingsDivider()
         SwitchRow("Subtitle background", Opt.SUB_BG, true, "A dark box behind subtitles and captions")
         SettingsDivider()
+        ChoiceRow("AI translate subtitles to", "translate_to", "off", LiveTranslate.languages,
+            note = "Plex subtitles and live TV captions are translated as you watch. On the device (free, offline after a one-time ~30 MB download per language); on Fire TV through your server's LibreTranslate.")
+        SettingsDivider()
+        var trs by remember { mutableStateOf(Opt.str("translate_server", "")) }
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) {
+            androidx.compose.material3.OutlinedTextField(trs, { trs = it; Opt.set("translate_server", it.trim()) }, singleLine = true,
+                label = { Text("LibreTranslate server (optional)") }, placeholder = { Text("your game server, port 5000") }, modifier = Modifier.fillMaxWidth())
+        }
+        SettingsDivider()
         SwitchRow("Auto frame rate (AFR)", Afr.KEY, false, "Match the TV's refresh rate to the video",
             note = "Smoother motion: 50 Hz for UK channels, 60 Hz for US, 24 Hz for films. The screen may go black for a second when it switches.")
         SettingsDivider()
@@ -421,6 +430,8 @@ fun HomeCategoriesDialog(onClose: () -> Unit) {
 
 /** Settings > Playback applied to a player view: subtitle size and background, freezing the picture on channel change. */
 fun androidx.media3.ui.PlayerView.applyOptions(): androidx.media3.ui.PlayerView {
+    // AI translation shows its own subtitles, so the player's are hidden.
+    if (LiveTranslate.on) subtitleView?.visibility = android.view.View.GONE
     val size = Opt.float(Opt.SUB_SIZE, 1f)
     subtitleView?.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * size)
     subtitleView?.setStyle(

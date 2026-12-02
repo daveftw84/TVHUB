@@ -21,6 +21,19 @@ services:
     volumes:
       - ../web:/usr/share/nginx/html:ro
 
+  # AI subtitle translation for TV Hub on devices without Google services (Fire TV). Free and private.
+  # Add more languages to LT_LOAD_ONLY (codes), e.g. en,es,fr,pt.
+  translate:
+    image: libretranslate/libretranslate:latest
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - LT_LOAD_ONLY=en,es,fr,pt
+      - LT_UPDATE_MODELS=true
+    volumes:
+      - ./data/libretranslate:/home/libretranslate/.local
+
   # Minecraft Bedrock (phones, tablets, Windows, Xbox, PlayStation, Switch): survival with PvP on.
   # Players need their own copy of Minecraft. TV Hub's Minecraft button adds this server and opens it.
   minecraft:

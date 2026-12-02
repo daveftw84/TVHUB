@@ -1428,7 +1428,8 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
         ExoPlayer.Builder(context).setMediaSourceFactory(Net.mediaSources(context)).build().apply {
             setMediaItem(MediaItem.Builder().setUri(url).setSubtitleConfigurations(subs).build())
             // Subtitle and audio language from Settings; Spanish libraries always play in Spanish.
-            val mode = prefs.subtitleMode
+            // AI translation needs subtitles to translate: pick a track even if subtitles are normally off.
+            val mode = if (LiveTranslate.on && prefs.subtitleMode != "always") "always" else prefs.subtitleMode
             val subLang = if (spanish) "es" else prefs.subtitleLang.ifBlank { "en" }
             val audio = if (spanish) "es" else prefs.audioLang.ifBlank { null }
             trackSelectionParameters = trackSelectionParameters.buildUpon().apply {
@@ -1557,6 +1558,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                 },
             )
         }
+        TranslatedCaptions(player)   // AI-translated subtitles, when turned on
         LaunchedEffect(Corners.mainMuted) { player.volume = if (Corners.mainMuted) 0f else 1f }
         if (cornerPicker) CornerPickerDialog { cornerPicker = false }
         skipFor?.let { m ->

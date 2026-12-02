@@ -6,6 +6,7 @@ Runs on any Linux server with Docker. Two things:
 |---|---|---|
 | `lobby` | 8790 (TCP) | Online game lobbies: anyone with TV Hub (or a browser) sees games being played and joins, with optional room passwords |
 | `web` | 8080 (TCP) | TV Hub for the web: Plex in any browser (iPhone, iPad, Mac, PC, Samsung / LG TVs). Each viewer signs in with their own Plex account |
+| `translate` | 5000 (TCP) | LibreTranslate: AI subtitle translation for TV Hub on Fire TV and other devices without Google services |
 | `minecraft` | 19132 (UDP) | Minecraft Bedrock, survival, hard, PvP on (players need their own Minecraft) |
 
 ## Start it

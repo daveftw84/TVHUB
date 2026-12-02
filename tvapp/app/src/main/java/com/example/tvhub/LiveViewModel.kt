@@ -61,7 +61,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                     .setPreferredAudioMimeTypes(androidx.media3.common.MimeTypes.AUDIO_E_AC3_JOC, androidx.media3.common.MimeTypes.AUDIO_E_AC3,
                         androidx.media3.common.MimeTypes.AUDIO_AC3, androidx.media3.common.MimeTypes.AUDIO_DTS).build()
             }
-            if (Opt.bool(Opt.ALWAYS_CC, false)) {
+            if (Opt.bool(Opt.ALWAYS_CC, false) || LiveTranslate.on) {
                 trackSelectionParameters = trackSelectionParameters.buildUpon().setSelectUndeterminedTextLanguage(true)
                     .setPreferredTextLanguage(java.util.Locale.getDefault().language).build()
             }
