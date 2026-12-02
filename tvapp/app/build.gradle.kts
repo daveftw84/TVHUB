@@ -81,4 +81,9 @@ dependencies {
     // Built-in VPN: WireGuard's official Android library (Apache-2.0)
     implementation("com.wireguard.android:tunnel:1.0.20230706")
     implementation("androidx.media3:media3-ui:$media3")
+    implementation("androidx.media3:media3-datasource-okhttp:$media3")
+
+    // One fast HTTP client for streams, playlists and guides, with optional Cloudflare DNS-over-HTTPS (1.1.1.1).
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
 }

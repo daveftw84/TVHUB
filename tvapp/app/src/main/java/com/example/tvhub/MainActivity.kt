@@ -18,7 +18,14 @@ class MainActivity : ComponentActivity() {
         // Receive casts (TV Hub on phones, and DLNA apps) and host game rooms, on the local network.
         if (getSharedPreferences("tvhub", MODE_PRIVATE).getBoolean("cast_receive", true)) CastHub.start(this)
         Vpn.autoStart(this)
+        Shortcuts.handle(intent)
+        Shortcuts.setDefaults(this)
         setContent { App() }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        Shortcuts.handle(intent)
     }
 
     override fun onResume() {

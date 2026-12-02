@@ -37,8 +37,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
             .setBufferDurationsMs(minMs, maxMs, startMs, startMs * 2).build()
         val ua = Opt.str("user_agent", "").ifBlank { USER_AGENT }
-        val http = androidx.media3.datasource.DefaultHttpDataSource.Factory().setUserAgent(ua).setAllowCrossProtocolRedirects(true)
-        val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(app).setDataSourceFactory(http)
+        // Kept-alive connections (and Cloudflare DNS when it's on, Settings > Network) for faster channel changes.
+        val sources = Net.mediaSources(app, ua)
         if (realtime) sources.setLiveTargetOffsetMs(2_000)
         val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(app).setEnableDecoderFallback(true)
             .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)

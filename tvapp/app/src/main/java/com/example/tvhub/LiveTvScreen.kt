@@ -265,10 +265,14 @@ fun ManagePanel(vm: LiveViewModel) {
     LazyColumn {
         if (g == null) {
             item {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                var msg by remember { mutableStateOf<String?>(null) }
                 Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     LiveChip("Reload guide", false) { vm.refreshGuide() }
                     LiveChip("Reset order and hidden", false) { vm.resetLineup() }
+                    LiveChip("⌂ Add this group to home screen", false) { msg = Shortcuts.pin(ctx, "group:${vm.groupName}", vm.groupName) }
                 }
+                msg?.let { Text(it, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp)) }
                 Text("Groups: open one to arrange its channels.", style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(8.dp))
             }

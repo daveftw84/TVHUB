@@ -125,6 +125,7 @@ fun SettingsScreen(live: LiveViewModel) {
                         MenuRow("▦", "MultiView settings") { go(SPage.MULTIVIEW) }
                     }
                     PlayerBehaviorSettings()
+                    NetworkSettings()
                     SettingsHeader("Languages and auto-play")
                     PlaybackSection()
                 }

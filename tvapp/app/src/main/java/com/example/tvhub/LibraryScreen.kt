@@ -1345,7 +1345,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                 .setLabel(sub.title)
                 .build()
         }
-        ExoPlayer.Builder(context).build().apply {
+        ExoPlayer.Builder(context).setMediaSourceFactory(Net.mediaSources(context)).build().apply {
             setMediaItem(MediaItem.Builder().setUri(url).setSubtitleConfigurations(subs).build())
             // Subtitle and audio language from Settings; Spanish libraries always play in Spanish.
             val mode = prefs.subtitleMode

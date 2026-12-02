@@ -38,14 +38,15 @@ fun normalizeChannelName(name: String): String =
 object XmltvParser {
     /** Downloads an XMLTV guide (plain or .gz) and keeps only wanted channels within [from, to]. */
     fun fetch(url: String, wantedIds: Set<String>, wantedNames: Set<String>, from: Long, to: Long): Guide {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15_000
-        conn.readTimeout = 90_000
-        conn.setRequestProperty("User-Agent", USER_AGENT)
-        if (conn.responseCode !in 200..299) throw IOException("Guide returned HTTP ${conn.responseCode}")
-        var stream: InputStream = conn.inputStream
-        if (url.substringBefore('?').endsWith(".gz")) stream = GZIPInputStream(stream)
-        return stream.use { parse(it, wantedIds, wantedNames, from, to) }
+        Net.get(url, USER_AGENT, 120, "Guide").use { r ->
+            // Gzipped guides are spotted by their first bytes, whatever the link ends with.
+            var stream: InputStream = java.io.BufferedInputStream(r.body!!.byteStream(), 64 * 1024)
+            stream.mark(2)
+            val gz = stream.read() == 0x1f && stream.read() == 0x8b
+            stream.reset()
+            if (gz) stream = GZIPInputStream(stream, 64 * 1024)
+            return stream.use { parse(it, wantedIds, wantedNames, from, to) }
+        }
     }
 
     fun parse(stream: InputStream, wantedIds: Set<String>, wantedNames: Set<String>, from: Long, to: Long): Guide {

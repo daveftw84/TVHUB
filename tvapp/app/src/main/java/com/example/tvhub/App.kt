@@ -134,6 +134,27 @@ fun App() {
                 }
             }
 
+            // A home screen shortcut opened a menu.
+            LaunchedEffect(Shortcuts.pending) {
+                val target = Shortcuts.pending ?: return@LaunchedEffect
+                Shortcuts.done()
+                when {
+                    target.startsWith("tab:") -> Tab.values().firstOrNull { it.name == target.removePrefix("tab:") }?.let { tab = it }
+                    target.startsWith("group:") -> {
+                        tab = Tab.LIVE
+                        val g = target.removePrefix("group:")
+                        // Groups load with the playlist; wait for it.
+                        repeat(40) { if (vm.groups.contains(g)) { vm.selectGroup(vm.groups.indexOf(g)); return@LaunchedEffect }; kotlinx.coroutines.delay(500) }
+                    }
+                    target == "trakt" -> { tab = Tab.LIBRARY; plex.openTrakt() }
+                    target.startsWith("plexlib:") -> {
+                        tab = Tab.LIBRARY
+                        val id = target.removePrefix("plexlib:")
+                        repeat(40) { plex.libraries.firstOrNull { it.id == id }?.let { plex.openLibrary(it); return@LaunchedEffect }; kotlinx.coroutines.delay(500) }
+                    }
+                }
+            }
+
             // Something cast to this TV (from TV Hub on a phone, or a DLNA app).
             LaunchedEffect(CastHub.incoming) {
                 val c = CastHub.incoming ?: return@LaunchedEffect

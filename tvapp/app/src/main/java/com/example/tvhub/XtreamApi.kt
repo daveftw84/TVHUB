@@ -51,12 +51,7 @@ object XtreamApi {
     private fun api(a: Account, action: String?): String {
         var url = "${normalize(a.server)}/player_api.php?username=${enc(a.user)}&password=${enc(a.pass)}"
         if (action != null) url += "&action=$action"
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 15_000
-        c.readTimeout = 60_000
-        c.setRequestProperty("User-Agent", USER_AGENT)
-        if (c.responseCode !in 200..299) throw IOException("The provider returned HTTP ${c.responseCode}")
-        return c.inputStream.bufferedReader().use { it.readText() }
+        return Net.text(url, USER_AGENT, 90, "The provider")
     }
 
     /** Checks the login. Throws with a readable message when it's wrong or expired. */

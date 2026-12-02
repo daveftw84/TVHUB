@@ -23,6 +23,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** App options (one place, read anywhere). */
 object Opt {
@@ -211,6 +214,23 @@ fun AppBehaviorSettings() {
             if (i > 0) SettingsDivider()
             SwitchRow(label, Opt.navHidden(t), false)
         }
+    }
+}
+
+@Composable
+fun NetworkSettings() {
+    SettingsHeader("Network")
+    SettingsCard {
+        SwitchRow("Cloudflare DNS (1.1.1.1)", Net.CLOUDFLARE, false,
+            "Encrypted DNS for streams, playlists and guides",
+            note = "Looks up server names with Cloudflare instead of your internet provider. Helps when channels or guides won't load or start slowly because of your provider's DNS. Restart TV Hub after changing it.")
+        SettingsDivider()
+        var result by remember { mutableStateOf<String?>(null) }
+        val scope = rememberCoroutineScope()
+        RowBase("Test DNS speed", result ?: "Times a lookup with the current setting", null, {
+            result = "Testing…"
+            scope.launch { result = withContext(Dispatchers.IO) { runCatching { Net.testLookup() }.getOrElse { "Failed: ${it.message}" } } }
+        }) {}
     }
 }
 

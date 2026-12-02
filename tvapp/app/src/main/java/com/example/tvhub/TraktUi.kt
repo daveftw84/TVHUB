@@ -73,6 +73,8 @@ fun TraktHub(vm: PlexViewModel, onBack: () -> Unit, onSearchPlex: () -> Unit) {
                 modifier = Modifier.focusRing(RoundedCornerShape(8.dp)))
             Spacer(Modifier.width(6.dp))
             TextButton(onClick = onSearchPlex, modifier = Modifier.focusRing(ButtonShape)) { Text("🔍", color = Color.White) }
+            TextButton(onClick = { android.widget.Toast.makeText(ctx, Shortcuts.pin(ctx, "trakt", "Trakt"), android.widget.Toast.LENGTH_LONG).show() },
+                modifier = Modifier.focusRing(ButtonShape)) { Text("⌂", color = Color.White) }
         }
         // Tabs
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

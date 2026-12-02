@@ -266,6 +266,8 @@ private fun ChannelMenu(vm: LiveViewModel, ch: Channel, onClose: () -> Unit, onP
                 SheetGroup {
                     SheetItem("♡", "Customize group favorites") { groupEdit = "fav" }
                     SheetItem("🚫", "Customize group hidden channels") { groupEdit = "hide" }
+                    val sctx = androidx.compose.ui.platform.LocalContext.current
+                    SheetItem("⌂", "Add \"${ch.group}\" to home screen") { android.widget.Toast.makeText(sctx, Shortcuts.pin(sctx, "group:${ch.group}", ch.group), android.widget.Toast.LENGTH_LONG).show(); onClose() }
                 }
             }
         }

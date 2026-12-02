@@ -30,12 +30,7 @@ object M3uParser {
     fun fetch(playlistUrl: String): List<Channel> {
         // A playlist file copied onto this device.
         if (playlistUrl.startsWith("/")) return parse(java.io.File(playlistUrl).readText())
-        val conn = URL(playlistUrl).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15_000
-        conn.readTimeout = 30_000
-        conn.setRequestProperty("User-Agent", USER_AGENT)
-        if (conn.responseCode !in 200..299) throw IOException("Playlist returned HTTP ${conn.responseCode}")
-        return conn.inputStream.bufferedReader().use { parse(it.readText()) }
+        return parse(Net.text(playlistUrl, USER_AGENT, 60, "Playlist"))
     }
 
     fun parse(text: String): List<Channel> {
