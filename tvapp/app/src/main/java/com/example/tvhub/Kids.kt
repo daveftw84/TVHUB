@@ -55,7 +55,7 @@ object Kids {
         } catch (_: Exception) { emptyList() }
     }
 
-    fun setAge(v: String) { age = v; p()?.edit()?.putString("kids_age", v)?.apply() }
+    fun chooseAge(v: String) { age = v; p()?.edit()?.putString("kids_age", v)?.apply() }
     fun toggleSource(id: String) {
         allowed = if (id in allowed) allowed - id else allowed + id
         p()?.edit()?.putStringSet("kids_sources", allowed)?.apply()
@@ -121,7 +121,7 @@ fun KidModeSettings() {
             modifier = androidx.compose.ui.Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
         SettingsDivider()
         ChoiceRow("Age level", "kids_age", Kids.age, Kids.ages.map { it.id to it.label },
-            note = "Plex titles are limited to G / TV-Y / TV-G … up to the age you pick. Unrated titles are hidden.") { Kids.setAge(it) }
+            note = "Plex titles are limited to G / TV-Y / TV-G … up to the age you pick. Unrated titles are hidden.") { Kids.chooseAge(it) }
         Kids.sources.forEach { (id, label) ->
             SettingsDivider()
             val on = id in Kids.allowed

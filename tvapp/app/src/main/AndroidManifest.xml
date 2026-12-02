@@ -18,6 +18,9 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
     <queries>
+        <!-- launcher mode: list the apps on this device -->
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LEANBACK_LAUNCHER" /></intent>
         <package android:name="com.retroarch" />
         <package android:name="com.retroarch.aarch64" />
         <package android:name="com.retroarch.ra32" />
@@ -133,5 +136,17 @@
                 <action android:name="android.net.VpnService" />
             </intent-filter>
         </service>
+        <!-- Launcher mode (Settings > App Behavior): TV Hub as the home screen. Off until turned on. -->
+        <activity-alias
+            android:name=".HomeLauncher"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

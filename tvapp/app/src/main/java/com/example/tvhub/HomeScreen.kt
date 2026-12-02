@@ -107,6 +107,10 @@ fun HomeScreen(
     LaunchedEffect(tube) { if (tube != null && tube.subscriptions.isNotEmpty() && tube.feed.isEmpty()) tube.loadFeed() }
 
     val posterW: Dp = if (tv) 130.dp else 110.dp
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val launcherOn = remember { Launcher.enabled(ctx) }
+    var apps by remember { mutableStateOf<List<Launcher.App>>(emptyList()) }
+    LaunchedEffect(launcherOn) { if (launcherOn) apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Launcher.apps(ctx) } }
     // Refreshes the learned rows every few minutes.
     var minuteTick by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(5 * 60_000L); minuteTick++ } }
@@ -245,6 +249,21 @@ fun HomeScreen(
             }
         }
 
+        // Launcher mode: your other apps.
+        if (show(HomeCategory.APPS) && launcherOn) item {
+            HubRow("Apps", count = apps.size) {
+                items(apps, key = { "app:" + it.pkg }) { a ->
+                    Column(Modifier.width(if (tv) 180.dp else 140.dp)) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(CardShape, 1.06f).clip(CardShape).background(Color(0xFF2A2A30))
+                            .clickable { Launcher.open(ctx, a.pkg) }, contentAlignment = Alignment.Center) {
+                            a.icon?.let { androidx.compose.foundation.Image(it, contentDescription = a.label, modifier = Modifier.fillMaxSize().padding(8.dp)) }
+                                ?: Text(a.label, textAlign = TextAlign.Center)
+                        }
+                        Text(a.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
         // Rows you pinned from the Trakt page (any Trakt or MDBList list, genre, watchlist...).
         plex.customRows.forEach { row ->
             val cards = plex.customRowItems[row].orEmpty()

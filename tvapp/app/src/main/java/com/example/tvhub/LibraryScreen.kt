@@ -76,18 +76,36 @@ fun LibraryScreen(vm: PlexViewModel) {
     Box(Modifier.fillMaxSize()) {
         when (val s = vm.state) {
             PlexState.SignedOut -> CenterColumn {
-                Text("Sign in to Plex", style = MaterialTheme.typography.headlineMedium)
+                // Straight to the code: one less step.
+                LaunchedEffect(Unit) { vm.signIn() }
+                Text("Getting your Plex sign-in code…", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = { vm.signIn() }, modifier = Modifier.focusRing(ButtonShape)) {
-                    Text("Get sign-in code")
-                }
+                Button(onClick = { vm.signIn() }, modifier = Modifier.focusRing(ButtonShape)) { Text("Get a new code") }
             }
             is PlexState.WaitingForCode -> CenterColumn {
-                Text("On your phone or computer, go to")
-                Text("plex.tv/link", style = MaterialTheme.typography.headlineMedium)
-                Spacer(Modifier.height(16.dp))
-                Text("and enter this code:")
-                Text(s.code, style = MaterialTheme.typography.displayMedium)
+                Text("Sign in to Plex", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    val qr = remember { SetupServer.qr("https://plex.tv/link") }
+                    androidx.compose.foundation.Image(qr, contentDescription = "QR code for plex.tv/link", modifier = Modifier.size(180.dp).clip(RoundedCornerShape(10.dp)))
+                    Column {
+                        Text("1. Scan with your phone, or go to")
+                        Text("plex.tv/link", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFE5A00D), fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(10.dp))
+                        Text("2. Enter this code")
+                        Text(s.code, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Black, letterSpacing = androidx.compose.ui.unit.TextUnit(6f, androidx.compose.ui.unit.TextUnitType.Sp))
+                        Text("This page continues by itself once you're in.", style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+                    }
+                }
+                if (!tv) {
+                    Spacer(Modifier.height(12.dp))
+                    val ctx = LocalContext.current
+                    Button(onClick = {
+                        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Plex code", s.code))
+                        try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://plex.tv/link"))) } catch (_: Exception) {}
+                    }, modifier = Modifier.focusRing(ButtonShape)) { Text("Copy code & open Plex") }
+                }
             }
             PlexState.Loading -> CenterColumn { Text("Connecting to your Plex server…") }
             is PlexState.Failed -> CenterColumn {

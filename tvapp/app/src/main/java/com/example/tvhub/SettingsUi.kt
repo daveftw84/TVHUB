@@ -226,6 +226,16 @@ fun LibraryLookSettings() {
         SettingsDivider()
         ChoiceRow("Library home", "lib_home_style", "netflix", listOf("netflix" to "Netflix style (billboard and rows)", "list" to "Simple list of libraries"))
     }
+    val lctx = androidx.compose.ui.platform.LocalContext.current
+    SettingsHeader("Launcher")
+    SettingsCard {
+        var on by remember { mutableStateOf(Launcher.enabled(lctx)) }
+        var msg by remember { mutableStateOf<String?>(null) }
+        RowBase("Use TV Hub as the home screen", msg ?: "The Home button opens TV Hub; your apps are in an Apps row on Home",
+            "Great with Kid Mode: kids can't press Home to leave.", { on = !on; msg = Launcher.set(lctx, on) }) {
+            Switch(checked = on, onCheckedChange = { on = it; msg = Launcher.set(lctx, it) })
+        }
+    }
     val plex: PlexViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     SettingsHeader("Your Home rows")
     SettingsCard {
@@ -412,6 +422,7 @@ enum class HomeCategory(val label: String) {
     UPCOMING_EPISODES("Upcoming Episodes"),
     COMING_SOON("Coming Soon Movies"),
     UP_NEXT("TV Calendar"),
+    APPS("Apps"),
     SHOWS_ON_NOW("Your Shows on Live TV"),
     USUAL_NOW("Usually Watched Now"),
     LAST_CHANNELS("Last Watched Channels"),
