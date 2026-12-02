@@ -85,5 +85,6 @@ dependencies {
 
     // One fast HTTP client for streams, playlists and guides, with optional Cloudflare DNS-over-HTTPS (1.1.1.1).
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.webkit:webkit:1.11.0")   // cloud gaming: scripts that run before the page (Better xCloud)
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
 }

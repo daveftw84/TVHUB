@@ -951,8 +951,23 @@ fun CloudGamingRow(modifier: Modifier) {
                 Spacer(Modifier.height(4.dp))
                 Text(s.blurb, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(if (installed) "Installed" else "Not installed: opens its store page", style = MaterialTheme.typography.labelSmall,
-                    color = if (installed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                val status = when (s.name) {
+                    "Xbox Game Pass" -> if (Opt.str("xcloud_mode", "tvhub") == "tvhub" || !installed) "Plays in TV Hub with Better xCloud" else "Opens the Xbox app"
+                    "GeForce NOW" -> if (installed) "Opens the GeForce NOW app" else "Plays in TV Hub's built-in player"
+                    else -> if (installed) "Installed" else "Not installed: get Moonlight first"
+                }
+                Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                if (s.name == "Xbox Game Pass" && installed) {
+                    var mode by remember { mutableStateOf(Opt.str("xcloud_mode", "tvhub")) }
+                    Text(if (mode == "tvhub") "Use the Xbox app instead" else "Use TV Hub + Better xCloud", style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.focusRing().clickable { mode = if (mode == "tvhub") "app" else "tvhub"; Opt.set("xcloud_mode", mode) }.padding(vertical = 4.dp))
+                }
+                if (s.name == "Moonlight") {
+                    var pcs by remember { mutableStateOf<List<String>?>(null) }
+                    LaunchedEffect(Unit) { pcs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CloudGaming.findGamingPcs(ctx) } }
+                    Text(when { pcs == null -> "Looking for gaming PCs…"; pcs!!.isEmpty() -> "No gaming PC found on this Wi-Fi (install Sunshine on your PC)"
+                        else -> "Found: " + pcs!!.joinToString(", ") }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

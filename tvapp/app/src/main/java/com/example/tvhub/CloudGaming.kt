@@ -20,11 +20,11 @@ object CloudGaming {
     )
 
     val services = listOf(
-        Service("Xbox Game Pass", "Xbox Cloud Gaming: play Game Pass games streamed from Microsoft",
+        Service("Xbox Game Pass", "Xbox Cloud Gaming with Better xCloud: 1080p, higher bitrate, stats and remapping",
             listOf("com.gamepass", "com.microsoft.xcloud", "com.microsoft.xboxone.smartglass"), "https://www.xbox.com/play", 0xFF107C10),
-        Service("GeForce NOW", "Play your Steam, Epic and other PC games streamed from NVIDIA",
+        Service("GeForce NOW", "Your Steam, Epic, Ubisoft and Xbox PC games streamed from NVIDIA (app or built-in player)",
             listOf("com.nvidia.geforcenow"), "https://play.geforcenow.com", 0xFF76B900),
-        Service("Moonlight", "Stream games from your own gaming PC (NVIDIA GameStream or Sunshine)",
+        Service("Moonlight", "Stream games from your own gaming PC (Sunshine or NVIDIA GameStream), up to 4K 120 FPS",
             listOf("com.limelight", "com.limelight.noir"), null, 0xFF3A4A6B),
     )
 
@@ -37,8 +37,45 @@ object CloudGaming {
         }
     }
 
+    /** Gaming PCs on this network that Moonlight can stream from (GameStream / Sunshine announce themselves). */
+    fun findGamingPcs(ctx: Context, waitMs: Long = 3_000): List<String> {
+        val nsd = ctx.getSystemService(Context.NSD_SERVICE) as android.net.nsd.NsdManager
+        val found = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+        val listener = object : android.net.nsd.NsdManager.DiscoveryListener {
+            override fun onServiceFound(info: android.net.nsd.NsdServiceInfo) { found += info.serviceName }
+            override fun onServiceLost(info: android.net.nsd.NsdServiceInfo) {}
+            override fun onDiscoveryStarted(t: String) {}
+            override fun onDiscoveryStopped(t: String) {}
+            override fun onStartDiscoveryFailed(t: String, e: Int) {}
+            override fun onStopDiscoveryFailed(t: String, e: Int) {}
+        }
+        try {
+            nsd.discoverServices("_nvstream._tcp", android.net.nsd.NsdManager.PROTOCOL_DNS_SD, listener)
+            Thread.sleep(waitMs)
+            nsd.stopServiceDiscovery(listener)
+        } catch (_: Exception) {}
+        return found.toList()
+    }
+
     /** Opens the service. Returns a message when it couldn't be opened. */
     fun open(ctx: Context, s: Service): String? {
+        // Game Pass plays inside TV Hub with Better xCloud (unless you'd rather use the Xbox app);
+        // GeForce NOW uses its app when installed, else plays inside TV Hub.
+        if (s.name == "Xbox Game Pass" && (Opt.str("xcloud_mode", "tvhub") == "tvhub" || installed(ctx, s) == null)) {
+            CloudWebActivity.open(ctx, "https://www.xbox.com/play", xcloud = true); return null
+        }
+        if (s.name == "GeForce NOW" && installed(ctx, s) == null) {
+            CloudWebActivity.open(ctx, "https://play.geforcenow.com", xcloud = false); return null
+        }
+        if (s.name == "Moonlight" && installed(ctx, s) == null) {
+            return try {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.limelight")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Moonlight isn't installed: opening its store page."
+            } catch (_: ActivityNotFoundException) {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/moonlight-stream/moonlight-android/releases/latest")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Download Moonlight (the .apk) from its releases page."
+            }
+        }
         val pm = ctx.packageManager
         installed(ctx, s)?.let { pkg ->
             val launch = pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg)
