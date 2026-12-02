@@ -92,4 +92,15 @@ object MusicApps {
 }
 
 /** Only here so TV Hub may read other apps' media sessions once you allow notification access. */
-class MediaListener : NotificationListenerService()
+class MediaListener : NotificationListenerService() {
+    // Also tells Trakt what you watch in Netflix, Hulu, Prime Video and the other streaming apps (Settings > Trakt).
+    private var worker: java.util.concurrent.ScheduledExecutorService? = null
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        worker?.shutdownNow()
+        worker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor().also {
+            it.scheduleWithFixedDelay({ runCatching { StreamScrobbler.check(applicationContext) } }, 20, 30, java.util.concurrent.TimeUnit.SECONDS)
+        }
+    }
+    override fun onListenerDisconnected() { worker?.shutdownNow(); worker = null; super.onListenerDisconnected() }
+}

@@ -234,6 +234,18 @@ private fun TraktAccountSection(scope: kotlinx.coroutines.CoroutineScope) {
             // Plex <-> Trakt watched sync (like PlexTraktSync).
             val plexVm: PlexViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
             Button(onClick = { plexVm.syncPlexTrakt() }, modifier = Modifier.focusRing(ButtonShape)) { Text("⇄ Sync watched: Plex ↔ Trakt") }
+            // Netflix, Hulu, Prime Video, Disney+... on Trakt too.
+            val sp = remember { ctx.getSharedPreferences("tvhub", android.content.Context.MODE_PRIVATE) }
+            var appsOn by remember { mutableStateOf(sp.getBoolean(StreamScrobbler.KEY, true)) }
+            val access = MusicApps.hasAccess(ctx)
+            Button(onClick = {
+                if (!access) MusicApps.openAccessSettings(ctx) else { appsOn = !appsOn; sp.edit().putBoolean(StreamScrobbler.KEY, appsOn).apply() }
+            }, modifier = Modifier.focusRing(ButtonShape)) {
+                Text(when { !access -> "Track Netflix, Hulu, Prime… on Trakt: allow access"; appsOn -> "Track streaming apps on Trakt: on"; else -> "Track streaming apps on Trakt: off" })
+            }
+            Text("What you watch in Netflix, Hulu, Prime Video, Disney+, Max and more goes to your Trakt history, Continue Watching and Up Next. " +
+                "Needs TV Hub's notification access (it reads only what's playing). Some apps don't share episode numbers; those can't be matched.",
+                style = MaterialTheme.typography.bodySmall)
             Text(plexVm.syncStatus ?: "Marks Trakt plays watched on Plex and adds Plex plays to Trakt. Also runs by itself once a day.",
                 style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

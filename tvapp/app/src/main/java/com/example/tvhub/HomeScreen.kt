@@ -287,10 +287,7 @@ fun HomeScreen(
                     items(cards) { t ->
                         PosterCard(t, posterW) {
                             val item = t.item
-                            if (item != null) onOpenPlex(item)
-                            else StreamingApps.all.firstOrNull { it.name == service }?.let { app ->
-                                StreamingApps.search(ctx, app, t.title)?.let { m -> android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_LONG).show() }
-                            }
+                            if (item != null) onOpenPlex(item) else info = t   // watch on the service, or add it on Trakt
                         }
                     }
                 }
@@ -1071,8 +1068,16 @@ private fun TitleInfoDialog(t: HubTitle, plex: PlexViewModel, onOpen: (PlexItem)
                     Text(t.overview ?: "No description.")
                     // Add it on Trakt so it's tracked (and shows in your calendar and collection).
                     val tid = t.traktId
+                    StreamingApps.all.firstOrNull { it.name == t.subtitle }?.let { app ->
+                        val c4 = androidx.compose.ui.platform.LocalContext.current
+                        Spacer(Modifier.height(10.dp))
+                        Button(onClick = { StreamingApps.search(c4, app, t.title)?.let { m -> android.widget.Toast.makeText(c4, m, android.widget.Toast.LENGTH_LONG).show() }; onClose() },
+                            modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("▶  Watch on ${app.name}") }
+                    }
                     if (tid != null && TraktAccount.signedIn) {
                         Spacer(Modifier.height(10.dp))
+                        OutlinedButton(onClick = { plex.traktDo(tid, "Marked as watched on Trakt.") { k, tk, i -> TraktApi.markWatched(k, tk, i) }; onClose() },
+                            modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("✓  Mark watched on Trakt") }
                         OutlinedButton(onClick = { plex.traktSetCollection(tid, true); onClose() }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("▦  Add to Trakt Collection") }
                         OutlinedButton(onClick = { plex.traktSetWatchlist(tid, true); onClose() }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("＋  Add to Trakt Watchlist") }
                     }
