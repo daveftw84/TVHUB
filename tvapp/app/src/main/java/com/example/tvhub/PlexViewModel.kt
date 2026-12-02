@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
 import org.json.JSONObject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -969,7 +970,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val lib = (stack.lastOrNull() as? PlexScreen.Library)?.lib ?: return
         val s = server ?: return
         when (libTab) {
-            LibTab.RECOMMENDED -> if (libHubs.isEmpty()) loadHubs(lib, s)
+            LibTab.RECOMMENDED -> if (Opt.str("lib_home_style", "netflix") == "netflix") { if (libOurRows.isEmpty() || ourRowsLib != lib.id) { ourRowsLib = lib.id; loadLibraryRows(lib) } } else if (libHubs.isEmpty()) loadHubs(lib, s)
             LibTab.BROWSE -> {
                 startGrid(libBrowsePath(lib), true)
                 loadLetters(lib, s)
@@ -983,6 +984,81 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------ Trakt menus inside a library (only titles in that library)
 
     /** The Trakt menus for a Movies or TV library: id to label. Your own lists only when signed in. */
+    // --- Our library home: rows mixing Trakt, IMDb ratings and your Plex (Netflix-style), not Plex's defaults ---
+
+    /** One row on a library's home. style: poster, wide (Continue Watching) or top10. */
+    data class OurRow(val title: String, val note: String?, val items: List<PlexItem>, val style: String = "poster", val seeAll: String? = null)
+
+    var libOurRows by mutableStateOf<List<OurRow>>(emptyList())
+        private set
+    private var ourRowsLib: String? = null
+    private var ourRowsJob: Job? = null
+
+    fun loadLibraryRows(lib: PlexLibrary) {
+        val s = server ?: return
+        ourRowsJob?.cancel()
+        libOurRows = emptyList()
+        val ctx = getApplication<Application>()
+        val movies = lib.type == "movie"
+        val kind = if (movies) "movies" else "shows"
+        val key = traktKey()
+        val slots = java.util.concurrent.ConcurrentHashMap<Int, OurRow>()
+        fun publish() { libOurRows = slots.toSortedMap().values.filter { it.items.size >= 3 } }
+        fun enc(x: String) = java.net.URLEncoder.encode(x, "UTF-8")
+        ourRowsJob = viewModelScope.launch {
+            val jobs = ArrayList<Job>()
+            fun slot(i: Int, block: suspend () -> OurRow?) { jobs += launch { runCatching { block() }.getOrNull()?.let { slots[i] = it; publish() } } }
+            suspend fun plex(path: String, n: Int = 40): List<PlexItem> = io { PlexApi.page(s, clientId, path, 0, n).items }.getOrNull().orEmpty()
+            // Trakt list -> only what's in this library (looks deeper until it has enough).
+            suspend fun fromTrakt(fetch: (Int) -> List<TraktApi.Title>, want: Int = 20): List<PlexItem> {
+                val found = ArrayList<PlexItem>()
+                for (page in 1..3) {
+                    val list = io { fetch(page) }.getOrNull() ?: break
+                    found += cards(list, only = listOf(lib.id), max = 100).mapNotNull { it.item }
+                    if (found.distinctBy { it.ratingKey }.size >= want || list.size < 100) break
+                }
+                return found.distinctBy { it.ratingKey }.take(want)
+            }
+            fun entriesToTitles(l: List<TraktEntry>) = l.map { TraktApi.Title(it.id, it.year, it.overview, it.poster) }
+            val token = if (TraktAccount.signedIn) io { TraktAccount.token(ctx) }.getOrNull() else null
+
+            slot(0) { OurRow("Continue Watching", null, plex("/library/sections/${lib.id}/onDeck", 20), "wide") }
+            if (key.isNotEmpty()) {
+                slot(1) {
+                    // Because you watched: Trakt's "more like this" for what you watched last here.
+                    val last = plex("/library/sections/${lib.id}/all?sort=lastViewedAt:desc&includeGuids=1&viewCount>>=1", 3).firstOrNull { it.imdb != null } ?: return@slot null
+                    OurRow("Because You Watched ${last.displayTitle}", "Trakt", fromTrakt({ _ -> TraktApi.related(key, kind, last.imdb!!, 100) }))
+                }
+                slot(2) { OurRow("Top 10 in ${lib.title} Today", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "trending", 100, p) }, 10), "top10") }
+                if (token != null) slot(3) { OurRow("Recommended for You", "Trakt", fromTrakt({ _ -> TraktApi.recommended(key, token, kind, 100) })) }
+                slot(4) { OurRow("Popular Right Now", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "popular", 100, p) })) }
+                slot(5) { OurRow("Most Watched This Week", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "watched/weekly", 100, p) })) }
+                if (movies) slot(6) { OurRow("Box Office Hits", "Trakt", fromTrakt({ _ -> TraktApi.publicList(key, kind, "boxoffice", 100, 1) }, 10)) }
+            }
+            slot(7) { OurRow("Critically Acclaimed", "IMDb · TMDB ratings", plex("/library/sections/${lib.id}/all?sort=audienceRating:desc&audienceRating>>=7.5", 40)) }
+            slot(8) { OurRow("Hidden Gems You Haven't Watched", "rated 7+", plex("/library/sections/${lib.id}/all?unwatched=1&sort=audienceRating:desc&audienceRating>>=7&X-Plex-Container-Start=40", 40).shuffled().take(25)) }
+            if (key.isNotEmpty()) {
+                val genres = if (movies) listOf("action" to "Action-Packed", "comedy" to "Comedies", "horror" to "Horror Nights", "animation" to "Animated Favourites",
+                    "science-fiction" to "Sci-Fi Worlds", "thriller" to "Edge-of-Your-Seat Thrillers", "family" to "Family Movie Night", "romance" to "Romance")
+                else listOf("drama" to "Binge-Worthy Dramas", "comedy" to "Comedy Series", "crime" to "Crime Shows", "animation" to "Animated Series",
+                    "reality" to "Reality TV", "science-fiction" to "Sci-Fi Series", "documentary" to "Docuseries", "anime" to "Anime")
+                genres.forEachIndexed { i, (g, label) -> slot(20 + i) { OurRow(label, "Trakt", fromTrakt({ _ -> entriesToTitles(TraktApi.browse(key, kind, g, null, "popular", 100)) })) } }
+                listOf("1980-1989" to "Totally 80s", "1990-1999" to "90s Throwbacks").forEachIndexed { i, (y, label) ->
+                    slot(40 + i) { OurRow(label, "Trakt", fromTrakt({ _ -> entriesToTitles(TraktApi.browse(key, kind, null, y, "popular", 100)) })) }
+                }
+                if (!movies) listOf("Netflix", "HBO", "Disney+", "Prime Video", "Apple TV+", "Hulu").forEachIndexed { i, n ->
+                    slot(50 + i) { OurRow("$n Originals", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "popular", 100, p, network = n) })) }
+                }
+            }
+            if (movies) listOf("Marvel Studios", "Pixar", "Walt Disney Pictures", "Universal Pictures", "A24").forEachIndexed { i, st ->
+                slot(50 + i) { OurRow("From $st", null, plex("/library/sections/${lib.id}/all?studio=${enc(st)}&sort=year:desc", 30), seeAll = "/library/sections/${lib.id}/all?studio=${enc(st)}") }
+            }
+            slot(90) { OurRow("Recently Added", null, plex("/library/sections/${lib.id}/all?sort=addedAt:desc", 30), seeAll = "/library/sections/${lib.id}/all?sort=addedAt:desc") }
+            jobs.joinAll()
+            publish()
+        }
+    }
+
     fun libTraktMenus(lib: PlexLibrary): List<Pair<String, String>> {
         val movies = lib.type == "movie"
         val public = listOf("trending" to "Trending", "popular" to "Popular", "anticipated" to "Anticipated",

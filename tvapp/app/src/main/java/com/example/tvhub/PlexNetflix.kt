@@ -346,11 +346,8 @@ private fun LibraryTile(title: String, kind: String, art: String?, tv: Boolean, 
 @Composable
 fun LibraryNetflix(vm: PlexViewModel, lib: PlexLibrary) {
     val tv = rememberIsTv()
-    val rows = vm.libHubs
-    val cont = rows.filter { it.title.startsWith("Continue", true) || it.title.startsWith("On Deck", true) }
-    val trakt = rows.filter { it.title.endsWith("· Trakt") }
-    val plexRows = rows.filter { it !in cont && it !in trakt }
-    val featured = remember(rows) { rows.flatMap { it.items }.filter { it.art != null && (it.type == "movie" || it.type == "show") }.distinctBy { it.ratingKey }.take(8) }
+    val rows = vm.libOurRows
+    val featured = remember(rows) { rows.filter { it.style != "wide" }.flatMap { it.items.take(3) }.filter { it.art != null && (it.type == "movie" || it.type == "show") }.distinctBy { it.ratingKey }.take(8) }
     var heroIndex by remember { mutableIntStateOf(0) }
     LaunchedEffect(featured.size) { if (featured.size > 1) while (true) { delay(9_000); heroIndex = (heroIndex + 1) % featured.size } }
     val cardW: Dp = if (tv) 132.dp else 108.dp
@@ -389,13 +386,15 @@ fun LibraryNetflix(vm: PlexViewModel, lib: PlexLibrary) {
                 item { GenreTile("A – Z", Color(0xFF1E88E5)) { vm.selectLibTab(LibTab.BROWSE) } }
             }
         }
-        if (rows.isEmpty()) item { Text(if (vm.libLoading) "Loading…" else "Nothing here yet.", color = Color.White, modifier = Modifier.padding(16.dp)) }
-        (cont + trakt + plexRows).forEach { r ->
+        if (rows.isEmpty()) item { Text("Building your rows…", color = Color.White, modifier = Modifier.padding(horizontal = 40.dp, vertical = 16.dp)) }
+        rows.forEach { r ->
             item(key = "lib:" + r.title) {
-                NfRow(r.title.removeSuffix(" · Trakt"), note = if (r in trakt) "Trakt" else null, onSeeAll = r.seeAll?.let { path -> { vm.openGrid(r.title, path) } }) {
-                    items(r.items) { m ->
+                NfRow(r.title, note = r.note, onSeeAll = r.seeAll?.let { path -> { vm.openGrid(r.title, path) } }) {
+                    if (r.style == "top10") itemsIndexed(r.items) { i, m ->
+                        TopTenCard(i + 1, HubTitle(m.displayTitle, "", vm.poster(m), m), cardW) { vm.open(m) }
+                    } else items(r.items) { m ->
                         val t = HubTitle(m.displayTitle, m.displaySubtitle.orEmpty(), vm.poster(m), m, m.progress, m.summary)
-                        if (r in cont) WideCard(vm, t, tv) { if (m.playable) vm.play(m) else vm.open(m) } else NfPoster(t, cardW) { vm.open(m) }
+                        if (r.style == "wide") WideCard(vm, t, tv) { if (m.playable) vm.play(m) else vm.open(m) } else NfPoster(t, cardW) { vm.open(m) }
                     }
                 }
             }
