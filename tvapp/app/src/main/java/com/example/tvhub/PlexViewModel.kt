@@ -411,6 +411,20 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     var hubComingSoon by mutableStateOf<List<HubTitle>>(emptyList())
         private set
 
+    /** Recently added titles per library, for the Netflix-style Library home. */
+    var recentByLibrary by mutableStateOf<List<Pair<PlexLibrary, List<PlexItem>>>>(emptyList())
+        private set
+    fun loadRecentByLibrary() {
+        val s = server ?: return
+        viewModelScope.launch {
+            val out = ArrayList<Pair<PlexLibrary, List<PlexItem>>>()
+            for (lib in libraries.filter { it.type == "movie" || it.type == "show" }) {
+                val items = io { PlexApi.page(s, clientId, "/library/sections/${lib.id}/recentlyAdded", 0, 24).items }.getOrNull().orEmpty()
+                if (items.isNotEmpty()) { out += lib to items; recentByLibrary = out.toList() }
+            }
+        }
+    }
+
     /** The Plex episode for a show's season and episode number, if you have it. */
     private suspend fun episodeOnPlex(show: PlexItem?, season: Int, episode: Int): PlexItem? {
         val s = server ?: return null

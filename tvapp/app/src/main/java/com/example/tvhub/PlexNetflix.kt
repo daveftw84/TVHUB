@@ -1,0 +1,276 @@
+package com.example.tvhub
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+
+private val NfRed = Color(0xFFE50914)
+private val NfBg = Color(0xFF141414)
+
+/**
+ * The Library tab's home, laid out like Netflix: a big rotating billboard, category pills, then rows:
+ * Continue Watching (wide cards), New Episodes, Top 10 with big numbers, Recently Added per library,
+ * Trending, your Trakt picks, Coming Soon and genre rows. Everything opens your Plex copy; titles you
+ * don't have open a Trakt card where you can add them to your watchlist or collection.
+ */
+@Composable
+fun NetflixHome(vm: PlexViewModel) {
+    val tv = rememberIsTv()
+    LaunchedEffect(vm.server, TraktAccount.signedIn) {
+        if (vm.hubContinue.isEmpty() && vm.hubSections.isEmpty()) vm.loadHub()
+        vm.loadRecentByLibrary()
+    }
+    var traktCard by remember { mutableStateOf<HubTitle?>(null) }
+    var addToList by remember { mutableStateOf<TraktId?>(null) }
+    val openTitle: (HubTitle) -> Unit = { t ->
+        val item = t.item
+        when {
+            item == null -> traktCard = t
+            t.resume && item.playable -> vm.play(item)
+            else -> vm.open(item)
+        }
+    }
+
+    // Billboard picks: trending titles you have, then recently added, with a backdrop.
+    val featured = remember(vm.hubTrending, vm.recentByLibrary) {
+        (vm.hubTrending.mapNotNull { it.item } + vm.recentByLibrary.flatMap { it.second.take(5) })
+            .filter { (it.art != null || it.thumb != null) && (it.type == "movie" || it.type == "show") }
+            .distinctBy { it.ratingKey }.take(8)
+    }
+    var heroIndex by remember { mutableIntStateOf(0) }
+    var heroFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(featured.size, heroFocused) {
+        if (featured.size < 2) return@LaunchedEffect
+        while (true) { delay(9_000); if (!heroFocused) heroIndex = (heroIndex + 1) % featured.size }
+    }
+    val playFocus = remember { FocusRequester() }
+    LaunchedEffect(featured.isNotEmpty()) { if (tv && featured.isNotEmpty()) try { playFocus.requestFocus() } catch (_: Exception) {} }
+
+    val cardW: Dp = if (tv) 132.dp else 108.dp
+    LazyColumn(Modifier.fillMaxSize().background(NfBg), contentPadding = PaddingValues(bottom = 32.dp)) {
+        // Billboard
+        item {
+            Box(Modifier.fillMaxWidth().height(if (tv) 420.dp else 470.dp)) {
+                val hero = featured.getOrNull(heroIndex.coerceAtMost((featured.size - 1).coerceAtLeast(0)))
+                Crossfade(targetState = hero, animationSpec = tween(700), label = "hero") { h ->
+                    Box(Modifier.fillMaxSize()) {
+                        val img = h?.let { if (tv) vm.backdrop(it) else vm.poster(it, 600) }
+                        if (img != null) AsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                }
+                // Fades into the page, like Netflix.
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent, Color(0xAA141414), NfBg))))
+                if (tv) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xEE141414), Color(0x88141414), Color.Transparent))))
+                Column(Modifier.align(Alignment.TopStart).padding(start = if (tv) 40.dp else 16.dp, top = 12.dp)) {
+                    CategoryPills(vm)
+                }
+                if (hero != null) Column(
+                    Modifier.align(if (tv) Alignment.BottomStart else Alignment.BottomCenter)
+                        .padding(start = if (tv) 40.dp else 16.dp, end = 16.dp, bottom = 18.dp)
+                        .widthIn(max = if (tv) 520.dp else 600.dp),
+                    horizontalAlignment = if (tv) Alignment.Start else Alignment.CenterHorizontally,
+                ) {
+                    Text(if (hero.type == "show") "S E R I E S" else "F I L M", color = NfRed, fontWeight = FontWeight.Black, fontSize = 12.sp)
+                    val logo = hero.clearLogo?.let { vm.image(it, 600, 240) }
+                    if (logo != null) AsyncImage(model = logo, contentDescription = hero.displayTitle, contentScale = ContentScale.Fit,
+                        alignment = if (tv) Alignment.CenterStart else Alignment.Center,
+                        modifier = Modifier.padding(vertical = 6.dp).height(if (tv) 90.dp else 80.dp).fillMaxWidth())
+                    else Text(hero.displayTitle, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (tv) 40.sp else 34.sp, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = Shadow(Color.Black, blurRadius = 12f)))
+                    val meta = listOfNotNull(hero.year.takeIf { it > 0 }?.toString(), hero.contentRating,
+                        hero.duration.takeIf { it > 0 && hero.type == "movie" }?.let { "${it / 3_600_000}h ${(it / 60_000) % 60}m" },
+                        hero.genres.take(3).joinToString(" • ").ifEmpty { null }).joinToString("  ·  ")
+                    if (meta.isNotEmpty()) Text(meta, color = Color(0xFFDDDDDD), style = MaterialTheme.typography.bodyMedium)
+                    if (tv) hero.summary?.let { Text(it, color = Color(0xFFCCCCCC), maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)) }
+                    Row(Modifier.padding(top = 12.dp).onFocusChanged { heroFocused = it.hasFocus }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HeroButton("▶  Play", primary = true, modifier = Modifier.focusRequester(playFocus)) {
+                            if (hero.playable) vm.play(hero) else vm.open(hero)
+                        }
+                        HeroButton("ⓘ  More Info") { vm.open(hero) }
+                    }
+                    if (featured.size > 1) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        featured.indices.forEach { i ->
+                            Box(Modifier.size(if (i == heroIndex) 18.dp else 6.dp, 4.dp).clip(RoundedCornerShape(2.dp))
+                                .background(if (i == heroIndex) Color.White else Color(0x66FFFFFF)))
+                        }
+                    }
+                }
+            }
+        }
+
+        if (vm.hubContinue.isNotEmpty()) item {
+            NfRow("Continue Watching") {
+                items(vm.hubContinue) { t -> WideCard(vm, t, tv) { openTitle(t) } }
+            }
+        }
+        if (vm.hubNewEpisodes.isNotEmpty()) item {
+            NfRow("New Episodes", "of shows you watch") {
+                items(vm.hubNewEpisodes) { t -> NfPoster(t, cardW, badge = if (t.resume) "NEW EPISODE" else null) { openTitle(t) } }
+            }
+        }
+        val top = vm.hubTrending.filter { it.item != null }.take(10)
+        if (top.size >= 3) item {
+            NfRow("Top 10 on Your Server Today") {
+                itemsIndexed(top) { i, t -> TopTenCard(i + 1, t, cardW) { openTitle(t) } }
+            }
+        }
+        vm.recentByLibrary.forEach { (lib, items) ->
+            item(key = "recent:" + lib.id) {
+                NfRow("Recently Added in ${lib.title}", onSeeAll = { vm.openLibrary(lib) }) {
+                    items(items) { it2 ->
+                        val t = HubTitle(it2.displayTitle, it2.displaySubtitle.orEmpty(), vm.poster(it2), it2, it2.progress, it2.summary)
+                        NfPoster(t, cardW) { vm.open(it2) }
+                    }
+                }
+            }
+        }
+        if (vm.hubTrending.size > 10) item {
+            NfRow("Trending Now") { items(vm.hubTrending.drop(10)) { t -> NfPoster(t, cardW) { openTitle(t) } } }
+        }
+        if (vm.hubUpcoming.isNotEmpty()) item {
+            NfRow("Coming Up on Your Shows", "next 30 days") { items(vm.hubUpcoming) { t -> NfPoster(t, cardW, badge = t.subtitle.substringBefore(" ·")) { traktCard = t } } }
+        }
+        if (vm.hubComingSoon.isNotEmpty()) item {
+            NfRow("Coming Soon", "add to your collection") { items(vm.hubComingSoon) { t -> NfPoster(t, cardW, badge = "SOON") { traktCard = t } } }
+        }
+        vm.hubSections.forEach { sec ->
+            sec.rows.filter { it.cards.isNotEmpty() }.forEach { row ->
+                item(key = "sec:" + sec.title + row.title) {
+                    NfRow(if (row.title.contains(sec.title, true)) row.title else "${row.title} · ${sec.title}") {
+                        items(row.cards) { t -> NfPoster(t, cardW) { openTitle(t) } }
+                    }
+                }
+            }
+        }
+    }
+
+    traktCard?.let { t ->
+        val entry = TraktEntry(t.title, t.subtitle, t.traktId ?: TraktId(t.title, null, null, null, t.item?.type == "show"), t.poster, t.overview)
+        TraktTitleSheet(vm, entry, t.item, onClose = { traktCard = null }, onAddToList = { addToList = entry.id; traktCard = null })
+    }
+    addToList?.let { id -> AddToTraktListDialog(vm, id) { addToList = null } }
+}
+
+@Composable
+private fun CategoryPills(vm: PlexViewModel) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { Text("TV Hub", color = NfRed, fontWeight = FontWeight.Black, fontSize = 22.sp, modifier = Modifier.padding(end = 10.dp)) }
+        items(vm.libraries) { lib -> Pill(lib.title) { vm.openLibrary(lib) } }
+        if (TraktAccount.signedIn) item { Pill("My List") { vm.openTrakt(); vm.selectTraktTab(TraktTab.WATCHLIST) } }
+        item { Pill("Trakt") { vm.openTrakt() } }
+        item { Pill("🔍 Search") { vm.openSearch() } }
+    }
+}
+
+@Composable
+private fun Pill(label: String, onClick: () -> Unit) {
+    Text(label, color = Color.White, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.focusRing(RoundedCornerShape(50), 1.05f).clip(RoundedCornerShape(50))
+            .background(Color(0x33FFFFFF)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp))
+}
+
+@Composable
+private fun HeroButton(label: String, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Text(label, color = if (primary) Color.Black else Color.White, fontWeight = FontWeight.Bold,
+        modifier = modifier.focusRing(RoundedCornerShape(6.dp), 1.06f).clip(RoundedCornerShape(6.dp))
+            .background(if (primary) Color.White else Color(0x99606060)).clickable(onClick = onClick)
+            .padding(horizontal = 22.dp, vertical = 10.dp))
+}
+
+@Composable
+private fun NfRow(title: String, note: String? = null, onSeeAll: (() -> Unit)? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    val tv = rememberIsTv()
+    Column(Modifier.padding(top = 14.dp)) {
+        Row(Modifier.padding(horizontal = if (tv) 40.dp else 14.dp), verticalAlignment = Alignment.Bottom) {
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            note?.let { Text("  $it", color = Color(0xFF8C8C8C), style = MaterialTheme.typography.bodySmall) }
+            Spacer(Modifier.weight(1f))
+            onSeeAll?.let { Text("See all ›", color = Color(0xFFBBBBBB), style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.focusRing(RoundedCornerShape(6.dp)).clickable(onClick = it).padding(4.dp)) }
+        }
+        LazyRow(contentPadding = PaddingValues(horizontal = if (tv) 40.dp else 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+@Composable
+private fun NfPoster(t: HubTitle, width: Dp, badge: String? = null, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(6.dp)
+    Box(Modifier.width(width).aspectRatio(2f / 3f).focusRing(shape, 1.1f).clip(shape).background(Color(0xFF2A2A2A)).clickable(onClick = onClick)) {
+        Text(t.title, color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.Center).padding(6.dp))
+        t.poster?.let { AsyncImage(model = it, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        badge?.let {
+            Text(it, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).clip(RoundedCornerShape(3.dp)).background(NfRed)
+                    .padding(horizontal = 6.dp, vertical = 2.dp))
+        }
+        if (t.item == null) Text("NOT ON PLEX", color = Color(0xFFDDDDDD), fontSize = 8.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xAA000000)).padding(horizontal = 4.dp, vertical = 1.dp))
+        if (t.progress > 0f && t.progress < 0.97f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x88000000))) {
+            Box(Modifier.fillMaxWidth(t.progress).fillMaxHeight().background(NfRed))
+        }
+    }
+}
+
+/** Continue Watching: a wide picture with the episode and a red progress bar, like Netflix. */
+@Composable
+private fun WideCard(vm: PlexViewModel, t: HubTitle, tv: Boolean, onClick: () -> Unit) {
+    val w = if (tv) 240.dp else 200.dp
+    val shape = RoundedCornerShape(6.dp)
+    Column(Modifier.width(w)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(shape, 1.06f).clip(shape).background(Color(0xFF2A2A2A)).clickable(onClick = onClick)) {
+            val img = t.item?.let { vm.landscape(it) } ?: t.poster
+            img?.let { AsyncImage(model = it, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000)))))
+            Text("▶", color = Color.White, fontSize = 22.sp, modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(50))
+                .background(Color(0x66000000)).padding(horizontal = 12.dp, vertical = 4.dp))
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66FFFFFF))) {
+                Box(Modifier.fillMaxWidth(t.progress.coerceIn(0.02f, 1f)).fillMaxHeight().background(NfRed))
+            }
+        }
+        Text(t.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+        Text(t.subtitle, color = Color(0xFF9A9A9A), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** Top 10: a huge outlined number next to the poster. */
+@Composable
+private fun TopTenCard(n: Int, t: HubTitle, width: Dp, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(6.dp)
+    Row(Modifier.focusRing(shape, 1.06f).clip(shape).clickable(onClick = onClick), verticalAlignment = Alignment.Bottom) {
+        Text("$n", color = Color(0xFF141414), fontWeight = FontWeight.Black, fontSize = (width.value * 0.9f).sp,
+            style = TextStyle(shadow = Shadow(Color(0xFFBBBBBB), blurRadius = 3f)), modifier = Modifier.padding(end = 0.dp).offset(x = 6.dp))
+        Box(Modifier.width(width).aspectRatio(2f / 3f).clip(shape).background(Color(0xFF2A2A2A))) {
+            t.poster?.let { AsyncImage(model = it, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        }
+    }
+}

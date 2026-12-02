@@ -130,7 +130,7 @@ fun SettingsScreen(live: LiveViewModel) {
                     PlaybackSection()
                 }
                 SPage.VOD -> VodPlaybackSettings()
-                SPage.BEHAVIOR -> AppBehaviorSettings()
+                SPage.BEHAVIOR -> { AppBehaviorSettings(); LibraryLookSettings() }
                 SPage.OFFSETS -> RecordingsRemindersSettings()
                 SPage.MULTIVIEW -> {
                     SettingsHeader("Screens")

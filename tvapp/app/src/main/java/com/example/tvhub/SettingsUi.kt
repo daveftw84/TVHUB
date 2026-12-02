@@ -218,6 +218,14 @@ fun AppBehaviorSettings() {
 }
 
 @Composable
+fun LibraryLookSettings() {
+    SettingsHeader("Library")
+    SettingsCard {
+        ChoiceRow("Library home", "lib_home_style", "netflix", listOf("netflix" to "Netflix style (billboard and rows)", "list" to "Simple list of libraries"))
+    }
+}
+
+@Composable
 fun NetworkSettings() {
     SettingsHeader("Network")
     SettingsCard {
