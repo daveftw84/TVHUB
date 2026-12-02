@@ -406,9 +406,38 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     /** This channel's guide: by its tvg-id, or else by its name. */
     fun programmesFor(ch: Channel): List<Programme> {
-        ch.tvgId?.let { id -> epg[id]?.let { return it } }
-        val id = guideIdsByName[normalizeChannelName(ch.name)] ?: return emptyList()
-        return epg[id].orEmpty()
+        ch.tvgId?.let { id -> epg[id]?.takeIf { it.isNotEmpty() }?.let { return it } }
+        val id = guideIdsByName[normalizeChannelName(ch.name)]
+        epg[id]?.takeIf { it.isNotEmpty() }?.let { return it }
+        return eventProgramme(ch)
+    }
+
+    /** Where a show or movie airs on Live TV (now and coming up in the guide), soonest first, one per airing. */
+    fun findAirings(title: String, max: Int = 20): List<Pair<Channel, Programme>> {
+        val want = normalizeTitle(title)
+        if (want.length < 3) return emptyList()
+        val now = System.currentTimeMillis()
+        val out = ArrayList<Pair<Channel, Programme>>()
+        for (ch in channels.distinctBy { it.key }) for (p in programmesFor(ch)) {
+            if (p.end <= now) continue
+            val t = normalizeTitle(p.title)
+            if (t == want || (want.length >= 6 && t.startsWith(want))) out += ch to p
+        }
+        return out.sortedWith(compareBy({ it.second.start }, { it.first.key !in favorites }))
+            .distinctBy { normalizeTitle(it.second.title) + it.second.start }.take(max)
+    }
+
+    /** Event channels without a guide: what the provider's daily name says is on, shown as today's programme. */
+    private val eventCache = HashMap<String, List<Programme>>()
+    private fun eventProgramme(ch: Channel): List<Programme> {
+        val event = EventName.event(ch.name) ?: return emptyList()
+        val day = System.currentTimeMillis() / (6 * HOUR)
+        return synchronized(eventCache) {
+            eventCache.getOrPut(ch.name + day) {
+                val start = day * 6 * HOUR - 6 * HOUR
+                listOf(Programme(ch.tvgId ?: ch.name, event, "From the channel's name (your provider updates it each day).", start, start + 24 * HOUR))
+            }
+        }
     }
 
     // ------------------------------------------------------------ Managing the lineup
@@ -586,7 +615,10 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         o.keys().asSequence().associateWith { o.getString(it) }
     } catch (_: Exception) { emptyMap() }
 
-    fun nameOf(ch: Channel): String = customNames[ch.key] ?: customNames[ch.legacyKey] ?: ch.name
+    /** The name to show: yours if you renamed it; for daily event channels the slot ("NFL 14"), since the event shows as what's on. */
+    fun nameOf(ch: Channel): String = customNames[ch.key] ?: customNames[ch.legacyKey] ?: EventName.split(ch.name).let { p ->
+        when { EventName.isOffline(ch.name) -> p.slot + " · no event"; p.event != null -> p.slot; else -> ch.name }
+    }
 
     fun rename(ch: Channel, name: String) {
         customNames = if (name.isBlank() || name == ch.name) customNames - ch.key else customNames + (ch.key to name.trim())

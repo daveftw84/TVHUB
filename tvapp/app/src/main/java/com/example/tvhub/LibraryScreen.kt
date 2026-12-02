@@ -1170,6 +1170,42 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
             }
         }
 
+        // On Live TV: channels showing this now or soon (watch, or set a reminder).
+        if (full.type == "show" || full.type == "movie" || full.type == "episode") item {
+            val live: LiveViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+            val airings = remember(full.ratingKey, live.epg) { live.findAirings(full.displayTitle) }
+            val ctx2 = LocalContext.current
+            Column(Modifier.padding(top = 12.dp)) {
+                Text("On Live TV", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
+                if (airings.isEmpty()) Text(if (live.allChannels.isEmpty()) "Open Live TV once so TV Hub can search your channels."
+                    else "Not in your TV guide right now.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF999999),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(airings.size) { i ->
+                        val (ch, p) = airings[i]
+                        val now = System.currentTimeMillis()
+                        val fmt = java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault())
+                        val id = "${ch.key}-${p.start}"
+                        var reminded by remember { mutableStateOf(Reminders.isSet(ctx2, id)) }
+                        Column(Modifier.width(220.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF1E1F24)).padding(10.dp)) {
+                            Text(live.nameOf(ch), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (p.start <= now) "On now · until ${java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date(p.end))}" else fmt.format(java.util.Date(p.start)),
+                                style = MaterialTheme.typography.bodySmall, color = if (p.start <= now) Color(0xFF4CAF50) else Color(0xFFBBBBBB))
+                            if (p.subTitle.isNotEmpty() || p.season > 0) Text(listOfNotNull(if (p.season > 0) "S${p.season} E${p.episode}" else null, p.subTitle.ifEmpty { null }).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                if (p.start <= now) DetailPill("▶ Watch") { live.play(ch); Shortcuts.pending = "tab:LIVE" }
+                                else DetailPill(if (reminded) "✓ Reminder set" else "⏰ Remind me") {
+                                    if (reminded) { Reminders.cancel(ctx2, id); reminded = false }
+                                    else { Reminders.set(ctx2, id, p.title, "Starting now on ${live.nameOf(ch)}", p.start); reminded = true }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // More like this (from Trakt), only titles in your library.
         vm.detailTrakt?.related?.takeIf { it.isNotEmpty() }?.let { rel ->
             item {

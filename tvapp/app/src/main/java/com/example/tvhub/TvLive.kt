@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
@@ -147,7 +148,7 @@ private fun InfoBanner(vm: LiveViewModel, ch: Channel, number: Int) {
                     Text("   " + clock(t), color = Color(0xFFBBBBBB), fontSize = 16.sp)
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(now?.title ?: "No information", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(now?.title ?: "No information", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (now != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                         Text("${clock(now.start)} – ${clock(now.end)}", color = Color(0xFFCCCCCC), fontSize = 15.sp)
@@ -210,7 +211,10 @@ private fun ChannelOverlay(vm: LiveViewModel, all: List<Channel>, onPick: (Chann
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text((if (ch.key in vm.favorites) "★ " else "") + vm.nameOf(ch), color = fg, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(now?.title ?: "No information", color = if (focused) Color(0xFF333333) else Color(0xFFAAAAAA), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // Event names can be long: two lines, and they scroll when the row is selected.
+                        Text(now?.title ?: "No information", color = if (focused) Color(0xFF333333) else Color(0xFFAAAAAA), fontSize = 13.sp,
+                            maxLines = if (focused) 1 else 2, overflow = TextOverflow.Ellipsis,
+                            modifier = if (focused) Modifier.basicMarquee() else Modifier)
                         if (now != null) {
                             val t = System.currentTimeMillis()
                             val frac = ((t - now.start).toFloat() / (now.end - now.start).coerceAtLeast(1)).coerceIn(0f, 1f)

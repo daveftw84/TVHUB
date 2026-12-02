@@ -83,7 +83,7 @@ fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _
                                 modifier = Modifier.size(36.dp))
                             Spacer(Modifier.width(6.dp))
                         }
-                        Text((if (ch.key in vm.favorites) "★ " else "") + ch.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        Text((if (ch.key in vm.favorites) "★ " else "") + vm.nameOf(ch), maxLines = 2, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall)
                     }
 
@@ -128,7 +128,7 @@ private fun InfoPanel(vm: LiveViewModel, focused: Pair<Channel, Programme?>?, ti
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(p?.title ?: ch.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(p?.title ?: vm.nameOf(ch), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val detail = listOfNotNull(
                 p?.let { "${timeFmt.format(it.start)} – ${timeFmt.format(it.end)}" },
                 ch.name.takeIf { p != null },
