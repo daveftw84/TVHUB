@@ -588,14 +588,25 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** A show's episodes: from memory, else the copy saved on the device (6 hours), else the server (then saved). */
+    private suspend fun leaves(showRk: String, fromServer: Boolean = false): List<PlexItem>? {
+        if (!fromServer) {
+            synchronized(leavesCache) { leavesCache[showRk] }?.let { return it }
+            io { index.episodes(showRk, 6 * 3_600_000L) }.getOrNull()?.let { saved -> synchronized(leavesCache) { leavesCache[showRk] = saved }; return saved }
+        }
+        val s = server ?: return null
+        val fresh = io { PlexApi.page(s, clientId, "/library/metadata/$showRk/allLeaves", 0, 3000).items }.getOrNull() ?: return null
+        synchronized(leavesCache) { leavesCache[showRk] = fresh }
+        io { index.saveEpisodes(showRk, fresh) }
+        return fresh
+    }
+
     /** The Plex episode for a show's season and episode number, if you have it. */
     private suspend fun episodeOnPlex(show: PlexItem?, season: Int, episode: Int): PlexItem? {
-        val s = server ?: return null
         val rk = show?.ratingKey ?: return null
-        val leaves = synchronized(leavesCache) { leavesCache[rk] }
-            ?: io { PlexApi.page(s, clientId, "/library/metadata/$rk/allLeaves", 0, 3000).items }.getOrNull()
-                ?.also { synchronized(leavesCache) { leavesCache[rk] = it } }
-        return leaves?.firstOrNull { it.season == season && it.index == episode }
+        // Not in the saved copy? It may have just been added: ask the server once.
+        return leaves(rk)?.firstOrNull { it.season == season && it.index == episode }
+            ?: leaves(rk, fromServer = true)?.firstOrNull { it.season == season && it.index == episode }
     }
 
     private suspend fun loadEpisodeRows(key: String, token: String) {
@@ -861,12 +872,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             var item = matches.getOrNull(i)
             if (p.id.isShow) {
                 val showRk = item?.ratingKey
-                item = if (s == null || showRk == null) null else {
-                    val leaves = synchronized(leavesCache) { leavesCache[showRk] }
-                        ?: io { PlexApi.page(s, clientId, "/library/metadata/$showRk/allLeaves", 0, 3000).items }.getOrNull()
-                            ?.also { synchronized(leavesCache) { leavesCache[showRk] = it } }
-                    leaves?.firstOrNull { it.season == p.season && it.index == p.episode }
-                }
+                item = if (s == null || showRk == null) null else leaves(showRk)?.firstOrNull { it.season == p.season && it.index == p.episode }
             }
             // Picked up where Trakt says you stopped, if Plex itself doesn't know.
             val pct = (p.progress / 100.0).toFloat().coerceIn(0f, 1f)
@@ -1378,6 +1384,15 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 val last = io { index.getMeta("synced_${lib.id}") }.getOrNull()?.toLongOrNull() ?: 0L
                 val fresh = System.currentTimeMillis() - last < 24L * 60 * 60 * 1000
                 if (have == total && fresh) continue
+                // Same number of titles but a day old: just fetch what changed since then (much faster than all of it).
+                if (have == total && last > 0 && System.currentTimeMillis() - last < 7L * 24 * 3_600_000) {   // a full check weekly
+                    val changed = io { PlexApi.page(s, clientId, "/library/sections/${lib.id}/all?includeGuids=1&updatedAt>>=${last / 1000 - 60}", 0, 2000).items }.getOrNull()
+                    if (changed != null) {
+                        val stamp = System.currentTimeMillis()
+                        io { if (changed.isNotEmpty()) index.upsert(lib.id, changed, stamp); index.setMeta("synced_${lib.id}", stamp.toString()) }
+                        continue
+                    }
+                }
 
                 val stamp = System.currentTimeMillis()
                 var start = 0

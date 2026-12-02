@@ -11,7 +11,7 @@ import java.text.Normalizer
  * instant and never waits on the server. Only light fields are stored (title, year, poster, IDs, ...);
  * the full item is fetched from the server when a result is opened.
  */
-class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_index.db", null, 4) {
+class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_index.db", null, 5) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -22,6 +22,9 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_index.db", n
                 "PRIMARY KEY(lib, rk))"
         )
         db.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT)")
+        // Episodes of shows, so new episodes / Continue Watching link to the exact episode without asking the server.
+        db.execSQL("CREATE TABLE episodes(show TEXT NOT NULL, season INTEGER, ep INTEGER, rk TEXT NOT NULL, title TEXT, thumb TEXT, " +
+            "views INTEGER, offset INTEGER, duration INTEGER, stamp INTEGER, PRIMARY KEY(show, season, ep))")
         db.execSQL("CREATE INDEX items_imdb ON items(imdb)")
         db.execSQL("CREATE INDEX items_guid ON items(guid)")
         db.execSQL("CREATE INDEX items_tmdb ON items(tmdb)")
@@ -32,6 +35,7 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_index.db", n
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         db.execSQL("DROP TABLE IF EXISTS items")
         db.execSQL("DROP TABLE IF EXISTS meta")
+        db.execSQL("DROP TABLE IF EXISTS episodes")
         onCreate(db)
     }
 
@@ -64,6 +68,38 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_index.db", n
     }
 
     // --- saving ---
+
+    /** Saves a show's episodes (light copies: enough to link and resume; the full item is fetched to play). */
+    fun saveEpisodes(show: String, items: List<PlexItem>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("episodes", "show = ?", arrayOf(show))
+            val st = db.compileStatement("INSERT OR REPLACE INTO episodes(show, season, ep, rk, title, thumb, views, offset, duration, stamp) VALUES(?,?,?,?,?,?,?,?,?,?)")
+            val now = System.currentTimeMillis()
+            for (e in items) {
+                val rk = e.ratingKey ?: continue
+                st.clearBindings()
+                st.bindString(1, show); st.bindLong(2, e.season.toLong()); st.bindLong(3, e.index.toLong()); st.bindString(4, rk)
+                st.bindString(5, e.title); (e.thumb)?.let { st.bindString(6, it) } ?: st.bindNull(6)
+                st.bindLong(7, e.viewCount.toLong()); st.bindLong(8, e.viewOffset); st.bindLong(9, e.duration); st.bindLong(10, now)
+                st.executeInsert()
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    /** A show's saved episodes if saved within [maxAgeMs], else null. */
+    fun episodes(show: String, maxAgeMs: Long): List<PlexItem>? {
+        val since = System.currentTimeMillis() - maxAgeMs
+        return readableDatabase.rawQuery("SELECT rk, season, ep, title, thumb, views, offset, duration FROM episodes WHERE show = ? AND stamp >= ?",
+            arrayOf(show, since.toString())).use { c ->
+            val out = ArrayList<PlexItem>()
+            while (c.moveToNext()) out += PlexItem(title = c.getString(3) ?: "", type = "episode", ratingKey = c.getString(0), season = c.getInt(1), index = c.getInt(2),
+                thumb = if (c.isNull(4)) null else c.getString(4), viewCount = c.getInt(5), viewOffset = c.getLong(6), duration = c.getLong(7), light = true)
+            out.takeIf { it.isNotEmpty() }
+        }
+    }
 
     fun upsert(lib: String, items: List<PlexItem>, stamp: Long) {
         val db = writableDatabase
