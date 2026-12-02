@@ -85,7 +85,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     init {
         TraktAccount.load(app)   // so Home and the Trakt chip know whether you're signed in
     }
-    private val clientId: String = prefs.getString("client_id", null)
+    val clientId: String = prefs.getString("client_id", null)
         ?: UUID.randomUUID().toString().also { prefs.edit().putString("client_id", it).apply() }
 
     var state by mutableStateOf<PlexState>(PlexState.SignedOut)
@@ -597,6 +597,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                         "trakt_list" -> TraktApi.listItems(key, token, row.id).map { titleEntry(it) }
                         "mdblist" -> MdbList.items(row.id)
                         "genre" -> TraktApi.browse(key, row.kind, row.genre.ifEmpty { null }, row.years.ifEmpty { null })
+                        "auto" -> emptyList()   // built from Plex below
                         "trakt_tab" -> when (row.id) {
                             "WATCHLIST" -> both { "/sync/watchlist/$it/added?extended=full,images" }
                             "RECOMMENDED" -> both { "/recommendations/$it?limit=40&ignore_collected=false&extended=full,images" }
@@ -609,6 +610,12 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                         else -> emptyList()
                     }
                 }.getOrNull().orEmpty().take(60)
+                if (row.type == "auto") {
+                    val items = autoPlaylistItems(row.kind, row.genre)
+                    customRowItems = customRowItems + (row to items.map { m -> HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m, traktId = TraktId(m.title, m.imdb, m.tmdb, m.tvdb, m.type == "show")) })
+                    if (row.years == "trakt") syncAutoToTrakt(row.name, items)
+                    continue
+                }
                 val matches = io { index.matchEach(entries.map { it.id }) }.getOrNull() ?: entries.map { null }
                 val cards = entries.zip(matches).map { (e, item) ->
                     HubTitle(e.title, e.subtitle, item?.let { poster(it) } ?: e.poster, item, 0f, e.overview, traktId = e.id)
@@ -698,6 +705,52 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             prefs.edit().putLong("trakt_sync_at", System.currentTimeMillis()).apply()
             refreshHome()
         }
+    }
+
+    // --- Self-updating playlists (made by the assistant): every title whose studio / network / genre matches ---
+
+    /** Every movie and show on Plex whose studio or network contains [word] and/or whose genre is [genre]. */
+    suspend fun autoPlaylistItems(word: String, genre: String): List<PlexItem> {
+        val s = server ?: return emptyList()
+        val out = ArrayList<PlexItem>()
+        for (lib in libraries.filter { it.type == "movie" || it.type == "show" }) {
+            val paths = ArrayList<String>()
+            if (word.isNotBlank()) for (field in listOf("studio", "network")) {
+                io { PlexApi.directories(s, clientId, "/library/sections/${lib.id}/$field") }.getOrNull().orEmpty()
+                    .filter { it.second.contains(word, ignoreCase = true) }
+                    .forEach { (k, _) -> paths += "/library/sections/${lib.id}/all?$field=${java.net.URLEncoder.encode(k, "UTF-8")}&includeGuids=1" }
+            }
+            if (genre.isNotBlank()) {
+                val g = io { PlexApi.directories(s, clientId, "/library/sections/${lib.id}/genre") }.getOrNull().orEmpty().filter { it.second.equals(genre, true) }
+                if (word.isBlank()) g.forEach { (k, _) -> paths += "/library/sections/${lib.id}/all?genre=$k&includeGuids=1" }
+                else for (i in paths.indices) g.firstOrNull()?.let { (k, _) -> paths[i] = paths[i] + "&genre=$k" }
+            }
+            for (p in paths) out += io { PlexApi.page(s, clientId, p, 0, 2000).items }.getOrNull().orEmpty()
+        }
+        return out.distinctBy { it.ratingKey }.sortedBy { it.title.lowercase() }
+    }
+
+    /** Keeps a Trakt list with [name] holding every one of [items] (adds what's new). */
+    private suspend fun syncAutoToTrakt(name: String, items: List<PlexItem>) {
+        val ctx = getApplication<Application>()
+        io {
+            val k = traktKey(); val t = TraktAccount.token(ctx) ?: return@io
+            val list = TraktApi.ownLists(k, t).firstOrNull { it.name.equals(name, true) } ?: TraktApi.createList(k, t, name)
+            val have = TraktApi.listItems(k, t, list.id).mapNotNull { it.id.imdb ?: it.id.tmdb }.toSet()
+            val missing = items.filter { (it.imdb ?: it.tmdb) != null && (it.imdb ?: it.tmdb) !in have }
+                .map { TraktId(it.title, it.imdb, it.tmdb, it.tvdb, it.type == "show") }
+            if (missing.isNotEmpty()) TraktApi.addManyToList(k, t, list.id, missing)
+        }
+    }
+
+    /** Adds a self-updating playlist row (and Trakt list when [toTrakt]). Returns how many titles it has now. */
+    suspend fun addAutoPlaylist(name: String, word: String, genre: String, toTrakt: Boolean): Int {
+        val row = CustomRow("auto", "auto:$word|$genre|$name", name, word, genre, if (toTrakt) "trakt" else "")
+        customRows = customRows.filter { it.id != row.id } + row; saveCustomRows()
+        val items = autoPlaylistItems(word, genre)
+        customRowItems = customRowItems + (row to items.map { m -> HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m) })
+        if (toTrakt) syncAutoToTrakt(name, items)
+        return items.size
     }
 
     /** "My own files" open on the Library home. */
@@ -2027,6 +2080,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------ Playback and back
 
     fun play(item: PlexItem) {
+        Kids.logWatch("Plex: " + item.displayTitle + (if (item.type == "episode") " S${item.season} E${item.index}" else ""))
         if (!item.playable) return
         val s = server
         val rk = item.ratingKey

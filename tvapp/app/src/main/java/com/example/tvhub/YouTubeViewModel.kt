@@ -387,6 +387,7 @@ class YouTubeViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     fun play(v: TubeVideo) {
+        Kids.logWatch("YouTube: " + v.title + " (" + v.channel + ")")
         val known = info?.takeIf { it.url == v.url || YouTube.videoId(it.url) == YouTube.videoId(v.url) }
         playing = v
         playingInfo = known

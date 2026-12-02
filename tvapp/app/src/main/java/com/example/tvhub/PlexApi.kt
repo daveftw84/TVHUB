@@ -204,6 +204,13 @@ object PlexApi {
         return PlexPageResult(items, container.optInt("totalSize", start + items.size))
     }
 
+    /** A library's filter values (studio, network, genre...): (key, name) pairs. */
+    fun directories(s: PlexServer, clientId: String, path: String): List<Pair<String, String>> {
+        val c = JSONObject(request(s.url + path, s.token, clientId)).getJSONObject("MediaContainer")
+        val a = c.optJSONArray("Directory") ?: return emptyList()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("key") to it.optString("title") }.filter { it.first.isNotEmpty() }
+    }
+
     fun children(s: PlexServer, clientId: String, ratingKey: String): List<PlexItem> =
         page(s, clientId, "/library/metadata/$ratingKey/children", 0, 500).items
 

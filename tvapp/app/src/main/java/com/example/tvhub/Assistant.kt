@@ -1,0 +1,161 @@
+package com.example.tvhub
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.anthropic.client.AnthropicClient
+import com.anthropic.client.okhttp.AnthropicOkHttpClient
+import com.anthropic.core.JsonValue
+import com.anthropic.errors.AnthropicServiceException
+import com.anthropic.errors.RateLimitException
+import com.anthropic.errors.UnauthorizedException
+import com.anthropic.models.messages.ContentBlockParam
+import com.anthropic.models.messages.MessageCreateParams
+import com.anthropic.models.messages.MessageParam
+import com.anthropic.models.messages.OutputConfig
+import com.anthropic.models.messages.StopReason
+import com.anthropic.models.messages.Tool
+import com.anthropic.models.messages.ToolResultBlockParam
+import com.anthropic.models.messages.WebSearchTool20260209
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/**
+ * The TV Hub assistant (Claude, with your own Anthropic API key): ask for anything in plain words and it
+ * acts in the app. "Let's binge The Boys", "what channel is the Dodgers game on?", "play every football game
+ * right now", "make me a playlist of every Disney movie and show and keep it updated", "party mode, 90s hip hop",
+ * "what else has this actor been in?", "how is Kid Mode set up?". It plays things, finds live games, makes and
+ * edits Trakt lists and Home rows, runs party mode as the DJ, moves around the menus and looks after Kid Mode.
+ * TV Hub runs the conversation loop itself because every action happens on this device.
+ */
+object Assistant {
+    data class Line(val fromUser: Boolean, val text: String)
+
+    val chat = mutableStateListOf<Line>()
+    var busy by mutableStateOf(false)
+        private set
+    var open by mutableStateOf(false)
+
+    /** Runs a tool on the device (set by the app). Returns text for Claude. */
+    var actions: (suspend (name: String, input: JSONObject) -> String)? = null
+
+    private val history = ArrayList<MessageParam>()
+    /** Where each of your requests starts in [history], so old turns are dropped whole (never cutting a tool call from its result). */
+    private val turnStarts = ArrayList<Int>()
+    private var client: AnthropicClient? = null
+    private var clientKey = ""
+    private fun client(): AnthropicClient {
+        val k = AiPicks.apiKey
+        if (client == null || clientKey != k) { client = AnthropicOkHttpClient.builder().apiKey(k).build(); clientKey = k }
+        return client!!
+    }
+
+    fun clear() { chat.clear(); history.clear(); turnStarts.clear() }
+
+    private fun prop(type: String, desc: String, extra: Map<String, Any> = emptyMap()) = JsonValue.from(mapOf("type" to type, "description" to desc) + extra)
+    private fun tool(name: String, desc: String, props: Map<String, JsonValue>, required: List<String>): Tool =
+        Tool.builder().name(name).description(desc).inputSchema(Tool.InputSchema.builder()
+            .properties(Tool.InputSchema.Properties.builder().apply { props.forEach { (k, v) -> putAdditionalProperty(k, v) } }.build())
+            .required(required).build()).build()
+
+    private val tools: List<Tool> by lazy {
+        val titleItem = mapOf("type" to "object", "properties" to mapOf(
+            "title" to mapOf("type" to "string"), "year" to mapOf("type" to "integer"), "type" to mapOf("type" to "string", "enum" to listOf("movie", "show"))),
+            "required" to listOf("title"))
+        listOf(
+            tool("navigate", "Open a screen in TV Hub.", mapOf(
+                "screen" to prop("string", "Where to go", mapOf("enum" to listOf("home", "live", "guide", "library", "trakt", "youtube", "music", "games", "sports", "settings")))), listOf("screen")),
+            tool("search_media", "Search the user's Plex libraries (and Live TV channel names). Returns rating keys, titles, years, types and whether watched.",
+                mapOf("query" to prop("string", "Title or words to search")), listOf("query")),
+            tool("play_plex", "Play something from Plex. For a show, mode next_episode plays the next unwatched episode (use it for 'binge'); resume continues; start plays from the beginning; a season/episode can be given.",
+                mapOf("rating_key" to prop("string", "From search_media"), "mode" to prop("string", "How to play", mapOf("enum" to listOf("next_episode", "resume", "start"))),
+                    "season" to prop("integer", "Season number (optional)"), "episode" to prop("integer", "Episode number (optional)")), listOf("rating_key", "mode")),
+            tool("find_live", "Find what's on Live TV now and soon: games (team, league like NFL, NBA, Premier League, 'football'), shows, news. Searches the TV guide and the event channels' names. Returns channel keys.",
+                mapOf("query" to prop("string", "What to look for, e.g. 'Dodgers', 'football', 'Sky News'")), listOf("query")),
+            tool("play_channels", "Play one or more Live TV channels. With 2 or more they play side by side (picture-in-picture / multiview).",
+                mapOf("channel_keys" to JsonValue.from(mapOf("type" to "array", "items" to mapOf("type" to "string"), "description" to "Channel keys from find_live"))), listOf("channel_keys")),
+            tool("play_youtube", "Search YouTube and play the best match.", mapOf("query" to prop("string", "What to play")), listOf("query")),
+            tool("play_music", "Search YouTube Music and play songs (a song, artist, album or mood).", mapOf("query" to prop("string", "What to play")), listOf("query")),
+            tool("party_mode", "Start or stop party mode: you are the DJ. Pick the songs yourself (\"Artist - Title\", 15-30 of them, flowing well), and write a short, fun DJ intro to be spoken. Shows full-screen visuals and lyrics.",
+                mapOf("action" to prop("string", "start or stop", mapOf("enum" to listOf("start", "stop"))), "vibe" to prop("string", "The party's mood"),
+                    "songs" to JsonValue.from(mapOf("type" to "array", "items" to mapOf("type" to "string"))), "dj_intro" to prop("string", "What the DJ says first (1-2 sentences)")), listOf("action")),
+            tool("trakt_list", "Create, add to, remove from or show the user's Trakt lists (their playlists).",
+                mapOf("action" to prop("string", "What to do", mapOf("enum" to listOf("create", "add", "remove", "show", "list_all"))), "list_name" to prop("string", "The list's name"),
+                    "titles" to JsonValue.from(mapOf("type" to "array", "items" to titleItem))), listOf("action")),
+            tool("auto_playlist", "Make a self-updating playlist from the user's Plex: every title whose studio or network matches a word (e.g. 'Disney', 'Marvel', 'HBO', 'Pixar'), and/or a genre. Shows as a Home row and, if sync_to_trakt, is kept in a Trakt list of the same name. It updates itself whenever new titles arrive.",
+                mapOf("name" to prop("string", "Playlist name"), "studio_or_network" to prop("string", "Word to match (optional)"), "genre" to prop("string", "Genre (optional)"),
+                    "sync_to_trakt" to prop("boolean", "Also keep a Trakt list updated")), listOf("name")),
+            tool("home_rows", "Show, hide or list the rows on the Home screen.",
+                mapOf("action" to prop("string", "What to do", mapOf("enum" to listOf("list", "show", "hide"))), "row" to prop("string", "Row name, as listed")), listOf("action")),
+            tool("kid_mode", "See or change Kid Mode for the family: status, recent activity (what the kids watched), set the age level, allow or block a source, approve a YouTube channel for kids. (Kid Mode's PIN can only be changed in Settings.)",
+                mapOf("action" to prop("string", "What to do", mapOf("enum" to listOf("status", "activity", "set_age", "allow_source", "block_source", "approve_youtube"))),
+                    "value" to prop("string", "Age (little, kids, preteen, teen), source (plex, live, youtube, games, music) or YouTube channel name")), listOf("action")),
+            tool("whats_on", "What the user is watching or listening to right now, and their Continue Watching.", emptyMap(), emptyList()),
+        )
+    }
+
+    private const val SYSTEM = "You are TV Hub's assistant, living inside a TV app (Android TV / Fire TV / phones). You can act in the app with tools: " +
+        "play from the user's Plex, find and play Live TV (including several channels side by side), play YouTube and music, run party mode as the DJ, " +
+        "make and edit Trakt lists and self-updating playlists, change Home rows, move between screens, and look after Kid Mode for parents. " +
+        "Use web search for facts you aren't sure of (cast, release dates, sports schedules, news). Prefer doing over asking: when the request is clear, " +
+        "act, then say briefly what you did. If several matches are equally likely, pick the best one and mention the others. Keep replies short; " +
+        "they're read on a TV. Content only plays through the user's own accounts (their Plex sign-in, their channels); never offer other sources."
+
+    /** Sends [text] and runs Claude's tool calls until it answers. */
+    suspend fun send(text: String) {
+        if (busy || text.isBlank()) return
+        if (AiPicks.apiKey.isEmpty()) { chat += Line(false, "Add your Anthropic API key in Settings > App Behavior > AI first."); return }
+        busy = true
+        chat += Line(true, text)
+        // Keep the last 8 requests: drop older ones whole.
+        if (turnStarts.size >= 8) {
+            val cut = turnStarts[turnStarts.size - 7]
+            repeat(cut) { history.removeAt(0) }
+            val kept = turnStarts.drop(turnStarts.size - 7).map { it - cut }
+            turnStarts.clear(); turnStarts += kept
+        }
+        turnStarts += history.size
+        history += MessageParam.ofUser(com.anthropic.models.messages.UserMessageParam.builder().content(text).build())
+        try {
+            for (round in 0 until 12) {
+                val params = MessageCreateParams.builder()
+                    .model(AiPicks.MODEL)
+                    .maxTokens(16000L)
+                    .system(SYSTEM)
+                    .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
+                    .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
+                    .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
+                    .apply { tools.forEach { addTool(it) } }
+                    .addTool(WebSearchTool20260209.builder().maxUses(5L).build())
+                    .messages(history)
+                    .build()
+                val msg = withContext(Dispatchers.IO) { client().messages().create(params) }
+                history += msg.toParam()
+                msg.content().forEach { b -> b.text().ifPresent { t -> if (t.text().isNotBlank()) chat += Line(false, t.text().trim()) } }
+                val stop = msg.stopReason().orElse(null)
+                if (stop == StopReason.REFUSAL) { chat += Line(false, "I can't help with that one."); break }
+                if (stop == StopReason.PAUSE_TURN) continue
+                val uses = msg.content().mapNotNull { it.toolUse().orElse(null) }
+                if (stop != StopReason.TOOL_USE || uses.isEmpty()) break
+                val results = uses.map { u ->
+                    val input = runCatching { JSONObject(u._input().toString()) }.getOrDefault(JSONObject())
+                    val (out, err) = try { (actions?.invoke(u.name(), input) ?: "The app isn't ready yet.") to false } catch (e: Exception) { ("Failed: " + (e.message ?: e.toString())) to true }
+                    ContentBlockParam.ofToolResult(ToolResultBlockParam.builder().toolUseId(u.id()).content(out.take(12000)).isError(err).build())
+                }
+                history += MessageParam.ofUserOfContentBlockParams(results)
+            }
+        } catch (e: UnauthorizedException) {
+            chat += Line(false, "Your Anthropic API key wasn't accepted. Check it in Settings > App Behavior > AI.")
+        } catch (e: RateLimitException) {
+            chat += Line(false, "Claude is busy right now. Try again in a moment.")
+        } catch (e: AnthropicServiceException) {
+            chat += Line(false, "Claude couldn't answer (${e.statusCode()}).")
+        } catch (e: Exception) {
+            chat += Line(false, "Something went wrong: ${e.message}")
+        } finally {
+            busy = false
+        }
+    }
+}

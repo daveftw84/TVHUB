@@ -29,6 +29,7 @@ object HubIcons {
             }
         }.build()
 
+    val Search = icon("search", "M10.5,17A6.5,6.5 0 1 0 10.5,4A6.5,6.5 0 1 0 10.5,17Z" to false, "M15.5,15.5L21,21" to false)
     val Home = icon("home", "M3,11L12,4L21,11V20A1,1 0 0 1 20,21H15V15H9V21H4A1,1 0 0 1 3,20Z" to false)
     val LiveTv = icon("livetv",
         "M4,8H20A1,1 0 0 1 21,9V19A1,1 0 0 1 20,20H4A1,1 0 0 1 3,19V9A1,1 0 0 1 4,8Z" to false,

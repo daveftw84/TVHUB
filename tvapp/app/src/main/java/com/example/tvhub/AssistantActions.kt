@@ -1,0 +1,190 @@
+package com.example.tvhub
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** What the assistant's tools do in the app. [go] opens a screen (home, live, guide, library, ...). */
+fun assistantActions(
+    ctx: Context, live: LiveViewModel, plex: PlexViewModel, tube: YouTubeViewModel,
+    go: (String) -> Unit, onParty: () -> Unit,
+): suspend (String, JSONObject) -> String = { name, input ->
+    fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+    fun j(vararg pairs: Pair<String, Any?>) = JSONObject().apply { pairs.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) } }.toString()
+    when (name) {
+        "navigate" -> {
+            val screen = input.optString("screen")
+            if (screen == "trakt") { go("library"); plex.openTrakt() } else go(screen)
+            "Opened $screen."
+        }
+
+        "search_media" -> {
+            val q = input.optString("query")
+            val hits = plex.quickSearch(q).take(15).map {
+                JSONObject().put("rating_key", it.ratingKey).put("title", it.title).put("year", it.year).put("type", it.type)
+                    .put("watched", it.watched).put("episodes", it.leafCount).put("episodes_watched", it.viewedLeafCount)
+            }
+            val chans = live.channels.distinctBy { it.key }.filter { norm(live.nameOf(it)).contains(norm(q)) || norm(it.name).contains(norm(q)) }.take(8)
+                .map { JSONObject().put("channel_key", it.key).put("channel", live.nameOf(it)).put("now", live.nowNext(it).first?.title) }
+            JSONObject().put("plex", JSONArray(hits)).put("live_channels", JSONArray(chans)).toString()
+        }
+
+        "play_plex" -> {
+            val rk = input.optString("rating_key")
+            val s = plex.server ?: throw IllegalStateException("Not signed in to Plex.")
+            val item = withContext(Dispatchers.IO) { PlexApi.page(s, plex.clientId, "/library/metadata/$rk", 0, 1).items.firstOrNull() }
+                ?: throw IllegalStateException("Not found on Plex.")
+            val target = if (item.type == "show" || item.type == "season") {
+                val leaves = withContext(Dispatchers.IO) { PlexApi.page(s, plex.clientId, "/library/metadata/$rk/allLeaves", 0, 5000).items }
+                    .sortedWith(compareBy({ it.season }, { it.index }))
+                val se = input.optInt("season", 0); val ep = input.optInt("episode", 0)
+                when {
+                    se > 0 -> leaves.firstOrNull { it.season == se && (ep == 0 || it.index == ep) }
+                    input.optString("mode") == "start" -> leaves.firstOrNull { it.season > 0 }
+                    else -> leaves.firstOrNull { it.viewOffset > 0 && it.viewCount == 0 } ?: leaves.firstOrNull { it.viewCount == 0 && it.season > 0 } ?: leaves.firstOrNull()
+                } ?: throw IllegalStateException("No episodes found.")
+            } else item
+            val start = if (input.optString("mode") == "start") 0L else target.viewOffset
+            go("library")
+            plex.play(target.copy(viewOffset = start))
+            "Playing ${target.displayTitle}" + (if (target.type == "episode") " S${target.season} E${target.index} \"${target.title}\"" else "") +
+                (if (start > 0) " from ${start / 60000} min" else "") + ". Episodes play on automatically."
+        }
+
+        "find_live" -> {
+            val q = input.optString("query").lowercase()
+            val words = q.split(' ').filter { it.length > 1 }
+            val now = System.currentTimeMillis()
+            val out = JSONArray()
+            val seen = HashSet<String>()
+            // Sports listings first (teams, leagues), then anything in the guide or the event channels' names.
+            for (e in live.sportsEvents) {
+                val text = (e.title + " " + e.sport + " " + (e.league ?: "")).lowercase()
+                if (words.none { it in text } && !(q.contains("football") && e.sport.contains("football", true))) continue
+                if (e.end < now) continue
+                for (ch in e.channels.take(3)) if (seen.add(ch.key)) out.put(JSONObject().put("channel_key", ch.key).put("channel", live.nameOf(ch))
+                    .put("what", e.title).put("league", e.league).put("live_now", e.start <= now).put("starts", java.text.SimpleDateFormat("EEE h:mm a").format(java.util.Date(e.start))))
+            }
+            for (ch in live.channels.distinctBy { it.key }) {
+                if (out.length() >= 20) break
+                val p = live.nowNext(ch).first
+                val text = (live.nameOf(ch) + " " + ch.name + " " + ch.group + " " + (p?.title ?: "") + " " + (p?.desc ?: "")).lowercase()
+                if (words.isNotEmpty() && words.all { it in text } && seen.add(ch.key))
+                    out.put(JSONObject().put("channel_key", ch.key).put("channel", live.nameOf(ch)).put("what", p?.title).put("live_now", true))
+            }
+            if (out.length() == 0) "Nothing matching \"$q\" in the guide or on the event channels right now." else out.toString()
+        }
+
+        "play_channels" -> {
+            val keys = input.optJSONArray("channel_keys")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+            val chans = keys.mapNotNull { k -> live.allChannels.firstOrNull { it.key == k } }
+            if (chans.isEmpty()) throw IllegalStateException("Those channels aren't in the playlist.")
+            Corners.closeAll()
+            live.play(chans.first())
+            go("live")
+            chans.drop(1).take(3).forEach { Corners.addChannel(ctx, it) }
+            if (chans.size == 2) Corners.chosenLayout = Corners.Layout.SIDE
+            "Playing " + chans.joinToString(" and ") { live.nameOf(it) } + if (chans.size > 1) " side by side." else "."
+        }
+
+        "play_youtube" -> {
+            val v = tube.quickSearch(input.optString("query")).firstOrNull() ?: throw IllegalStateException("Nothing found on YouTube.")
+            go("youtube"); tube.play(v)
+            "Playing \"${v.title}\" from ${v.channel}."
+        }
+
+        "play_music" -> {
+            val songs = withContext(Dispatchers.IO) { Music.searchAll(input.optString("query")).songs }.take(30)
+            if (songs.isEmpty()) throw IllegalStateException("No songs found.")
+            MusicPlayer.playAll(ctx, songs)
+            "Playing ${songs.first().title} by ${songs.first().artist}, then ${songs.size - 1} more."
+        }
+
+        "party_mode" -> {
+            if (input.optString("action") == "stop") { PartyMode.stop(); "Party's over." } else {
+                val req = input.optJSONArray("songs")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+                val songs = withContext(Dispatchers.IO) { PartyMode.findSongs(req) }
+                if (songs.isEmpty()) throw IllegalStateException("Couldn't find those songs.")
+                PartyMode.start(ctx, songs, input.optString("dj_intro"), input.optString("vibe"))
+                onParty()
+                "Party mode on: ${songs.size} songs queued, visuals and lyrics on screen."
+            }
+        }
+
+        "trakt_list" -> withContext(Dispatchers.IO) {
+            val k = TraktAccount.clientId(ctx)
+            val t = TraktAccount.token(ctx) ?: throw IllegalStateException("Sign in to Trakt first (Settings > Trakt).")
+            val listName = input.optString("list_name")
+            val lists = TraktApi.ownLists(k, t)
+            when (input.optString("action")) {
+                "list_all" -> JSONArray(lists.map { "${it.name} (${it.count})" }).toString()
+                "show" -> {
+                    val l = lists.firstOrNull { it.name.equals(listName, true) } ?: throw IllegalStateException("No list called $listName.")
+                    JSONArray(TraktApi.listItems(k, t, l.id).map { "${it.id.title} (${it.year})" }).toString()
+                }
+                else -> {
+                    val list = lists.firstOrNull { it.name.equals(listName, true) }
+                        ?: if (input.optString("action") != "remove") TraktApi.createList(k, t, listName) else throw IllegalStateException("No list called $listName.")
+                    val wanted = input.optJSONArray("titles")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+                    val found = wanted.mapNotNull { w ->
+                        val hits = runCatching { TraktApi.searchTitles(k, w.getString("title")) }.getOrDefault(emptyList())
+                        hits.firstOrNull { h -> norm(h.title) == norm(w.getString("title")) && (!w.has("year") || h.year == w.optInt("year")) &&
+                            (!w.has("type") || h.id.isShow == (w.optString("type") == "show")) } ?: hits.firstOrNull()
+                    }
+                    if (input.optString("action") == "remove") found.forEach { TraktApi.removeFromList(k, t, list.id, it.id) }
+                    else if (found.isNotEmpty()) TraktApi.addManyToList(k, t, list.id, found.map { it.id })
+                    "${if (input.optString("action") == "remove") "Removed" else "Added"} ${found.size} of ${wanted.size} to \"${list.name}\": " + found.joinToString { it.title }
+                }
+            }
+        }
+
+        "auto_playlist" -> {
+            val n = plex.addAutoPlaylist(input.optString("name"), input.optString("studio_or_network"), input.optString("genre"), input.optBoolean("sync_to_trakt"))
+            "Made \"${input.optString("name")}\" with $n titles from Plex. It's a row on Home and updates itself" +
+                (if (input.optBoolean("sync_to_trakt")) ", and the Trakt list of the same name is kept up to date." else ".")
+        }
+
+        "home_rows" -> {
+            val hidden = Opt.set(Opt.HOME_HIDDEN).toMutableSet()
+            when (input.optString("action")) {
+                "list" -> JSONArray(HomeCategory.values().map { "${it.label}${if (it.name in hidden) " (hidden)" else ""}" }).toString()
+                else -> {
+                    val row = HomeCategory.values().firstOrNull { norm(it.label).contains(norm(input.optString("row"))) } ?: throw IllegalStateException("No row like that.")
+                    if (input.optString("action") == "hide") hidden += row.name else hidden -= row.name
+                    Opt.set(Opt.HOME_HIDDEN, hidden)
+                    "${if (input.optString("action") == "hide") "Hid" else "Showing"} ${row.label}."
+                }
+            }
+        }
+
+        "kid_mode" -> {
+            if (Profiles.kids) throw IllegalStateException("Kid Mode can only be changed from a grown-up's profile.")
+            val v = input.optString("value")
+            when (input.optString("action")) {
+                "status" -> j("age" to Kids.ages.firstOrNull { it.id == Kids.age }?.label, "allowed" to Kids.allowed.joinToString(),
+                    "youtube_channels" to Kids.tubeChannels.joinToString { it.name }, "exit_pin_set" to Kids.exitPinSet(),
+                    "kids_profiles" to Profiles.all.filter { it.kids }.joinToString { it.name })
+                "activity" -> Kids.activity().takeLast(40).joinToString("\n").ifEmpty { "Nothing watched in Kid Mode yet." }
+                "set_age" -> { Kids.chooseAge(v); "Kid Mode age set to $v." }
+                "allow_source" -> { if (v !in Kids.allowed) Kids.toggleSource(v); "Kids can now use $v." }
+                "block_source" -> { if (v in Kids.allowed) Kids.toggleSource(v); "Blocked $v in Kid Mode." }
+                "approve_youtube" -> {
+                    val c = withContext(Dispatchers.IO) { YouTube.search(v).second.firstOrNull() } ?: throw IllegalStateException("Channel not found.")
+                    if (!Kids.isApproved(c.url)) Kids.toggleTube(c)
+                    "Approved ${c.name} for Kid Mode."
+                }
+                else -> "Unknown action."
+            }
+        }
+
+        "whats_on" -> j(
+            "live_tv" to live.current?.let { live.nameOf(it) + " · " + (live.nowNext(it).first?.title ?: "") },
+            "plex" to plex.playing?.displayTitle, "youtube" to tube.playing?.title,
+            "music" to MusicPlayer.current?.let { it.title + " by " + it.artist },
+            "continue_watching" to plex.hubContinue.take(10).joinToString { it.title + " (" + it.subtitle + ")" })
+
+        else -> "Unknown tool $name."
+    }
+}

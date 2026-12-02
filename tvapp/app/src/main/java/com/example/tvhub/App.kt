@@ -145,6 +145,14 @@ fun App() {
                 }
             }
 
+            // The assistant (Claude): what its tools do in the app.
+            var partyScreen by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                Assistant.actions = assistantActions(ctx, vm, plex, tube,
+                    go = { screen -> Tab.values().firstOrNull { it.name.equals(screen, true) }?.let { if (it == Tab.LIVE) phonePlayer = !tv; tab = it } },
+                    onParty = { Assistant.open = false; partyScreen = true })
+            }
+
             // Said on a watch: a channel, something on Plex, a show on TV now, or a YouTube video.
             LaunchedEffect(Voice.pending) {
                 val q = Voice.pending ?: return@LaunchedEffect
@@ -306,7 +314,9 @@ fun App() {
             if (tv) {
                 // TV: side menu, driven by the remote's arrow keys.
                 Row(Modifier.fillMaxSize()) {
-                    TvSideMenu(Tab.values().filter { !Profiles.blocks(it.name) }.map { t -> SideItem(t.label, t.icon, tabColor(t.name), tab == t) { tab = t } })
+                    TvSideMenu(
+                        (if (Profiles.kids) emptyList() else listOf(SideItem("Ask", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFB388FF), Assistant.open) { Assistant.open = true })) +
+                        Tab.values().filter { !Profiles.blocks(it.name) }.map { t -> SideItem(t.label, t.icon, tabColor(t.name), tab == t) { tab = t } })
                     body(Modifier.weight(1f).fillMaxHeight())
                 }
             } else {
@@ -325,6 +335,8 @@ fun App() {
                         // Control a TV from anywhere: send what's playing here, or use the remote.
                         if (!Profiles.kids) androidx.compose.material3.SmallFloatingActionButton(onClick = { tvControl = true },
                             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 96.dp)) { Text("📺") }
+                        if (!Profiles.kids) androidx.compose.material3.SmallFloatingActionButton(onClick = { Assistant.open = true },
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 152.dp)) { Text("✨") }
                     }
                     if (tvControl) {
                         androidx.activity.compose.BackHandler { tvControl = false }
@@ -361,6 +373,8 @@ fun App() {
 
             // "Who's watching?" when the app opens (with 2+ profiles).
             if (kidSwitch) ProfilePicker { kidSwitch = false }
+            if (partyScreen) PartyScreen { partyScreen = false }
+            if (Assistant.open && !Profiles.kids) AssistantPanel()
             var picking by remember { mutableStateOf(Profiles.askAtStart && !Profiles.chosen) }
             if (picking) ProfilePicker { picking = false; Profiles.chosen = true }
 

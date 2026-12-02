@@ -705,6 +705,15 @@ object TraktApi {
     fun addToList(clientId: String, token: String, listId: String, id: TraktId) =
         send(clientId, token, "/users/me/lists/$listId/items", syncBody(id))
 
+    /** Adds many titles to one of your lists at once. */
+    fun addManyToList(clientId: String, token: String, listId: String, ids: List<TraktId>) {
+        ids.chunked(100).forEach { chunk ->
+            val movies = JSONArray(chunk.filter { !it.isShow }.map { JSONObject().put("ids", idsJson(it)) })
+            val shows = JSONArray(chunk.filter { it.isShow }.map { JSONObject().put("ids", idsJson(it)) })
+            send(clientId, token, "/users/me/lists/$listId/items", JSONObject().put("movies", movies).put("shows", shows))
+        }
+    }
+
     fun removeFromList(clientId: String, token: String, listId: String, id: TraktId) =
         send(clientId, token, "/users/me/lists/$listId/items/remove", syncBody(id))
 

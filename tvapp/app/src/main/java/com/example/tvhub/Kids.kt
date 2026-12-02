@@ -73,6 +73,17 @@ object Kids {
         "Bluey - Official Channel", "National Geographic Kids", "Super Simple Songs", "Ms Rachel - Toddler Learning Videos",
         "Numberblocks", "Pinkfong Baby Shark", "SciShow Kids", "Mark Rober", "Nick Jr.", "Disney Junior")
 
+    // --- What the kids watched (for parents; the assistant can read it) ---
+    fun logWatch(what: String) {
+        if (!Profiles.kids) return
+        val p = p() ?: return
+        val a = runCatching { JSONArray(p.getString("kids_log", "[]")) }.getOrDefault(JSONArray())
+        a.put(java.text.SimpleDateFormat("EEE MMM d, h:mm a", java.util.Locale.getDefault()).format(java.util.Date()) + " · " + what)
+        val trimmed = JSONArray(); for (i in maxOf(0, a.length() - 150) until a.length()) trimmed.put(a.get(i))
+        p.edit().putString("kids_log", trimmed.toString()).apply()
+    }
+    fun activity(): List<String> = runCatching { val a = JSONArray(p()?.getString("kids_log", "[]")); (0 until a.length()).map { a.getString(it) } }.getOrDefault(emptyList())
+
     // --- PIN to leave kid mode ---
     fun exitPinSet(): Boolean = !p()?.getString("kids_exit_pin", null).isNullOrEmpty()
     fun setExitPin(pin: String?) { p()?.edit()?.putString("kids_exit_pin", pin?.takeIf { it.length == 4 }?.let { Profiles.hash(it) } ?: "")?.apply() }

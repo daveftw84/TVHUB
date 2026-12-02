@@ -704,6 +704,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     fun play(ch: Channel, remember: Boolean = true) {
         playError = null
+        Kids.logWatch("Live TV: " + nameOf(ch))
         triedHttp = false
         updateCornerChoices()
         catchupOf = null
