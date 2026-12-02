@@ -18,6 +18,8 @@ import com.anthropic.models.messages.StopReason
 import com.anthropic.models.messages.Tool
 import com.anthropic.models.messages.ToolResultBlockParam
 import com.anthropic.models.messages.WebSearchTool20260209
+import com.anthropic.models.messages.TextBlockParam
+import com.anthropic.models.messages.CacheControlEphemeral
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -37,6 +39,9 @@ object Assistant {
     var busy by mutableStateOf(false)
         private set
     var open by mutableStateOf(false)
+
+    /** The app guide and every setting (assets), so technical questions and settings are answered from what the app really has. */
+    var knowledge: String = ""
 
     /** Runs a tool on the device (set by the app). Returns text for Claude. */
     var actions: (suspend (name: String, input: JSONObject) -> String)? = null
@@ -94,19 +99,32 @@ object Assistant {
                     "value" to prop("string", "Focus word (e.g. PBS, Disney), age (little, kids, preteen, teen), source (plex, live, youtube, games, music) or YouTube channel name")), listOf("action")),
             tool("set_reminder", "Remind the user when a show, movie or game starts on Live TV (a notification on the TV and phone). Give the title; optionally the channel key from find_live.",
                 mapOf("title" to prop("string", "Programme or game title as in the guide"), "channel_key" to prop("string", "Channel key (optional)")), listOf("title")),
-            tool("record", "Record from Live TV: now (what's on a channel) or a future programme (scheduled; it records from start to end with the user's padding). Use action list to see what's scheduled.",
-                mapOf("action" to prop("string", "What to do", mapOf("enum" to listOf("record", "list"))), "title" to prop("string", "Programme or game title (omit to record what's on now)"),
-                    "channel_key" to prop("string", "Channel key from find_live (optional)"), "all_airings" to prop("boolean", "Record every airing in the guide (a series recording)")), listOf("action")),
+            tool("record", "Record from Live TV: now (what's on a channel), a future programme (scheduled; records start to end with the user's padding), or a series (every airing, including episodes that haven't aired yet, checked as the guide grows). list shows what's scheduled and the series rules; stop_series removes a rule.",
+                mapOf("action" to prop("string", "What to do", mapOf("enum" to listOf("record", "series", "stop_series", "list"))), "title" to prop("string", "Programme or game title (omit to record what's on now)"),
+                    "channel_key" to prop("string", "Channel key from find_live (optional: only that channel)")), listOf("action")),
+            tool("auto_download", "Favorite shows on Plex downloaded automatically: every episode now and each new episode when it arrives (also added to the Trakt collection). add/remove need the show's rating_key from search_media; run downloads anything missing now.",
+                mapOf("action" to prop("string", "What to do", mapOf("enum" to listOf("add", "remove", "list", "run"))), "rating_key" to prop("string", "The show's rating key"),
+                    "title" to prop("string", "The show's title")), listOf("action")),
+            tool("change_setting", "Change one TV Hub setting. Use the exact key and an allowed value from the settings list in your instructions (value \"?\" just reads the current value). Player settings apply after restart_player.",
+                mapOf("key" to prop("string", "Setting key"), "value" to prop("string", "New value (a choice id, true/false, a number, or text)")), listOf("key", "value")),
+            tool("diagnose_playback", "Check what's playing now for buffering and stutter: stalls, seconds stalled, buffer ahead, a 5-second connection speed test vs the stream's bitrate, dropped frames, decoder, resolution, current player settings, and the recommended buffer size for this device and connection.",
+                emptyMap(), emptyList()),
+            tool("restart_player", "Restart TV Hub's player so changed player settings take effect, coming back to the same channel (Live TV) or the library. Takes a few seconds.",
+                mapOf("screen" to prop("string", "Where to come back", mapOf("enum" to listOf("live", "library")))), emptyList()),
             tool("whats_on", "What the user is watching or listening to right now, and their Continue Watching.", emptyMap(), emptyList()),
         )
     }
 
     private const val SYSTEM = "You are TV Hub's assistant, living inside a TV app (Android TV / Fire TV / phones). You can act in the app with tools: " +
         "play from the user's Plex, find and play Live TV (including several channels side by side), play YouTube and music, run party mode as the DJ, " +
-        "set reminders and recordings for Live TV, make and edit Trakt lists and self-updating playlists, change Home rows, move between screens, and look after Kid Mode for parents (e.g. 'start Kid Mode with only PBS' = kid_mode start with value PBS). " +
+        "set reminders, recordings and series recordings for Live TV, download favorite shows automatically, answer technical questions about TV Hub and the services it uses, change any setting, diagnose buffering and fix it, make and edit Trakt lists and self-updating playlists, change Home rows, move between screens, and look after Kid Mode for parents (e.g. 'start Kid Mode with only PBS' = kid_mode start with value PBS). " +
         "Use web search for facts you aren't sure of (cast, release dates, sports schedules, news). Prefer doing over asking: when the request is clear, " +
         "act, then say briefly what you did. If several matches are equally likely, pick the best one and mention the others. Keep replies short; " +
-        "they're read on a TV. Content only plays through the user's own accounts (their Plex sign-in, their channels); never offer other sources."
+        "they're read on a TV. Content only plays through the user's own accounts (their Plex sign-in, their channels); never offer other sources. " +
+        "For buffering: run diagnose_playback, explain the cause in one or two sentences, apply the fitting quick fix with change_setting " +
+        "(usually the recommended buffer size; then Cloudflare DNS, Force HLS or auto reconnect; decoder or tunneling for dropped frames), " +
+        "then restart_player, and say what you changed so the user can undo it. When asked about a setting, give its menu path and current choices. " +
+        "Never ask for or repeat API keys or passwords."
 
     /** Sends [text] and runs Claude's tool calls until it answers. */
     suspend fun send(text: String) {
@@ -128,7 +146,8 @@ object Assistant {
                 val params = MessageCreateParams.builder()
                     .model(AiPicks.MODEL)
                     .maxTokens(16000L)
-                    .system(SYSTEM)
+                    .systemOfTextBlockParams(listOf(TextBlockParam.builder().text(SYSTEM + "\n\n" + knowledge)
+                        .cacheControl(CacheControlEphemeral.builder().build()).build()))
                     .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
                     .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
                     .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))

@@ -65,6 +65,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 trackSelectionParameters = trackSelectionParameters.buildUpon().setSelectUndeterminedTextLanguage(true)
                     .setPreferredTextLanguage(java.util.Locale.getDefault().language).build()
             }
+            addListener(SpanishMode.listener(this, live = true))
+            PlaybackDoctor.attach(this)
             addListener(object : androidx.media3.common.Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) { onState(state) }
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -194,7 +196,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         val gpos = allGroups.withIndex().associate { it.value to it.index }
         allChannels.withIndex()
             .filter { it.value.group !in hiddenGroups && it.value.key !in hiddenChannels && (!Profiles.kids || Kids.isKidsChannel(it.value)) }
-            .sortedWith(compareBy({ gpos[it.value.group] ?: 0 }, { pos[it.value.key] ?: (100_000 + it.index) }))
+            // Spanish mode: Spanish channels first (in their own order), then everything else.
+            .sortedWith(compareBy({ SpanishMode.rank(it.value) }, { gpos[it.value.group] ?: 0 }, { pos[it.value.key] ?: (100_000 + it.index) }))
             .map { it.value }
     }
     var current by mutableStateOf<Channel?>(null)
@@ -229,7 +232,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private var loadJob: Job? = null
 
     val groups: List<String> by derivedStateOf {
-        listOf("All", "Favorites", "Sports") + allGroups.filter { it !in hiddenGroups }
+        listOf("All", "Favorites", "Sports") + allGroups.filter { it !in hiddenGroups }.let { g ->
+            if (SpanishMode.on) g.sortedBy { if (SpanishMode.isSpanishGroup(it)) 0 else 1 } else g }
     }
     val groupName: String by derivedStateOf { groups.getOrElse(groupIndex) { "All" } }
     val visibleChannels: List<Channel> by derivedStateOf {
@@ -293,6 +297,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             log("Almost done, finishing last things…")
             log("Playlist was added successfully!")
             loadState = "done"
+            // Series recordings: schedule new airings (episodes that haven't aired yet included).
+            runCatching { SeriesRecordings.apply(app, this@LiveViewModel) }
         }
         // Playlist update interval (Settings > General).
         refreshPlaylistJob?.cancel()
@@ -710,6 +716,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         catchupOf = null
         if (current?.url != ch.url) last = current
         current = ch
+        SpanishMode.liveChannelSpanish = SpanishMode.isSpanishChannel(ch)
+        PlaybackDoctor.newStream()
         player.setMediaItem(MediaItem.fromUri(ch.url))
         player.prepare()
         player.playWhenReady = playbackAllowed
@@ -861,6 +869,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     // Last, so every property above is ready before the first load (it uses several of them).
     init {
         reload()
+        // Series recordings: look for new airings every hour (the guide grows as days pass).
+        viewModelScope.launch { while (true) { delay(HOUR); runCatching { SeriesRecordings.apply(getApplication(), this@LiveViewModel) } } }
         // Count watching time per channel (only while it plays).
         viewModelScope.launch {
             while (true) {

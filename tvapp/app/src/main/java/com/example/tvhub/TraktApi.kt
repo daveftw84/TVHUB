@@ -667,9 +667,14 @@ object TraktApi {
     }
 
     /** Adds plays to your Trakt history: movies, and episodes of shows. */
-    fun addHistory(clientId: String, token: String, movies: List<TraktId>, shows: Map<TraktId, Set<Pair<Int, Int>>>) {
+    /** Adds movies and episodes to your Trakt collection (what you own: downloads and recordings). */
+    fun addCollection(clientId: String, token: String, movies: List<TraktId>, shows: Map<TraktId, Set<Pair<Int, Int>>>) = addTo("/sync/collection", clientId, token, movies, shows)
+
+    fun addHistory(clientId: String, token: String, movies: List<TraktId>, shows: Map<TraktId, Set<Pair<Int, Int>>>) = addTo("/sync/history", clientId, token, movies, shows)
+
+    private fun addTo(path: String, clientId: String, token: String, movies: List<TraktId>, shows: Map<TraktId, Set<Pair<Int, Int>>>) {
         movies.chunked(200).forEach { chunk ->
-            send(clientId, token, "/sync/history", JSONObject().put("movies", JSONArray(chunk.map { JSONObject().put("ids", idsJson(it)) })))
+            send(clientId, token, path, JSONObject().put("movies", JSONArray(chunk.map { JSONObject().put("ids", idsJson(it)) })))
         }
         shows.entries.chunked(30).forEach { chunk ->
             val arr = JSONArray(chunk.map { (show, eps) ->
@@ -677,7 +682,7 @@ object TraktApi {
                     JSONObject().put("number", s).put("episodes", JSONArray(list.map { JSONObject().put("number", it.second) }))
                 }))
             })
-            send(clientId, token, "/sync/history", JSONObject().put("shows", arr))
+            send(clientId, token, path, JSONObject().put("shows", arr))
         }
     }
 

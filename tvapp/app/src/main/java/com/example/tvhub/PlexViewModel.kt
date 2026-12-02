@@ -498,6 +498,13 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private suspend fun loadDynamicRows(key: String) {
         val out = ArrayList<Pair<String, List<HubTitle>>>()
+        // Spanish mode: "En Español" on top: the Spanish libraries' newest, and titles with a Spanish audio track (server catalog).
+        if (SpanishMode.on) {
+            val es = ArrayList<HubTitle>()
+            for (lib in spanishLibraries.filter { it.type == "movie" || it.type == "show" }) es += plexCards("/library/sections/${lib.id}/recentlyAdded", 20)
+            es += HubServer.spanishNewest.filter { !Profiles.kids || Kids.ratingOk(it.contentRating) }.map { HubTitle(it.displayTitle, it.year.takeIf { y -> y > 0 }?.toString().orEmpty(), poster(it), it, 0f, it.summary) }
+            es.distinctBy { it.item?.ratingKey }.takeIf { it.isNotEmpty() }?.let { out += "🇪🇸 En Español" to it.take(40); hubDynamic = out.toList() }
+        }
         suspend fun row(kind: String, p: DynamicRows.Pick): Pair<String, List<HubTitle>>? {
             val acc = ArrayList<HubTitle>()
             for (page in 1..3) {
@@ -505,7 +512,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 acc += cards(list.map { TraktApi.Title(it.id, it.year, it.overview, it.poster) }, max = 100)
                 if (acc.size >= 15 || list.size < 100) break
             }
-            return acc.distinctBy { it.item?.ratingKey }.takeIf { it.size >= 4 }?.let { p.title to it.take(30) }
+            return acc.distinctBy { it.item?.ratingKey ?: ("t:" + it.title) }.takeIf { it.size >= 4 }?.let { p.title to it.take(30) }
         }
         DynamicRows.seasonal(true)?.let { p -> row("movies", p)?.let { out += it; hubDynamic = out.toList() } }
         DynamicRows.seasonal(false)?.let { p -> row("shows", p)?.let { out += it; hubDynamic = out.toList() } }
@@ -647,6 +654,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 shows.retainAll { it.ratingKey in focusKeys || it.title.contains(Kids.focus, true) }
             }
             PlexIndex.kidsKeys = (movies + shows).mapNotNull { it.ratingKey }.toSet()
+            // Spanish mode: Spanish titles first for the kids too.
+            if (SpanishMode.on) { movies.sortBy { if (SpanishMode.hasSpanishAudio(this@PlexViewModel, it)) 0 else 1 }; shows.sortBy { if (SpanishMode.hasSpanishAudio(this@PlexViewModel, it)) 0 else 1 } }
             kidsMovies = movies; kidsShows = shows
         }
     }
@@ -944,11 +953,14 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun cards(list: List<TraktApi.Title>, only: Collection<String>? = null, skip: Collection<String> = emptyList(),
                               avoid: Collection<String> = emptyList(), max: Int = 25): List<HubTitle> {
-        val matches = io { index.matchIn(list.map { it.id }, only, skip, avoid) }.getOrNull() ?: return emptyList()
+        val matches = io { index.matchIn(list.map { it.id }, only, skip, avoid) }.getOrNull() ?: list.map { null }
+        // Titles not on your Plex stay in the row too (Watch on… / Request / add to Trakt); only library-specific rows and Kid Mode keep to Plex.
+        val showMissing = only == null && skip.isEmpty() && !Profiles.kids
         return list.mapIndexedNotNull { i, t ->
-            val item = matches.getOrNull(i) ?: return@mapIndexedNotNull null
-            HubTitle(t.id.title, t.year.takeIf { it > 0 }?.toString().orEmpty(), item.let { poster(it) } ?: t.poster, item, 0f, t.overview)
-        }.distinctBy { it.item?.ratingKey }.take(max)
+            val item = matches.getOrNull(i)
+            if (item == null && (!showMissing || t.poster == null)) return@mapIndexedNotNull null
+            HubTitle(t.id.title, t.year.takeIf { it > 0 }?.toString().orEmpty(), item?.let { poster(it) } ?: t.poster, item, 0f, t.overview, traktId = t.id)
+        }.distinctBy { it.item?.ratingKey ?: ("t:" + it.title + it.subtitle) }.take(max)
     }
 
     private suspend fun plexCards(path: String, max: Int = 25): List<HubTitle> {
@@ -1047,6 +1059,46 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** True when this title should play with Spanish audio and subtitles (it's in a Spanish library). */
+    /** IMDb and TMDB numbers for subtitles: a movie's own, or an episode's show (asked from Plex when needed). */
+    suspend fun externalIds(media: PlexItem): Pair<String?, String?> {
+        if (media.type != "episode") {
+            if (media.imdb != null || media.tmdb != null) return media.imdb to media.tmdb
+        }
+        val s = server ?: return media.imdb to media.tmdb
+        val rk = (if (media.type == "episode") media.showKey else media.ratingKey) ?: return media.imdb to media.tmdb
+        val full = io { PlexApi.page(s, clientId, "/library/metadata/$rk?includeGuids=1", 0, 1).items.firstOrNull() }.getOrNull()
+        return (full?.imdb ?: media.imdb) to (full?.tmdb ?: media.tmdb)
+    }
+
+    /** Puts a downloaded movie or episode into your Trakt collection. */
+    fun collectOnTrakt(media: PlexItem) {
+        viewModelScope.launch {
+            val (imdb, tmdb) = externalIds(media)
+            val ctx = getApplication<Application>()
+            if (media.type == "episode") TraktCollect.add(ctx, TraktId(media.showTitle ?: media.title, imdb, tmdb, null, true), media.season, media.index)
+            else if (media.type == "movie") TraktCollect.add(ctx, TraktId(media.title, imdb, tmdb, null, false))
+        }
+    }
+
+    /** Favorite shows: downloads every episode that isn't downloaded yet (new ones included). Returns a summary. */
+    suspend fun runAutoDownloads(only: String? = null): String {
+        val ctx = getApplication<Application>()
+        var started = 0
+        val lines = ArrayList<String>()
+        for ((rk, title) in AutoDownloads.shows().filter { only == null || it.first == only }) {
+            val eps = leaves(rk, fromServer = true).orEmpty().filter { it.season > 0 }.sortedWith(compareBy({ it.season }, { it.index }))
+            var n = 0
+            for (ep in eps) {
+                if (Downloads.isDownloaded(ep.ratingKey)) continue
+                val u = streamUrl(ep) ?: continue
+                if (Downloads.start(ctx, ep.copy(showTitle = ep.showTitle ?: title), u, poster(ep)).startsWith("Downloading")) { n++; collectOnTrakt(ep.copy(showTitle = ep.showTitle ?: title)) }
+            }
+            started += n
+            lines += "$title: ${eps.size} episodes on Plex, $n new downloads"
+        }
+        return if (lines.isEmpty()) "No shows set to download automatically." else lines.joinToString("\n")
+    }
+
     fun isSpanish(item: PlexItem): Boolean {
         val lib = item.sectionId ?: return false
         return libraries.any { it.id == lib && isSpanishLib(it) }
@@ -1627,12 +1679,61 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
      * Browse uses). Runs once in the background; later runs only redo a library when its size changed
      * or it is more than a day old.
      */
+    /** Plex account token (what the TV Hub server checks with plex.tv). */
+    fun plexAccountToken(): String? = prefs.getString("plex_account_token", null) ?: prefs.getString("plex_token", null)
+
+    private suspend fun loadCatalogFromServer(libs: List<PlexLibrary>): Boolean {
+        val s = server ?: return false
+        val token = plexAccountToken() ?: return false
+        indexStatus = "Getting your library from the TV Hub server…"
+        val all = io { HubServer.catalog(token) }.getOrNull() ?: run { indexStatus = "TV Hub server not reachable: reading Plex instead…"; return false }
+        val mine = libs.map { it.id }.toSet()
+        val items = all.filter { it.lib in mine }
+        if (items.isEmpty()) return false
+        val stamp = System.currentTimeMillis()
+        io {
+            index.clear(); index.setMeta("server", s.name)
+            items.groupBy { it.lib }.forEach { (lib, l) -> index.upsert(lib, l.map { it.item }, stamp); index.setMeta("synced_$lib", stamp.toString()) }
+        }
+        HubServer.spanishAudio = items.filter { "es" in it.langs }.mapNotNull { it.item.ratingKey }.toSet()
+        HubServer.spanishNewest = items.filter { "es" in it.langs }.sortedByDescending { it.added }.take(60).map { it.item }
+        catalogStudios = items.associate { (it.item.ratingKey ?: "") to (it.studio ?: "") }
+        indexReady = true
+        indexStatus = "Library ready · %,d titles from your TV Hub server".format(items.size)
+        loadTrending()
+        loadHub(force = true)
+        overlayWatched(libs)
+        return true
+    }
+
+    /** Studio / network per title from the server catalog (for "only PBS" and studio playlists without asking Plex). */
+    var catalogStudios: Map<String, String> = emptyMap()
+        private set
+
+    /** The catalog is the same for everyone: mark what this person has watched (their own Plex account). */
+    private suspend fun overlayWatched(libs: List<PlexLibrary>) {
+        val s = server ?: return
+        for (lib in libs.filter { it.type == "movie" || it.type == "show" }) {
+            var start = 0
+            val unwatched = HashMap<String, PlexItem>()
+            while (true) {
+                val page = io { PlexApi.page(s, clientId, "/library/sections/${lib.id}/all?unwatched=1", start, 1000) }.getOrNull() ?: break
+                page.items.forEach { it.ratingKey?.let { rk -> unwatched[rk] = it } }
+                start += page.items.size
+                if (page.items.isEmpty() || start >= page.total) break
+            }
+            io { index.markWatched(lib.id, unwatched) }
+        }
+    }
+
     private var indexRetries = 0
     private var lastIndexError: String? = null
 
     private fun startIndexing(s: PlexServer, libs: List<PlexLibrary>) {
         indexJob?.cancel()
         indexJob = viewModelScope.launch {
+            // Your TV Hub server's catalog: one download instead of reading every library (nothing saved on the device).
+            if (HubServer.configured && loadCatalogFromServer(libs)) return@launch
             if (io { index.getMeta("server") }.getOrNull() != s.name) {
                 io { index.clear(); index.setMeta("server", s.name) }
             }
@@ -1697,7 +1798,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             loadTrending()
             loadHub(force = true)
             indexStatus = if (indexReady) {
-                "Fast search ready · %,d titles saved on this device".format(saved)
+                "Fast search ready · %,d titles (kept in memory, nothing saved on the device)".format(saved)
             } else if (saved > 0) {
                 "Saved %,d titles so far. Trying the rest again in a minute…".format(saved) + (lastIndexError?.let { "\nStopped at $it" } ?: "")
             } else {
@@ -1950,6 +2051,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val hidden = Opt.set("plex_hidden_libs")
         val order = Opt.str("plex_lib_order", "").split(",").filter { it.isNotEmpty() }
         libraries = allLibraries.filter { it.id !in hidden }.sortedBy { l -> order.indexOf(l.id).let { if (it < 0) Int.MAX_VALUE else it } }
+            .let { l -> if (SpanishMode.on) l.sortedBy { if (isSpanishLib(it)) 0 else 1 } else l }   // Spanish mode: Spanish libraries first
     }
 
     fun libraryHidden(l: PlexLibrary) = l.id in Opt.set("plex_hidden_libs")
@@ -2455,5 +2557,13 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     // Last, so every property above is ready before it runs.
     init {
         prefs.getString("plex_token", null)?.let { connect(it) }
+        // Favorite shows: new episodes download by themselves (a minute after start, then every 6 hours).
+        viewModelScope.launch {
+            delay(60_000)
+            while (true) {
+                if (server != null && AutoDownloads.shows().isNotEmpty()) runCatching { runAutoDownloads() }
+                delay(6 * 3_600_000L)
+            }
+        }
     }
 }

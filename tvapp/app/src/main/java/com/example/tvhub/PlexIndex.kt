@@ -7,11 +7,17 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.text.Normalizer
 
 /**
- * A small copy of every title in the user's Plex libraries, kept on the device so that search is
- * instant and never waits on the server. Only light fields are stored (title, year, poster, IDs, ...);
- * the full item is fetched from the server when a result is opened.
+ * The list of every title in the user's Plex libraries, held in memory while TV Hub runs (nothing is saved on
+ * the device). It comes from your TV Hub server's catalog (with IMDb / TVDB / Trakt IDs added there); without
+ * one, it is read from Plex at start. Only light fields (title, year, poster, IDs, ...); the full item is
+ * fetched from the server when a result is opened.
  */
-class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_index.db", null, 5) {
+class PlexIndex(context: Context) : SQLiteOpenHelper(context, null, null, 5) {
+    init {
+        // Older versions kept a copy on the device: remove it.
+        runCatching { context.deleteDatabase("plex_index.db") }
+    }
+
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -139,6 +145,21 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_index.db", n
         } finally {
             db.endTransaction()
         }
+    }
+
+    /** Watched state for this person: everything not in [unwatched] is watched; shows in it keep their watched-episode count. */
+    fun markWatched(lib: String, unwatched: Map<String, PlexItem>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.execSQL("UPDATE items SET viewed = leaf, views = 1 WHERE lib = ?", arrayOf(lib))
+            val st = db.compileStatement("UPDATE items SET viewed = ?, views = ? WHERE lib = ? AND rk = ?")
+            for ((rk, it) in unwatched) {
+                st.clearBindings(); st.bindLong(1, it.viewedLeafCount.toLong()); st.bindLong(2, it.viewCount.toLong()); st.bindString(3, lib); st.bindString(4, rk)
+                st.executeUpdateDelete()
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
     }
 
     /** After a full pass over a library: forget titles that were not seen again (removed from Plex). */

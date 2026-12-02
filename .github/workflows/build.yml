@@ -23,6 +23,9 @@ jobs:
         with:
           gradle-version: 8.9
 
+      - name: Refresh the assistant's settings list
+        run: python3 tools/settings_catalog.py
+
       - name: Build debug APK
         working-directory: tvapp
         run: gradle assembleDebug --stacktrace

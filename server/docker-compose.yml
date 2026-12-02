@@ -51,6 +51,26 @@ services:
     depends_on:
       - translate
 
+  # Your Plex library with IMDb / TVDB / TMDB / Trakt IDs and audio languages, kept up to date, served only to
+  # people whose Plex account can reach your server. Also finds subtitles (OpenSubtitles, SubDL, YIFY, Addic7ed).
+  # TV Hub: Settings > Network > TV Hub server = this machine's address (port 8792).
+  catalog:
+    build: ./catalog
+    restart: unless-stopped
+    ports:
+      - "8792:8792"
+    environment:
+      - PLEX_URL=http://YOUR-PLEX-IP:32400     # your Plex server
+      - PLEX_TOKEN=                             # the owner's Plex token
+      - TRAKT_CLIENT_ID=                        # optional: adds Trakt IDs
+      - OPENSUBTITLES_API_KEY=                  # optional: opensubtitles.com/consumers
+      - OPENSUBTITLES_USER=
+      - OPENSUBTITLES_PASS=
+      - SUBDL_API_KEY=                          # optional: subdl.com/panel/api
+      - REFRESH_MIN=30
+    volumes:
+      - ./data/catalog:/data
+
   # Minecraft Bedrock (phones, tablets, Windows, Xbox, PlayStation, Switch): survival with PvP on.
   # Players need their own copy of Minecraft. TV Hub's Minecraft button adds this server and opens it.
   minecraft:

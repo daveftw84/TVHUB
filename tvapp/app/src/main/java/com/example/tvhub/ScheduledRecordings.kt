@@ -12,11 +12,19 @@ import android.os.Build
  * "start early" minutes) and the recorder runs until the programme ends (plus "end late").
  */
 object ScheduledRecordings {
-    fun schedule(ctx: Context, url: String, name: String, startMs: Long, endMs: Long): String {
+    fun isScheduled(startMs: Long, name: String): Boolean =
+        Opt.prefs()?.getStringSet("rec_scheduled", emptySet())?.contains("$startMs|$name") == true
+
+    fun schedule(ctx: Context, url: String, name: String, startMs: Long, endMs: Long, season: Int = 0, episode: Int = 0): String {
         val at = startMs - Opt.int(Opt.REC_START, 1) * 60_000L
         val end = endMs + Opt.int(Opt.REC_END, 2) * 60_000L
-        if (at <= System.currentTimeMillis()) { Recorder.start(ctx, url, name, end); return "Recording $name now, until it ends." }
+        if (at <= System.currentTimeMillis()) {
+            Recorder.start(ctx, url, name, end)
+            TraktCollect.addRecording(ctx, name, season, episode)
+            return "Recording $name now, until it ends."
+        }
         val i = Intent(ctx, RecordAlarm::class.java).putExtra("url", url).putExtra("name", name).putExtra("end", end)
+            .putExtra("season", season).putExtra("episode", episode)
         val pi = PendingIntent.getBroadcast(ctx, (url + startMs).hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
@@ -37,6 +45,9 @@ object ScheduledRecordings {
 class RecordAlarm : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         val url = i.getStringExtra("url") ?: return
-        runCatching { Recorder.start(ctx, url, i.getStringExtra("name") ?: "Recording", i.getLongExtra("end", System.currentTimeMillis() + 3_600_000L)) }
+        val name = i.getStringExtra("name") ?: "Recording"
+        runCatching { Recorder.start(ctx, url, name, i.getLongExtra("end", System.currentTimeMillis() + 3_600_000L)) }
+        // Into your Trakt collection, like downloads.
+        runCatching { TraktCollect.addRecording(ctx, name, i.getIntExtra("season", 0), i.getIntExtra("episode", 0)) }
     }
 }

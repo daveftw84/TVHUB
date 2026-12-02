@@ -44,6 +44,20 @@ starts the video once about a minute is ready and keeps the voice in sync.
 - It only accepts Plex links carrying the viewer's own Plex token, so Plex still decides who can play what.
 - Voices and the speech model download on first use (a few hundred MB, kept in `data/`).
 
+## Catalog (your Plex library for every TV Hub)
+
+The `catalog` service reads your Plex libraries with your own Plex token, adds IMDb, TVDB, TMDB and Trakt IDs,
+genres, studio / network and each title's audio languages, and refreshes every 30 minutes. TV Hub apps download
+this list instead of each device crawling Plex and saving a copy.
+
+- Set `PLEX_URL` and `PLEX_TOKEN` (the owner's token: plex.tv > open any item > Get Info > View XML, `X-Plex-Token=` in the address).
+- Only people whose own Plex account can reach your server get the list (checked with plex.tv, cached for an hour).
+  Playing still uses each person's own Plex sign-in, so nobody gets more than their Plex share allows.
+- Subtitles: YIFY (movies) and Addic7ed (TV) need no key. Add `OPENSUBTITLES_API_KEY` (and a user / password for
+  more downloads a day) and `SUBDL_API_KEY` for those two.
+- In TV Hub: Settings > Network > TV Hub server, type this machine's address (e.g. `192.168.1.20:8792` or your domain).
+- First run: the list is ready in a minute or two; audio languages and Trakt IDs fill in over the next hour.
+
 ## Minecraft settings
 
 PvP is on in survival by default. Change world settings in `docker-compose.yml` (environment) or in

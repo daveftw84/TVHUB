@@ -10,7 +10,9 @@ import org.json.JSONObject
 fun assistantActions(
     ctx: Context, live: LiveViewModel, plex: PlexViewModel, tube: YouTubeViewModel,
     go: (String) -> Unit, onParty: () -> Unit,
-): suspend (String, JSONObject) -> String = assistantActions@{ name, input ->
+): suspend (String, JSONObject) -> String {
+    Assistant.knowledge = SettingsCatalog.knowledge(ctx)
+    return assistantActions@{ name, input ->
     fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
     fun j(vararg pairs: Pair<String, Any?>) = JSONObject().apply { pairs.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) } }.toString()
     when (name) {
@@ -167,7 +169,18 @@ fun assistantActions(
             fun chan(k: String) = live.allChannels.firstOrNull { it.key == k }
             if (name == "record" && input.optString("action") == "list")
                 return@assistantActions ScheduledRecordings.upcoming(ctx).joinToString("\n").ifEmpty { "No recordings scheduled." } +
-                    (if (Recorder.active.isNotEmpty()) "\nRecording now: " + Recorder.active.values.joinToString() else "")
+                    (if (Recorder.active.isNotEmpty()) "\nRecording now: " + Recorder.active.values.joinToString() else "") +
+                    SeriesRecordings.rules().joinToString("") { "\nSeries: ${it.first}" + (it.second?.let { k -> " on " + (chan(k)?.let(live::nameOf) ?: k) } ?: "") }
+            if (name == "record" && input.optString("action") == "stop_series") { SeriesRecordings.remove(title); return@assistantActions "Stopped recording every \"$title\"." }
+            // A series: a rule that keeps recording new airings (episodes that haven't aired yet included).
+            if (name == "record" && input.optString("action") == "series") {
+                if (title.isEmpty()) throw IllegalStateException("Which show?")
+                SeriesRecordings.add(title, chKey)
+                val n = SeriesRecordings.apply(ctx, live)
+                return@assistantActions "Series recording on for \"$title\"" + (chKey?.let { " on " + (chan(it)?.let(live::nameOf) ?: it) } ?: "") +
+                    ": $n airings in the guide scheduled now; new ones are added as the guide fills in (each goes into the Trakt collection when it records)." +
+                    "\n" + ScheduledRecordings.upcoming(ctx).take(10).joinToString("\n")
+            }
             // What's on now on a channel ("record this").
             if (name == "record" && title.isEmpty()) {
                 val ch = chKey?.let(::chan) ?: live.current ?: throw IllegalStateException("Which channel? Nothing is playing.")
@@ -184,13 +197,44 @@ fun assistantActions(
                 val ch = (chKey?.let(::chan) ?: ev.channels.firstOrNull()) ?: throw IllegalStateException("No channel for ${ev.title}.")
                 airings = listOf(ch to Programme(ch.key, ev.title, "", ev.start, ev.end))
             }
-            val pick = if (input.optBoolean("all_airings")) airings.take(20) else airings.take(1)
-            pick.joinToString("\n") { (ch, p) ->
+            airings.take(1).joinToString("\n") { (ch, p) ->
                 if (name == "set_reminder") {
                     Reminders.set(ctx, "${ch.key}-${p.start}", p.title, "Starting now on ${live.nameOf(ch)}", p.start)
                     "Reminder set: ${p.title}, ${fmt.format(java.util.Date(p.start))} on ${live.nameOf(ch)}."
-                } else ScheduledRecordings.schedule(ctx, ch.url, p.title + " · " + live.nameOf(ch), p.start, p.end) + " (on ${live.nameOf(ch)})"
+                } else ScheduledRecordings.schedule(ctx, ch.url, p.title, p.start, p.end, p.season, p.episode) + " (on ${live.nameOf(ch)})"
             }
+        }
+
+        "auto_download" -> {
+            val rk = input.optString("rating_key")
+            when (input.optString("action")) {
+                "list" -> AutoDownloads.shows().joinToString("\n") { it.second }.ifEmpty { "No shows download automatically." }
+                "remove" -> { AutoDownloads.remove(rk); "New episodes won't download automatically any more." }
+                "run" -> plex.runAutoDownloads()
+                else -> {
+                    if (rk.isEmpty()) throw IllegalStateException("Need the show's rating_key from search_media.")
+                    AutoDownloads.add(rk, input.optString("title").ifEmpty { rk })
+                    plex.runAutoDownloads(rk) + "\nNew episodes will download as they arrive on Plex (checked every 6 hours while TV Hub runs)."
+                }
+            }
+        }
+
+        "change_setting" -> {
+            val key = input.optString("key"); val value = input.optString("value")
+            SettingsCatalog.change(ctx, key, value)
+        }
+
+        "diagnose_playback" -> withContext(Dispatchers.IO) {
+            val url = live.current?.url?.takeIf { live.player.isPlaying || live.player.playbackState == androidx.media3.common.Player.STATE_BUFFERING }
+                ?: plex.playing?.let { plex.streamUrl(it) } ?: live.current?.url
+            if (url == null) "Nothing is playing. Start the channel or video that buffers, then ask again." else PlaybackDoctor.diagnose(ctx, url)
+        }
+
+        "restart_player" -> {
+            val a = CastHub.activity?.get() ?: throw IllegalStateException("Open TV Hub on screen first.")
+            val tab = if (input.optString("screen") == "library") "LIBRARY" else "LIVE"
+            withContext(Dispatchers.Main) { kotlinx.coroutines.delay(1500); PlaybackDoctor.restart(a, tab) }
+            "Restarting the player now; it comes back in a few seconds."
         }
 
         "kid_mode" -> {
@@ -238,4 +282,5 @@ fun assistantActions(
 
         else -> "Unknown tool $name."
     }
+}
 }

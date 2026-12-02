@@ -1,0 +1,9 @@
+{
+  "name": "tvhub-catalog",
+  "version": "1.0.0",
+  "description": "TV Hub catalog: your Plex library with IMDb, TVDB, TMDB and Trakt IDs and audio languages, served to people with a Plex account on your server; plus subtitle search across providers.",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "adm-zip": "0.5.16" }
+}

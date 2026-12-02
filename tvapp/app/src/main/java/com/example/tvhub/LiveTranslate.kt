@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit
  */
 object LiveTranslate {
     /** Target language code, or "off". */
-    val target: String get() = Opt.str("translate_to", "off")
+    val target: String get() = SpanishMode.translateTarget(Opt.str("translate_to", "off"))
     val on: Boolean get() = target != "off"
 
     val languages = listOf("off" to "Off", "es" to "Spanish", "en" to "English", "fr" to "French", "pt" to "Portuguese", "de" to "German",

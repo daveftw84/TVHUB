@@ -997,7 +997,9 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
     fun download() {
         val t = target ?: return vm.showNotice(if (isSeries) "Open an episode to download it." else "Nothing to download.")
         val u = vm.streamUrl(t) ?: return
-        vm.showNotice(Downloads.start(ctx, t, u, vm.poster(t)))
+        val r = Downloads.start(ctx, t, u, vm.poster(t))
+        vm.showNotice(r)
+        if (r.startsWith("Downloading")) vm.collectOnTrakt(t)   // into your Trakt collection too
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -1196,6 +1198,19 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
                 if (playable != null) WatchTogetherDialog(vm, playable) { together = false } else { together = false }
             }
             if (full.type != "show") Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { DetailPill("👥 Watch Together") { together = true } }
+        }
+
+        // Favorite show: download every episode, and each new one as it comes out.
+        if (full.type == "show" && full.ratingKey != null) item {
+            val sc = rememberCoroutineScope()
+            var auto by remember(full.ratingKey) { mutableStateOf(AutoDownloads.isOn(full.ratingKey)) }
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                DetailPill(if (auto) "⬇ Downloading every episode (tap to stop)" else "⬇ Download every episode, new ones too") {
+                    val rk = full.ratingKey
+                    if (auto) { AutoDownloads.remove(rk); auto = false; vm.showNotice("New episodes won't download automatically.") }
+                    else { AutoDownloads.add(rk, full.title); auto = true; sc.launch { vm.showNotice(vm.runAutoDownloads(rk)) } }
+                }
+            }
         }
 
         // Look it up elsewhere: IMDb, TVDB, Trakt, TMDB.
@@ -1408,7 +1423,8 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
     // Watch Together: publish (host) or follow (guest) this player.
     val togetherOn = Together.hosting?.ratingKey == media.ratingKey || Together.joined != null
     val prefs = remember { AppPrefs(context) }
-    val spanish = remember(media.ratingKey) { vm.isSpanish(media) }
+    // Spanish libraries, and every title in Spanish mode, play in Spanish (subtitles in Spanish when there's no Spanish audio).
+    val spanish = remember(media.ratingKey) { vm.isSpanish(media) || SpanishMode.on }
     val player = remember {
         // Subtitle files stored beside the video on the server.
         val subs = media.subtitles.mapNotNull { sub ->
@@ -1447,6 +1463,8 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                     }
                 }
             }.build()
+            addListener(SpanishMode.listener(this, live = false))
+            PlaybackDoctor.attach(this)
             // Resume (Settings > V.O.D): automatically, after asking, or never.
             val resumable = media.viewOffset > 0 && (media.duration == 0L || media.viewOffset < media.duration * 0.95)
             val resumeMode = Opt.str(Opt.VOD_RESUME, "dialog")
@@ -1461,6 +1479,10 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
     var speed by remember { mutableStateOf(1f) }
     var sleepAt by remember { mutableStateOf(0L) }
     var showTools by remember { mutableStateOf(false) }
+    var subsOnline by remember { mutableStateOf(false) }
+    if (subsOnline) OnlineSubsDialog(vm, media, player) { subsOnline = false }
+    // Subtitles from the internet when the video has none in your language (Spanish in Spanish mode).
+    LaunchedEffect(media.ratingKey) { OnlineSubs.auto(context, vm, player, media, prefs) }
     var cornerPicker by remember { mutableStateOf(false) }
     var resize by remember { mutableStateOf(0) }          // fit, fill, zoom
     var locked by remember { mutableStateOf(false) }      // screen lock: touches ignored
@@ -1595,6 +1617,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                     }
                 }
                 Chip("Skip +90s", false) { player.seekTo(player.currentPosition + 90_000) }
+                Chip("💬 Subtitles online", false) { showTools = false; subsOnline = true }
                 Chip("▭ " + listOf("Fit", "Fill", "Zoom")[resize], false) { resize = (resize + 1) % 3 }
                 Chip("🔒 Lock screen", false) { showTools = false; locked = true }
                 (context as? android.app.Activity)?.let { a ->

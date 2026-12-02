@@ -309,6 +309,14 @@ fun NetworkSettings() {
             result = "Testing…"
             scope.launch { result = withContext(Dispatchers.IO) { runCatching { Net.testLookup() }.getOrElse { "Failed: ${it.message}" } } }
         }) {}
+        SettingsDivider()
+        var hub by remember { mutableStateOf(Opt.str("hub_server", "")) }
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) {
+            Text("Your TV Hub server's catalog: the Plex library with IMDb / TVDB / Trakt IDs and audio languages, and online subtitles. Nothing is saved on this device. Restart TV Hub after changing it.",
+                style = MaterialTheme.typography.bodySmall)
+            androidx.compose.material3.OutlinedTextField(hub, { hub = it; Opt.set("hub_server", it.trim()) }, singleLine = true,
+                label = { Text("TV Hub server (catalog)") }, placeholder = { Text("your game server, port 8792") }, modifier = Modifier.fillMaxWidth())
+        }
     }
 }
 
