@@ -1011,6 +1011,49 @@ private fun GamesHome(vm: GamesViewModel, onGame: (Game) -> Unit) {
                 Button(onClick = { joining = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("Join a game") }
             }
         }
+        // Online lobby: games being played on your TV Hub server right now.
+        item {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            var rooms by remember { mutableStateOf<List<OnlineRooms.Room>?>(null) }
+            var refresh by remember { mutableStateOf(0) }
+            LaunchedEffect(refresh) {
+                rooms = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { OnlineRooms.list(ctx) }.getOrDefault(emptyList()) }
+                kotlinx.coroutines.delay(15_000); refresh++
+            }
+            Column {
+                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("🌍 Online games", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { refresh++ }, modifier = Modifier.focusRing(ButtonShape)) { Text("⟳") }
+                }
+                when {
+                    OnlineRooms.server(ctx).isEmpty() -> Text("Add your game server in Settings > App Behavior > Game server to see online games.",
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+                    rooms == null -> Text("Looking…", modifier = Modifier.padding(horizontal = 16.dp))
+                    rooms!!.isEmpty() -> Text("No one is hosting right now. Start a game, open its menu > Multiplayer > Open online room.",
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+                }
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(rooms.orEmpty()) { r ->
+                        Column(Modifier.width(220.dp).focusRing(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { CloudWebActivity.open(ctx, OnlineRooms.playUrl(ctx, r.id), xcloud = false) }.padding(14.dp)) {
+                            Text(r.game, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                            Text("${r.host} · ${r.players + 1}/${r.max} players" + if (r.locked) " · 🔒" else "", style = MaterialTheme.typography.bodySmall)
+                            Text(if (r.players + 1 >= r.max) "Full" else "Join now", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    // Minecraft on your server (survival, PvP).
+                    item {
+                        Column(Modifier.width(220.dp).focusRing(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+                            .background(androidx.compose.ui.graphics.Color(0xFF3C8527))
+                            .clickable { OnlineRooms.openMinecraft(ctx)?.let { m -> android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_LONG).show() } }.padding(14.dp)) {
+                            Text("⛏ Minecraft: TV Hub Realm", style = MaterialTheme.typography.titleSmall, color = androidx.compose.ui.graphics.Color.White)
+                            Text("Survival · hard · PvP on. Needs Minecraft (Bedrock).", style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.White)
+                        }
+                    }
+                }
+            }
+        }
         item {
             Column {
                 Text("Cloud gaming", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))

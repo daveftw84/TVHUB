@@ -631,7 +631,8 @@ object GameRoom {
         val c = code ?: return ""
         return "🎮 Come play ${title ?: "a game"} with me on TV Hub!\n\n" +
             "▶ Join now (on my Wi-Fi): ${joinLink()}\n" +
-            "Room code: $c\n\n" +
+            "Room code: $c\n" +
+            (OnlineRooms.hostedUrl?.let { "🌍 From anywhere (with a password if I set one): $it\n" } ?: "") + "\n" +
             "Have TV Hub? Open Games > Join a game and enter the code.\n" +
             "Get TV Hub (Android): $DOWNLOAD"
     }

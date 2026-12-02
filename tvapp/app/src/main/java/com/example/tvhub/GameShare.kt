@@ -39,7 +39,7 @@ object GameShare {
         val tick = object : Runnable {
             override fun run() {
                 if (!running) return
-                if (viewers > 0 && view.width > 0 && view.holder.surface.isValid) {
+                if ((viewers > 0 || online) && view.width > 0 && view.holder.surface.isValid) {
                     val w = 640
                     val hgt = (w * view.height / view.width.toFloat()).toInt().coerceAtLeast(1)
                     val bmp = Bitmap.createBitmap(w, hgt, Bitmap.Config.ARGB_8888)
@@ -51,6 +51,18 @@ object GameShare {
             }
         }
         h.post(tick)
+    }
+
+    /** True while an online room is open (it needs the picture even with no one on the local Wi-Fi watching). */
+    @Volatile var online = false
+
+    /** The newest whole picture as JPEG, or null if there's no new one since [after]. */
+    private var lastSent: Bitmap? = null
+    fun nextJpeg(quality: Int = 60): ByteArray? {
+        val f = frame ?: return null
+        if (f === lastSent) return null
+        lastSent = f
+        return ByteArrayOutputStream().also { f.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
     }
 
     fun stop() {

@@ -30,6 +30,7 @@
         <package android:name="com.microsoft.xcloud" />
         <package android:name="com.nvidia.geforcenow" />
         <package android:name="com.valvesoftware.steamlink" />
+        <package android:name="com.mojang.minecraftpe" />
         <!-- streaming apps -->
         <package android:name="com.netflix.ninja" />
         <package android:name="com.netflix.mediaclient" />

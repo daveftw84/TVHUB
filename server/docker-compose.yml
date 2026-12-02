@@ -1,0 +1,34 @@
+# TV Hub server: online game lobbies and a Minecraft server.
+# Start:  docker compose up -d        Update: docker compose pull && docker compose up -d
+services:
+  # Online lobbies for TV Hub games (rooms, passwords, picture + controller relay).
+  lobby:
+    build: ./lobby
+    restart: unless-stopped
+    ports:
+      - "8790:8790"
+    environment:
+      - PORT=8790
+      - MAX_ROOMS=200
+
+  # Minecraft Bedrock (phones, tablets, Windows, Xbox, PlayStation, Switch): survival with PvP on.
+  # Players need their own copy of Minecraft. TV Hub's Minecraft button adds this server and opens it.
+  minecraft:
+    image: itzg/minecraft-bedrock-server:latest
+    restart: unless-stopped
+    ports:
+      - "19132:19132/udp"
+    environment:
+      EULA: "TRUE"                 # you accept Minecraft's EULA by running this
+      SERVER_NAME: "TV Hub Realm"
+      GAMEMODE: "survival"
+      DIFFICULTY: "hard"
+      ALLOW_CHEATS: "false"
+      MAX_PLAYERS: "30"
+      ONLINE_MODE: "true"          # players sign in with Microsoft accounts
+      VIEW_DISTANCE: "16"
+      LEVEL_NAME: "realm"
+    volumes:
+      - ./data/minecraft:/data
+    stdin_open: true
+    tty: true

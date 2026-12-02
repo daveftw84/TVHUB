@@ -1,0 +1,8 @@
+{
+  "name": "tvhub-lobby",
+  "version": "1.0.0",
+  "description": "TV Hub online game lobbies: hosts share a game, anyone with the app (or a browser) can see it and join.",
+  "main": "server.js",
+  "license": "MIT",
+  "dependencies": { "ws": "8.18.0" }
+}

@@ -1,0 +1,47 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>TV Hub game</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{margin:0;background:#0b1020;color:#eee;font:16px system-ui,sans-serif;height:100vh;overflow:hidden;touch-action:none}
+#join{padding:24px;max-width:420px;margin:auto}input,button.j{font-size:20px;padding:12px;width:100%;margin:8px 0;border-radius:10px;border:1px solid #445;background:#1a1f33;color:#eee}
+button.j{background:linear-gradient(90deg,#3d7bff,#8e2de2);border:0;font-weight:700}
+#pad{display:none;height:100vh;position:relative}#info{position:absolute;top:6px;left:0;right:0;text-align:center;opacity:.75;font-size:14px}
+canvas{position:absolute;top:28px;left:50%;transform:translateX(-50%);max-width:100%;max-height:46vh;border-radius:8px;background:#000}
+.b{position:absolute;border-radius:50%;background:#262b40;border:2px solid #4a5175;color:#fff;font-weight:600;display:flex;align-items:center;justify-content:center}
+.b.on{background:#5a64a0}.d{width:62px;height:62px}.f{width:68px;height:68px}.s{width:84px;height:38px;border-radius:19px;font-size:14px}
+</style></head><body>
+<div id="join"><h2>🎮 Join a TV Hub game</h2><p id="what"></p>
+<input id="name" placeholder="Your name"><input id="pw" type="password" placeholder="Room password (if it has one)">
+<button class="j" onclick="join()">Join</button><p id="err" style="color:#f88"></p></div>
+<div id="pad"><div id="info"></div><canvas id="v"></canvas></div>
+<script>
+const q=new URLSearchParams(location.search);const room=(q.get('room')||'').toUpperCase();let ws=null,player=0,split='full';
+fetch('/rooms').then(r=>r.json()).then(l=>{const r=l.find(x=>x.id===room);document.getElementById('what').textContent=r?(r.game+' · hosted by '+r.host+' · '+r.players+'/'+r.max+' players'+(r.locked?' · 🔒':'')):'This room isn\'t open.';if(r&&!r.locked)document.getElementById('pw').style.display='none'});
+function join(){const proto=location.protocol==='https:'?'wss':'ws';
+ws=new WebSocket(proto+'://'+location.host+'/join?room='+room+'&name='+encodeURIComponent(document.getElementById('name').value||'Player')+'&password='+encodeURIComponent(document.getElementById('pw').value));
+ws.binaryType='blob';
+ws.onmessage=async e=>{if(typeof e.data==='string'){const m=JSON.parse(e.data);if(m.type==='joined'){player=m.player;split=m.split;
+document.getElementById('join').style.display='none';document.getElementById('pad').style.display='block';
+document.getElementById('info').textContent='Player '+m.player+' · '+m.game;build()}if(m.type==='split')split=m.split;return}
+const bmp=await createImageBitmap(e.data);draw(bmp)};
+ws.onclose=e=>{document.getElementById('err').textContent=e.reason||'Disconnected';document.getElementById('join').style.display='block';document.getElementById('pad').style.display='none'}}
+// Split screen: each player sees their own part of the picture.
+function part(w,h){const p=(player-1);if(split==='h2')return p%2?[0,h/2,w,h/2]:[0,0,w,h/2];if(split==='v2')return p%2?[w/2,0,w/2,h]:[0,0,w/2,h];
+if(split==='q4'){const x=(p%2)*w/2,y=(Math.floor(p/2)%2)*h/2;return[x,y,w/2,h/2]}return[0,0,w,h]}
+function draw(b){const c=document.getElementById('v');const[sx,sy,sw,sh]=part(b.width,b.height);if(c.width!==sw||c.height!==sh){c.width=sw;c.height=sh}
+c.getContext('2d').drawImage(b,sx,sy,sw,sh,0,0,sw,sh);b.close()}
+function send(k,d){if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'key',key:k,down:d}))}
+function btn(k,l,c,x,y){const e=document.createElement('div');e.className='b '+c;e.textContent=l;e.style.left=x;e.style.top=y;
+const on=ev=>{ev.preventDefault();e.classList.add('on');send(k,true);if(navigator.vibrate)navigator.vibrate(15)};
+const off=ev=>{ev.preventDefault();e.classList.remove('on');send(k,false)};
+e.addEventListener('pointerdown',on);e.addEventListener('pointerup',off);e.addEventListener('pointercancel',off);e.addEventListener('pointerleave',off);
+document.getElementById('pad').appendChild(e)}
+function build(){const w=innerWidth,h=innerHeight,cy=h*0.72;
+btn('up','▲','d','90px',(cy-80)+'px');btn('down','▼','d','90px',(cy+60)+'px');btn('left','◀','d','20px',(cy-10)+'px');btn('right','▶','d','160px',(cy-10)+'px');
+btn('x','X','f',(w-170)+'px',(cy-90)+'px');btn('y','Y','f',(w-245)+'px',(cy-15)+'px');btn('a','A','f',(w-95)+'px',(cy-15)+'px');btn('b','B','f',(w-170)+'px',(cy+60)+'px');
+btn('l','L','s','20px',(h*0.5)+'px');btn('r','R','s',(w-105)+'px',(h*0.5)+'px');
+btn('select','Select','s',(w/2-95)+'px',(h-52)+'px');btn('start','Start','s',(w/2+10)+'px',(h-52)+'px')}
+// A real controller works too (TV, PC or a phone with a gamepad).
+const map={0:'a',1:'b',2:'x',3:'y',4:'l',5:'r',6:'l2',7:'r2',8:'select',9:'start',12:'up',13:'down',14:'left',15:'right'};const prev={};
+(function poll(){const g=navigator.getGamepads&&navigator.getGamepads()[0];if(g)for(const i in map){const p=g.buttons[i]&&g.buttons[i].pressed;if(p!==!!prev[i]){prev[i]=p;send(map[i],p)}}requestAnimationFrame(poll)})();
+</script></body></html>

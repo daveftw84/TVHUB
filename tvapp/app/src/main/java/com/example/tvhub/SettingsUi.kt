@@ -233,6 +233,15 @@ fun LibraryLookSettings() {
         ChoiceRow("Library home", "lib_home_style", "netflix", listOf("netflix" to "Netflix style (billboard and rows)", "list" to "Simple list of libraries"))
     }
     val lctx = androidx.compose.ui.platform.LocalContext.current
+    SettingsHeader("Game server")
+    SettingsCard {
+        var srv by remember { mutableStateOf(Opt.str("game_server", "")) }
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 12.dp)) {
+            Text("Your TV Hub server (the server folder in the repo): online game lobbies and the Minecraft realm.", style = MaterialTheme.typography.bodySmall)
+            androidx.compose.material3.OutlinedTextField(srv, { srv = it; Opt.set("game_server", it.trim()) }, singleLine = true,
+                label = { Text("Server address") }, placeholder = { Text(OnlineRooms.server(lctx).ifEmpty { "myserver.example.com" }) }, modifier = Modifier.fillMaxWidth())
+        }
+    }
     SettingsHeader("Launcher")
     SettingsCard {
         var on by remember { mutableStateOf(AppLauncher.enabled(lctx)) }

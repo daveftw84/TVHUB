@@ -283,6 +283,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        OnlineRooms.close()
         GameShare.stop()
         super.onDestroy()
     }
@@ -318,9 +319,24 @@ class PlayerActivity : ComponentActivity() {
             side.addView(android.widget.Button(this).apply {
                 text = (if (GameShare.split == mode) "● " else "○ ") + label
                 isAllCaps = false
-                setOnClickListener { GameShare.split = mode; menu?.dismiss(); showRoom() }
+                setOnClickListener { GameShare.split = mode; OnlineRooms.setSplit(mode); menu?.dismiss(); showRoom() }
             })
         }
+        // Online: anyone with TV Hub (or a browser) can find this game in the lobby and join, from anywhere.
+        side.addView(android.widget.Button(this).apply {
+            text = if (OnlineRooms.hostedId != null) "🌍 Online: room ${OnlineRooms.hostedId} (tap to close)" else "🌍 Open online room"
+            isAllCaps = false
+            setOnClickListener {
+                if (OnlineRooms.hostedId != null) { OnlineRooms.close(); menu?.dismiss(); showRoom(); return@setOnClickListener }
+                val pw = android.widget.EditText(this@PlayerActivity).apply { hint = "Password (optional)"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+                AlertDialog.Builder(this@PlayerActivity).setTitle("Open \"$title\" online").setMessage("It shows in the online lobby for everyone with TV Hub. Add a password to keep it private.")
+                    .setView(pw).setPositiveButton("Open") { _, _ ->
+                        OnlineRooms.open(this@PlayerActivity, title, "", pw.text.toString(), gamepadCount().coerceAtLeast(1))
+                        Toast.makeText(this@PlayerActivity, "Opening the online room…", Toast.LENGTH_SHORT).show()
+                    }.setNegativeButton("Cancel", null).show()
+            }
+        })
+        OnlineRooms.status?.let { st -> side.addView(TextView(this).apply { text = st; setTextColor(Color.LTGRAY); textSize = 13f }) }
         side.addView(android.widget.Button(this).apply {
             text = "💬 Text an invite"
             isAllCaps = false

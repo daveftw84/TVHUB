@@ -1,0 +1,120 @@
+package com.example.tvhub
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString.Companion.toByteString
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Online game rooms through your TV Hub server (server/lobby): host the game you're playing so anyone
+ * with TV Hub, or any browser, can see it in the lobby and join at any time, with an optional password.
+ */
+object OnlineRooms {
+    data class Room(val id: String, val game: String, val console: String, val host: String, val players: Int, val max: Int, val locked: Boolean)
+
+    /** The server's address: Settings > App Behavior > Game server, else the built-in default (assets/game_server.txt). */
+    fun server(ctx: Context): String {
+        val typed = Opt.str("game_server", "").trim()
+        val def = runCatching { ctx.assets.open("game_server.txt").bufferedReader().use { it.readText() }.trim() }.getOrDefault("")
+        val s = typed.ifEmpty { def }.trimEnd('/')
+        if (s.isEmpty()) return ""
+        val withScheme = if (s.startsWith("http://") || s.startsWith("https://")) s else "http://$s"
+        // The lobby's port, unless one was given or it's behind a web server (https).
+        return if (withScheme.startsWith("https://") || Regex(":\\d+$").containsMatchIn(withScheme.substringAfter("://"))) withScheme else "$withScheme:8790"
+    }
+
+    fun list(ctx: Context): List<Room> {
+        val base = server(ctx).ifEmpty { return emptyList() }
+        val a = JSONArray(Net.text("$base/rooms", "TVHub", 10, "The game server"))
+        return (0 until a.length()).map { a.getJSONObject(it) }.map {
+            Room(it.getString("id"), it.optString("game"), it.optString("console"), it.optString("host"), it.optInt("players"), it.optInt("max"), it.optBoolean("locked"))
+        }
+    }
+
+    fun playUrl(ctx: Context, roomId: String) = server(ctx) + "/play?room=" + roomId
+
+    /** Minecraft (Bedrock): adds your server to Minecraft's server list and opens it there. */
+    fun openMinecraft(ctx: Context): String? {
+        val host = server(ctx).substringAfter("://").substringBefore("/").substringBefore(":").ifEmpty { return "Set your game server first (Settings > App Behavior > Game server)." }
+        val pm = ctx.packageManager
+        val installed = runCatching { pm.getPackageInfo("com.mojang.minecraftpe", 0); true }.getOrDefault(false)
+        if (!installed) {
+            return try {
+                ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=com.mojang.minecraftpe"))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); "Get Minecraft first (players need their own copy)."
+            } catch (_: Exception) { "Install Minecraft (Bedrock) first." }
+        }
+        val uri = android.net.Uri.parse("minecraft://?addExternalServer=" + java.net.URLEncoder.encode("TV Hub Realm", "UTF-8").replace("+", "%20") + "|$host:19132")
+        return try {
+            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            "TV Hub Realm was added to Minecraft: open Play > Servers and pick it."
+        } catch (_: Exception) {
+            pm.getLaunchIntentForPackage("com.mojang.minecraftpe")?.let { ctx.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            "In Minecraft: Play > Servers > Add Server: $host, port 19132."
+        }
+    }
+
+    // --- Hosting ---
+
+    var hostedId by mutableStateOf<String?>(null)
+        private set
+    /** The link players open from anywhere. */
+    var hostedUrl: String? = null
+        private set
+    private var hostBase = ""
+    var status by mutableStateOf<String?>(null)
+        private set
+    private var socket: WebSocket? = null
+    private var sender: Thread? = null
+    private val guestPorts = HashMap<String, Int>()
+
+    fun open(ctx: Context, game: String, console: String, password: String, reserved: Int) {
+        close()
+        val base = server(ctx).ifEmpty { status = "Set your game server first (Settings > App Behavior > Game server)."; return }
+        val ws = base.replaceFirst("http", "ws") + "/host?game=" + enc(game) + "&console=" + enc(console) + "&name=" + enc(CastHub.deviceName) +
+            "&password=" + enc(password) + "&reserved=" + reserved + "&split=" + GameShare.split
+        hostBase = base
+        status = "Opening…"
+        GameShare.online = true
+        socket = Net.client(0).newWebSocket(Request.Builder().url(ws).build(), object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val m = runCatching { JSONObject(text) }.getOrNull() ?: return
+                when (m.optString("type")) {
+                    "room" -> { hostedId = m.getString("id"); hostedUrl = "$hostBase/play?room=" + m.getString("id"); status = "Online · room ${m.getString("id")}" + if (password.isNotEmpty()) " · 🔒" else "" }
+                    "join" -> { guestPorts[m.getString("id")] = m.getInt("port"); status = "${m.optString("name")} joined as player ${m.getInt("port") + 1}" }
+                    "leave" -> guestPorts.remove(m.optString("id"))
+                    "key" -> GameRoom.sink?.invoke(m.getInt("port"), m.getString("key"), m.getBoolean("down"))
+                }
+            }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { status = "Online room closed: ${t.message}"; hostedId = null; GameShare.online = false }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { status = "Online room closed. $reason"; hostedId = null; GameShare.online = false }
+        })
+        // The picture, about 10 times a second.
+        sender = Thread {
+            try {
+                while (!Thread.currentThread().isInterrupted) {
+                    val s = socket ?: break
+                    if (hostedId != null && guestPorts.isNotEmpty() && s.queueSize() < 400_000) GameShare.nextJpeg(55)?.let { s.send(it.toByteString()) }
+                    Thread.sleep(100)
+                }
+            } catch (_: InterruptedException) {}
+        }.also { it.isDaemon = true; it.start() }
+    }
+
+    fun setSplit(mode: String) { socket?.send(JSONObject().put("type", "split").put("split", mode).toString()) }
+
+    fun close() {
+        sender?.interrupt(); sender = null
+        socket?.close(1000, "Closed"); socket = null
+        hostedId = null; hostedUrl = null; guestPorts.clear(); GameShare.online = false
+    }
+
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+}
