@@ -85,7 +85,7 @@ fun assistantActions(
             live.play(chans.first())
             go("live")
             chans.drop(1).take(3).forEach { Corners.addChannel(ctx, it) }
-            if (chans.size == 2) Corners.chosenLayout = Corners.Layout.SIDE
+            if (chans.size == 2) Corners.useLayout(Corners.Layout.SIDE)
             "Playing " + chans.joinToString(" and ") { live.nameOf(it) } + if (chans.size > 1) " side by side." else "."
         }
 

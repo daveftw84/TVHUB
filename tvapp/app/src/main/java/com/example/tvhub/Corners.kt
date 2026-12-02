@@ -153,6 +153,9 @@ object Corners {
     var chosenLayout by mutableStateOf(Layout.CORNERS)
         private set
 
+    /** Picks a layout (e.g. side by side for two games). */
+    fun useLayout(l: Layout) { chosenLayout = l }
+
     /** Layouts that fit the number of pictures: 2 can split, 3 can be half + two quarters, 4 a grid. */
     fun layoutsFor(windows: Int): List<Layout> = when (windows) {
         0 -> listOf(Layout.CORNERS)      // no windows: full screen
