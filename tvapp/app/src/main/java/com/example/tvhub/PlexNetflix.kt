@@ -134,7 +134,7 @@ fun NetflixHome(vm: PlexViewModel) {
                 items(vm.hubContinue) { t -> WideCard(vm, t, tv) { openTitle(t) } }
             }
         }
-        vm.customRows.forEach { row ->
+        vm.customRows.filter { !it.rotate || it == vm.rotatingPick }.forEach { row ->
             val cards = vm.customRowItems[row].orEmpty()
             if (cards.isNotEmpty()) item(key = "custom:" + row.type + row.id) {
                 NfRow(row.name) { items(cards) { t -> NfPoster(t, cardW) { openTitle(t) } } }
@@ -150,6 +150,10 @@ fun NetflixHome(vm: PlexViewModel) {
             NfRow("Top 10 on Your Server Today") {
                 itemsIndexed(top) { i, t -> TopTenCard(i + 1, t, cardW) { openTitle(t) } }
             }
+        }
+        // The season's rows and today's rotating picks (new every visit).
+        vm.hubDynamic.forEach { (title, cards) ->
+            item(key = "dyn:$title") { NfRow(title, if (title.startsWith("🎲")) "changes every visit" else "this season") { items(cards) { t -> NfPoster(t, cardW) { openTitle(t) } } } }
         }
         // Trending right now (Trakt): what's on Plex plays, the rest can be added or requested.
         if (vm.hubTrendingMovies.isNotEmpty()) item {

@@ -413,6 +413,27 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var hubTrendingShows by mutableStateOf<List<HubTitle>>(emptyList())
         private set
+    /** The season's rows and rotating picks for Home (AutoWidget-style): a different pick on every visit. */
+    var hubDynamic by mutableStateOf<List<Pair<String, List<HubTitle>>>>(emptyList())
+        private set
+    private suspend fun loadDynamicRows(key: String) {
+        val out = ArrayList<Pair<String, List<HubTitle>>>()
+        suspend fun row(kind: String, p: DynamicRows.Pick): Pair<String, List<HubTitle>>? {
+            val acc = ArrayList<HubTitle>()
+            for (page in 1..3) {
+                val list = io { TraktApi.browse(key, kind, p.genre, p.years, p.list, 100, p.extra, page) }.getOrNull() ?: break
+                acc += cards(list.map { TraktApi.Title(it.id, it.year, it.overview, it.poster) }, max = 100)
+                if (acc.size >= 15 || list.size < 100) break
+            }
+            return acc.distinctBy { it.item?.ratingKey }.takeIf { it.size >= 4 }?.let { p.title to it.take(30) }
+        }
+        DynamicRows.seasonal(true)?.let { p -> row("movies", p)?.let { out += it; hubDynamic = out.toList() } }
+        DynamicRows.seasonal(false)?.let { p -> row("shows", p)?.let { out += it; hubDynamic = out.toList() } }
+        val visit = DynamicRows.nextVisit("home")
+        DynamicRows.forVisit(true, visit, 2).firstNotNullOfOrNull { row("movies", it) }?.let { out += ("🎲 Today's Pick: " + it.first) to it.second; hubDynamic = out.toList() }
+        DynamicRows.forVisit(false, visit, 2).firstNotNullOfOrNull { row("shows", it) }?.let { out += ("🎲 Today's Pick: " + it.first) to it.second; hubDynamic = out.toList() }
+    }
+
     private suspend fun loadTrendingRows(key: String) {
         for (kind in listOf("movies", "shows")) {
             val list = io { TraktApi.trending(key, kind, 40) }.getOrNull().orEmpty()
@@ -431,19 +452,19 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Your own Home rows: any Trakt list, MDBList list or genre, pinned from the Trakt page ---
 
-    data class CustomRow(val type: String, val id: String, val name: String, val kind: String = "", val genre: String = "", val years: String = "")
+    data class CustomRow(val type: String, val id: String, val name: String, val kind: String = "", val genre: String = "", val years: String = "", val rotate: Boolean = false)
 
     var customRows by mutableStateOf(loadCustomRows())
         private set
     private fun loadCustomRows(): List<CustomRow> = try {
         val a = org.json.JSONArray(prefs.getString("custom_rows", "[]") ?: "[]")
         (0 until a.length()).map { a.getJSONObject(it) }.map {
-            CustomRow(it.optString("type"), it.optString("id"), it.optString("name"), it.optString("kind"), it.optString("genre"), it.optString("years"))
+            CustomRow(it.optString("type"), it.optString("id"), it.optString("name"), it.optString("kind"), it.optString("genre"), it.optString("years"), it.optBoolean("rotate"))
         }
     } catch (_: Exception) { emptyList() }
     private fun saveCustomRows() {
         val a = org.json.JSONArray()
-        customRows.forEach { a.put(org.json.JSONObject().put("type", it.type).put("id", it.id).put("name", it.name).put("kind", it.kind).put("genre", it.genre).put("years", it.years)) }
+        customRows.forEach { a.put(org.json.JSONObject().put("type", it.type).put("id", it.id).put("name", it.name).put("kind", it.kind).put("genre", it.genre).put("years", it.years).put("rotate", it.rotate)) }
         prefs.edit().putString("custom_rows", a.toString()).apply()
     }
     fun pinRow(row: CustomRow) {
@@ -451,6 +472,16 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         customRows = customRows + row; saveCustomRows(); notice = "Pinned \"${row.name}\" to Home."
         loadCustomRowItems()
     }
+    /** Rotating pinned rows share one Home slot that shows a different one every visit (AutoWidget's cycling group). */
+    fun toggleRotate(row: CustomRow) {
+        val items = customRowItems[row]
+        val new = row.copy(rotate = !row.rotate)
+        customRows = customRows.map { if (it == row) new else it }; saveCustomRows()
+        if (items != null) customRowItems = customRowItems - row + (new to items)
+    }
+    /** Which rotating row shows this visit. */
+    val rotatingPick: CustomRow? by lazy { customRows.filter { it.rotate }.let { r -> if (r.isEmpty()) null else r[DynamicRows.nextVisit("pinned") % r.size] } }
+
     fun unpinRow(row: CustomRow) { customRows = customRows - row; saveCustomRows(); customRowItems = customRowItems - row }
     fun moveRow(row: CustomRow, delta: Int) {
         val l = customRows.toMutableList(); val i = l.indexOf(row); val j = i + delta
@@ -725,7 +756,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 if (token != null && System.currentTimeMillis() - prefs.getLong("trakt_sync_at", 0) > 24 * 3_600_000L && index.count() > 0) syncPlexTrakt()
                 // New episodes first, then what's airing soon, then movies coming soon.
                 if (token != null) loadEpisodeRows(key, token) else { hubNewEpisodes = emptyList(); hubUpcoming = emptyList() }
-                if (key.isNotEmpty()) { loadTrendingRows(key); loadComingSoon(key, token) }
+                if (key.isNotEmpty()) { loadTrendingRows(key); loadDynamicRows(key); loadComingSoon(key, token) }
 
                 // Movies, TV Shows, 4K and Spanish sections
                 val stale = System.currentTimeMillis() - hubListsAt > 60 * 60 * 1000L
@@ -1029,22 +1060,23 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     val last = plex("/library/sections/${lib.id}/all?sort=lastViewedAt:desc&includeGuids=1&viewCount>>=1", 3).firstOrNull { it.imdb != null } ?: return@slot null
                     OurRow("Because You Watched ${last.displayTitle}", "Trakt", fromTrakt({ _ -> TraktApi.related(key, kind, last.imdb!!, 100) }))
                 }
-                slot(2) { OurRow("Top 10 in ${lib.title} Today", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "trending", 100, p) }, 10), "top10") }
-                if (token != null) slot(3) { OurRow("Recommended for You", "Trakt", fromTrakt({ _ -> TraktApi.recommended(key, token, kind, 100) })) }
-                slot(4) { OurRow("Popular Right Now", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "popular", 100, p) })) }
+                slot(3) { OurRow("Top 10 in ${lib.title} Today", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "trending", 100, p) }, 10), "top10") }
+                if (token != null) slot(4) { OurRow("Recommended for You", "Trakt", fromTrakt({ _ -> TraktApi.recommended(key, token, kind, 100) })) }
+                slot(10) { OurRow("Popular Right Now", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "popular", 100, p) })) }
                 slot(5) { OurRow("Most Watched This Week", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "watched/weekly", 100, p) })) }
                 if (movies) slot(6) { OurRow("Box Office Hits", "Trakt", fromTrakt({ _ -> TraktApi.publicList(key, kind, "boxoffice", 100, 1) }, 10)) }
             }
             slot(7) { OurRow("Critically Acclaimed", "IMDb · TMDB ratings", plex("/library/sections/${lib.id}/all?sort=audienceRating:desc&audienceRating>>=7.5", 40)) }
             slot(8) { OurRow("Hidden Gems You Haven't Watched", "rated 7+", plex("/library/sections/${lib.id}/all?unwatched=1&sort=audienceRating:desc&audienceRating>>=7&X-Plex-Container-Start=40", 40).shuffled().take(25)) }
             if (key.isNotEmpty()) {
-                val genres = if (movies) listOf("action" to "Action-Packed", "comedy" to "Comedies", "horror" to "Horror Nights", "animation" to "Animated Favourites",
-                    "science-fiction" to "Sci-Fi Worlds", "thriller" to "Edge-of-Your-Seat Thrillers", "family" to "Family Movie Night", "romance" to "Romance")
-                else listOf("drama" to "Binge-Worthy Dramas", "comedy" to "Comedy Series", "crime" to "Crime Shows", "animation" to "Animated Series",
-                    "reality" to "Reality TV", "science-fiction" to "Sci-Fi Series", "documentary" to "Docuseries", "anime" to "Anime")
-                genres.forEachIndexed { i, (g, label) -> slot(20 + i) { OurRow(label, "Trakt", fromTrakt({ _ -> entriesToTitles(TraktApi.browse(key, kind, g, null, "popular", 100)) })) } }
-                listOf("1980-1989" to "Totally 80s", "1990-1999" to "90s Throwbacks").forEachIndexed { i, (y, label) ->
-                    slot(40 + i) { OurRow(label, "Trakt", fromTrakt({ _ -> entriesToTitles(TraktApi.browse(key, kind, null, y, "popular", 100)) })) }
+                // The season's row near the top (Holiday in December, Halloween in October...).
+                DynamicRows.seasonal(movies)?.let { p ->
+                    slot(2) { OurRow(p.title, "this season", fromTrakt({ pg -> entriesToTitles(TraktApi.browse(key, kind, p.genre, p.years, p.list, 100, p.extra, pg)) })) }
+                }
+                // Cycling micro-genres: a different set every visit (AutoWidget-style), so the page always feels new.
+                val visit = DynamicRows.nextVisit("lib_${lib.id}")
+                DynamicRows.forVisit(movies, visit, 8).forEachIndexed { i, p ->
+                    slot(20 + i) { OurRow(p.title, "for you today", fromTrakt({ pg -> entriesToTitles(TraktApi.browse(key, kind, p.genre, p.years, p.list, 100, p.extra, pg)) })) }
                 }
                 if (!movies) listOf("Netflix", "HBO", "Disney+", "Prime Video", "Apple TV+", "Hulu").forEachIndexed { i, n ->
                     slot(50 + i) { OurRow("$n Originals", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "popular", 100, p, network = n) })) }

@@ -610,8 +610,8 @@ object TraktApi {
         "1980-1989" to "80s", "1970-1979" to "70s", "1960-1969" to "60s", "1950-1959" to "50s")
 
     /** Popular titles by genre and/or decade. kind: movies or shows; sort: popular, trending, watched/weekly, ... */
-    fun browse(clientId: String, kind: String, genre: String?, years: String?, sort: String = "popular", limit: Int = 60): List<TraktEntry> {
-        val q = listOfNotNull(genre?.let { "genres=$it" }, years?.let { "years=$it" }, "limit=$limit", "extended=full,images").joinToString("&")
+    fun browse(clientId: String, kind: String, genre: String?, years: String?, sort: String = "popular", limit: Int = 60, extra: String? = null, page: Int = 1): List<TraktEntry> {
+        val q = listOfNotNull(genre?.let { "genres=$it" }, years?.let { "years=$it" }, extra, "limit=$limit", "page=$page", "extended=full,images").joinToString("&")
         return parseItems(JSONArray(get(clientId, "/$kind/$sort?$q")), kind).map { (el, id) -> entry(el, id) }
     }
 

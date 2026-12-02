@@ -214,6 +214,10 @@ fun HomeScreen(
             }
         }
 
+        // The season's rows (Holiday in December...) and today's rotating picks: new every visit.
+        if (vod && show(HomeCategory.TRENDING_ROWS)) plex.hubDynamic.forEach { (title, cards) ->
+            item(key = "dyn:$title") { HubRow(title, if (title.startsWith("🎲")) "changes every visit" else "this season", cards.size) { items(cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
+        }
         // Trending right now on Trakt: movies and TV shows ("ON PLEX" ones play; the rest can be added or requested).
         if (vod && show(HomeCategory.TRENDING_ROWS)) {
             if (plex.hubTrendingMovies.isNotEmpty()) item {
@@ -292,7 +296,7 @@ fun HomeScreen(
             }
         }
         // Rows you pinned from the Trakt page (any Trakt or MDBList list, genre, watchlist...).
-        plex.customRows.forEach { row ->
+        plex.customRows.filter { !it.rotate || it == plex.rotatingPick }.forEach { row ->
             val cards = plex.customRowItems[row].orEmpty()
             if (vod && cards.isNotEmpty()) item(key = "custom:" + row.type + row.id) {
                 HubRow(row.name, "pinned", cards.size) { items(cards) { t -> PosterCard(t, posterW) { onTitle(t) } } }

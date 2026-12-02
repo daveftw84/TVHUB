@@ -260,11 +260,12 @@ fun LibraryLookSettings() {
     SettingsHeader("Your Home rows")
     SettingsCard {
         if (plex.customRows.isEmpty()) RowBase("No pinned rows yet", null,
-            "Open Library > Trakt, pick a list, genre, watchlist or MDBList list, and press 📌 Pin to Home. It shows as its own row on Home.", null) {}
+            "Open Library > Trakt, pick a list, genre, watchlist or MDBList list, and press 📌 Pin to Home. It shows as its own row on Home. Mark several as Rotate and they take turns in one row, a different one each visit.", null) {}
         plex.customRows.forEachIndexed { i, row ->
             if (i > 0) SettingsDivider()
             RowBase(row.name, when (row.type) { "mdblist" -> "MDBList list"; "trakt_list" -> "Trakt list"; "genre" -> "Genre"; else -> "Trakt" }, null, null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { plex.toggleRotate(row) }, modifier = Modifier.focusRing()) { Text(if (row.rotate) "🔄 Rotating" else "Rotate") }
                     TextButton(onClick = { plex.moveRow(row, -1) }, modifier = Modifier.focusRing()) { Text("▲") }
                     TextButton(onClick = { plex.moveRow(row, 1) }, modifier = Modifier.focusRing()) { Text("▼") }
                     TextButton(onClick = { plex.unpinRow(row) }, modifier = Modifier.focusRing()) { Text("Remove") }
