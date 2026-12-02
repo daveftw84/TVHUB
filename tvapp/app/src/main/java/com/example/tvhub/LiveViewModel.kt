@@ -42,7 +42,18 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         if (realtime) sources.setLiveTargetOffsetMs(2_000)
         val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(app).setEnableDecoderFallback(true)
             .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+        // Settings > Player Behavior > Video decoder: software first fixes some streams that stutter on cheap TV boxes.
+        if (Opt.str("video_decoder", "hw") == "sw") renderers.setMediaCodecSelector { mime, secure, tunneling ->
+            androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+                .sortedBy { if (it.softwareOnly) 0 else 1 }
+        }
         return ExoPlayer.Builder(app, renderers).setLoadControl(load).setMediaSourceFactory(sources).build().apply {
+            // Settings > Player Behavior: pick the surround (5.1) audio track when there is one.
+            if (Opt.bool("prefer_surround", false)) {
+                trackSelectionParameters = trackSelectionParameters.buildUpon()
+                    .setPreferredAudioMimeTypes(androidx.media3.common.MimeTypes.AUDIO_E_AC3_JOC, androidx.media3.common.MimeTypes.AUDIO_E_AC3,
+                        androidx.media3.common.MimeTypes.AUDIO_AC3, androidx.media3.common.MimeTypes.AUDIO_DTS).build()
+            }
             if (Opt.bool(Opt.ALWAYS_CC, false)) {
                 trackSelectionParameters = trackSelectionParameters.buildUpon().setSelectUndeterminedTextLanguage(true)
                     .setPreferredTextLanguage(java.util.Locale.getDefault().language).build()
@@ -64,6 +75,12 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     if (isPlaying) playError = null
+                }
+                // Auto frame rate: match the TV's refresh rate to the channel.
+                override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                    val fps = tracks.groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO && it.isSelected }
+                        .firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).frameRate } } ?: return
+                    Afr.match(CastHub.activity?.get(), fps)
                 }
             })
         }

@@ -251,6 +251,14 @@ fun PlayerBehaviorSettings() {
         }
         SettingsDivider()
         SwitchRow("Subtitle background", Opt.SUB_BG, true, "A dark box behind subtitles and captions")
+        SettingsDivider()
+        SwitchRow("Auto frame rate (AFR)", Afr.KEY, false, "Match the TV's refresh rate to the video",
+            note = "Smoother motion: 50 Hz for UK channels, 60 Hz for US, 24 Hz for films. The screen may go black for a second when it switches.")
+        SettingsDivider()
+        SwitchRow("Select surround audio track by default", "prefer_surround", false, "Dolby Digital / 5.1 when the stream has it (restart)")
+        SettingsDivider()
+        ChoiceRow("Video decoder", "video_decoder", "hw", listOf("hw" to "Hardware (best for most)", "sw" to "Software first (try if streams stutter)"),
+            note = "Takes effect after restarting TV Hub.")
     }
     SettingsHeader("Catch-Up")
     SettingsCard {

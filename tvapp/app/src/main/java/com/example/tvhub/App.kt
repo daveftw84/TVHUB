@@ -102,6 +102,8 @@ fun App() {
             val videoActive = (onLiveTabs && vm.current != null && !vm.listMode) || (plex.playing != null && tab == Tab.LIBRARY) ||
                 (tube.playing != null && tab == Tab.YOUTUBE)
             LaunchedEffect(videoActive) { if (videoActive) MusicPlayer.pause() }
+            // Auto frame rate: back to the TV's normal refresh rate when you leave Live TV.
+            LaunchedEffect(onLiveTabs) { if (!onLiveTabs) Afr.reset(ctx as? android.app.Activity) }
             val activity = ctx as? android.app.Activity
 
             // Button Mapper: remote buttons mapped to actions.

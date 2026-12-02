@@ -287,7 +287,7 @@ fun HomeScreen(
         val goLive = listOf("Go to Live TV" to { onGoTab("LIVE") })
         // Learned from what you watch: shows you like that are on now, and channels you usually watch at this hour.
         if (liveOn && show(HomeCategory.SHOWS_ON_NOW)) {
-            val onNow = remember(live.epg, live.channels, live.showMinutes.size, live.followTitles, minuteTick) { live.yourShowsOnNow() }
+            val onNow = minuteTick.let { live.yourShowsOnNow() }
             if (onNow.isNotEmpty()) item {
                 HubRow("Your Shows on Live TV", "on now and starting soon", onNow.size) {
                     items(onNow) { (ch, p) ->
@@ -299,7 +299,7 @@ fun HomeScreen(
             }
         }
         if (liveOn && show(HomeCategory.USUAL_NOW)) {
-            val usual = remember(live.channels, minuteTick) { live.usuallyNow() }
+            val usual = minuteTick.let { live.usuallyNow() }
             if (usual.isNotEmpty()) item {
                 HubRow("Usually Watched Around Now", "learned from your viewing", usual.size) {
                     items(usual, key = { "usual:" + it.key }) { ch -> ChannelCard(ch, live.nowNext(ch).first?.title, tv) { onWatchChannel(ch) } }
