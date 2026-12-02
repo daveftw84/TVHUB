@@ -365,8 +365,15 @@ private fun NowPlaying(vm: MusicViewModel) {
         while (true) {
             pos = MusicPlayer.player.currentPosition
             len = MusicPlayer.player.duration.coerceAtLeast(0)
-            delay(500)
+            delay(200)   // fine enough for lyrics to follow
         }
+    }
+    var showLyrics by remember { mutableStateOf(false) }
+    var stage by remember { mutableStateOf(false) }
+    var karaokeOn by remember { mutableStateOf(MusicAudio.karaoke) }
+    if (stage) {
+        MusicStage(s, pos, karaokeOn) { stage = false; MusicAudio.karaoke = false; karaokeOn = false }
+        return
     }
     val wide = rememberIsWide()
     val controls: @Composable () -> Unit = {
@@ -391,6 +398,14 @@ private fun NowPlaying(vm: MusicViewModel) {
                 item { MChip("📻 Radio") { MusicPlayer.startRadio(ctx, s) } }
                 item { MChip("■ Stop") { MusicPlayer.stop() } }
                 item { CastButton({ CastRequest("song", url = s.url, title = s.title, artist = s.artist, art = s.art.orEmpty()) }) }
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { MChip(if (showLyrics) "🎵 Lyrics: on" else "🎵 Lyrics", showLyrics) { showLyrics = !showLyrics } }
+                item { MChip("🎤 Karaoke", MusicAudio.karaoke) { MusicAudio.karaoke = true; karaokeOn = true; stage = true } }
+                item { MChip("🌈 Visuals") { MusicAudio.karaoke = false; karaokeOn = false; stage = true } }
+            }
+            if (showLyrics) Box(Modifier.fillMaxWidth().height(260.dp).clip(MShape).background(Color(0xFF15151C))) {
+                LyricsView(s, pos, big = false, modifier = Modifier.fillMaxSize())
             }
         }
     }
