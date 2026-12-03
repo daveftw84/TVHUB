@@ -285,9 +285,70 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onDestroy() {
         OnlineRooms.close()
+        ScreenShare.stopCapture(this)
         SceneContext.game = null
         GameShare.stop()
         super.onDestroy()
+    }
+
+    // --- Share play: friends play this game from a link in their browser, nothing to install ---
+
+    private val shareConsent = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        val d = r.data
+        if (r.resultCode == RESULT_OK && d != null) ScreenShare.begin(this, r.resultCode, d, screen = false, withSound = true)
+        else Toast.makeText(this, Ui.tr("Sound needs Android's permission to capture what's playing."), Toast.LENGTH_LONG).show()
+        menu?.dismiss(); shareGame()
+    }
+    private val shareMic = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) runCatching { shareConsent.launch(ScreenShare.consentIntent(this)) }
+        else Toast.makeText(this, Ui.tr("Without that permission guests get the picture but no sound."), Toast.LENGTH_LONG).show()
+    }
+
+    private val sharing get() = OnlineRooms.hostedId != null && OnlineRooms.hostedUrl?.contains("&k=") == true
+
+    /** One tap: a private link (QR code, text message, any messenger). Guests play in a web browser with touch buttons or their controller. */
+    private fun shareGame() {
+        if (!sharing && OnlineRooms.hostedId == null) OnlineRooms.open(this, title.toString(), "", "", gamepadCount().coerceAtLeast(1), private = true)
+        GameShare.start(retroView)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(40, 20, 40, 0); gravity = Gravity.CENTER_VERTICAL }
+        val qr = android.widget.ImageView(this)
+        box.addView(qr, LinearLayout.LayoutParams(380, 380))
+        val side = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(30, 0, 0, 0) }
+        val info = TextView(this).apply { setTextColor(Color.WHITE); textSize = 15f }
+        side.addView(info)
+        fun link() = OnlineRooms.hostedUrl
+        fun button(label: String, onClick: () -> Unit) = side.addView(android.widget.Button(this).apply { text = label; isAllCaps = false; setOnClickListener { onClick() } })
+        button("💬 Text message") { link()?.let { ScreenShare.text(this, it, title.toString()) } }
+        button("📨 WhatsApp, Discord, Messenger…") { link()?.let { shareInvite(this, ScreenShare.inviteText(it, title.toString())) } }
+        button("Copy link") { link()?.let { ScreenShare.copy(this, it) } }
+        if (ScreenShare.soundSupported && !ScreenShare.sound) button("🔊 Share the sound too") {
+            if (!ScreenShare.hasMic(this)) shareMic.launch(android.Manifest.permission.RECORD_AUDIO)
+            else runCatching { shareConsent.launch(ScreenShare.consentIntent(this)) }.onFailure { Toast.makeText(this, Ui.tr("This device can't share its sound."), Toast.LENGTH_LONG).show() }
+        }
+        button("Split screen: " + (GameShare.modes.firstOrNull { it.first == GameShare.split }?.second ?: "Whole screen") + " (change)") {
+            val i = GameShare.modes.indexOfFirst { it.first == GameShare.split }
+            GameShare.split = GameShare.modes[(i + 1) % GameShare.modes.size].first; OnlineRooms.setSplit(GameShare.split); menu?.dismiss(); shareGame()
+        }
+        box.addView(side)
+        var lastLink: String? = null
+        val tick = object : Runnable {
+            override fun run() {
+                val l = link()
+                if (l != null && l != lastLink) { lastLink = l; qr.setImageBitmap(SetupServer.qr(l, 380).asAndroidBitmap()) }
+                val g = OnlineRooms.guests.values
+                info.text = (if (l == null) (OnlineRooms.status ?: "Making your link…") else "Scan the code or send the link. Friends open it in any browser (phone, tablet, computer, smart TV), no app needed, and play with on-screen buttons or their own controller.") +
+                    "\n\n" + (if (g.isEmpty()) "No one has joined yet." else g.joinToString("\n") { (n, p) -> if (p < 0) "👀 $n (watching)" else "🎮 $n · player ${p + 1}" }) +
+                    (if (ScreenShare.sound) "\n🔊 Sound is shared." else "") + "\n"
+                if (menu?.isShowing == true) info.postDelayed(this, 1000)
+            }
+        }
+        menu = AlertDialog.Builder(this)
+            .setTitle("📲 Share · $title")
+            .setView(box)
+            .setPositiveButton("Back to game", null)
+            .setNeutralButton("Stop sharing") { _, _ -> OnlineRooms.close(); ScreenShare.stopCapture(this) }
+            .show()
+        info.post(tick)
     }
 
     /** Opens the room (a code friends type to join) and shows how to invite them. */
@@ -404,6 +465,7 @@ class PlayerActivity : ComponentActivity() {
                 prefs.edit().putBoolean("player_touch", show).apply()
             }
         }
+        actions += (if (sharing) "📲 Sharing: ${OnlineRooms.guests.size} with you (link, stop)" else "📲 Share this game (friends play from a link, no app)") to { shareGame() }
         actions += (if (GameRoom.code == null) "Multiplayer: invite players" else "Multiplayer: ${GameRoom.guests.size} joined (invite / manage)") to { showRoom() }
         if (!Corners.full) actions += "TV in a corner (${Corners.slots.size}/${Corners.MAX})" to { pickCornerChannel() }
         if (Corners.slots.isNotEmpty()) {

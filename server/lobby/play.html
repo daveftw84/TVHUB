@@ -1,52 +1,114 @@
 <!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>TV Hub game</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b1020"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>TV Hub · Play together</title>
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-body{margin:0;background:#0b1020;color:#eee;font:16px system-ui,sans-serif;height:100vh;overflow:hidden;touch-action:none}
-#join{padding:24px;max-width:420px;margin:auto}input,button.j{font-size:20px;padding:12px;width:100%;margin:8px 0;border-radius:10px;border:1px solid #445;background:#1a1f33;color:#eee}
-button.j{background:linear-gradient(90deg,#3d7bff,#8e2de2);border:0;font-weight:700}
-#pad{display:none;height:100vh;position:relative}#info{position:absolute;top:6px;left:0;right:0;text-align:center;opacity:.75;font-size:14px}
-canvas{position:absolute;top:28px;left:50%;transform:translateX(-50%);max-width:100%;max-height:46vh;border-radius:8px;background:#000}
-.b{position:absolute;border-radius:50%;background:#262b40;border:2px solid #4a5175;color:#fff;font-weight:600;display:flex;align-items:center;justify-content:center}
-.b.on{background:#5a64a0}.d{width:62px;height:62px}.f{width:68px;height:68px}.s{width:84px;height:38px;border-radius:19px;font-size:14px}
+:root{color-scheme:dark}*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#05070d;color:#eee;font:16px system-ui,sans-serif;height:100vh;height:100dvh;overflow:hidden;touch-action:none}
+#join{padding:24px;max-width:440px;margin:auto;text-align:center}
+#join h2{margin:18px 0 4px}#what{opacity:.8;min-height:1.4em}
+input,button.j{font-size:20px;padding:14px;width:100%;margin:8px 0;border-radius:12px;border:1px solid #445;background:#1a1f33;color:#eee}
+button.j{background:linear-gradient(90deg,#3d7bff,#8e2de2);border:0;font-weight:700;font-size:22px}
+.hint{opacity:.6;font-size:13px}
+#pad{display:none;position:fixed;inset:0}
+#v{position:absolute;background:#000;border-radius:6px;image-rendering:auto}
+#bar{position:absolute;top:6px;left:8px;right:8px;display:flex;gap:6px;align-items:center;font-size:13px;z-index:3}
+#bar span{flex:1;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bar button{background:#0008;color:#fff;border:1px solid #fff3;border-radius:16px;padding:6px 10px;font-size:13px}
+.b{position:absolute;border-radius:50%;background:#ffffff1a;border:2px solid #ffffff40;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;z-index:2;backdrop-filter:blur(2px)}
+.b.on{background:#7c8cff99}.d{width:58px;height:58px}.f{width:64px;height:64px;font-size:20px}.s{width:78px;height:34px;border-radius:17px;font-size:13px}
+#native{display:none;padding:24px;max-width:520px;margin:auto}
+#toast{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:#000c;padding:6px 12px;border-radius:14px;font-size:13px;display:none;z-index:4}
 </style></head><body>
-<div id="join"><h2>🎮 Join a TV Hub game</h2><p id="what"></p>
-<input id="name" placeholder="Your name"><input id="pw" type="password" placeholder="Room password (if it has one)">
-<button class="j" onclick="join()">Join</button><p id="err" style="color:#f88"></p></div>
-<div id="pad"><div id="info"></div><canvas id="v"></canvas></div>
+<div id="join"><h2>🎮 Play together</h2><p id="what">Looking for the game…</p>
+<input id="name" placeholder="Your name" maxlength="20"><input id="pw" type="password" placeholder="Room password" style="display:none">
+<button class="j" id="go" onclick="join()">▶ Join</button>
+<p class="hint">Nothing to install. Use the buttons on screen, or connect a controller to this phone or computer.</p>
+<p id="err" style="color:#f88"></p></div>
+<div id="native"></div>
+<div id="pad"><div id="bar"><span id="info"></span><button id="snd" onclick="toggleSound()">🔊</button><button onclick="full()">⛶</button><button onclick="leave()">✕</button></div>
+<canvas id="v"></canvas><div id="toast"></div></div>
 <script>
-const q=new URLSearchParams(location.search);const room=(q.get('room')||'').toUpperCase();let ws=null,player=0,split='full';
-fetch('/rooms').then(r=>r.json()).then(l=>{const r=l.find(x=>x.id===room);document.getElementById('what').textContent=r?(r.game+' · hosted by '+r.host+' · '+r.players+'/'+r.max+' players'+(r.locked?' · 🔒':'')):'This room isn\'t open.';if(r&&!r.locked)document.getElementById('pw').style.display='none'});
-function join(){const proto=location.protocol==='https:'?'wss':'ws';
-ws=new WebSocket(proto+'://'+location.host+'/join?room='+room+'&name='+encodeURIComponent(document.getElementById('name').value||'Player')+'&password='+encodeURIComponent(document.getElementById('pw').value)+(new URLSearchParams(location.search).get('fid')?'&fid='+encodeURIComponent(new URLSearchParams(location.search).get('fid')):''));
-ws.binaryType='blob';
-ws.onmessage=async e=>{if(typeof e.data==='string'){const m=JSON.parse(e.data);if(m.type==='joined'&&m.native){const n=m.native;document.getElementById('join').style.display='none';const d=document.getElementById('pad');d.style.display='block';
-const addr=(n.sameNetwork&&n.lan?n.lan:(n.vpn||n.ip))+':'+n.gport;
-document.getElementById('info').innerHTML='<h3>'+m.game+'</h3><p>This game runs in its own app ('+n.port+'). Open it, choose <b>Join</b> and type:</p><p style="font-size:28px"><b>'+addr+'</b></p>'+
-(n.vpn?'<p>That is the host\'s VPN address (Tailscale): you need to be on the same VPN.</p>':'')+(n.sameNetwork?'':'<p>Over the internet the host has to forward port '+n.gport+' on their router, or both of you use a VPN like Tailscale.</p>')+
-'<p>Keep this page open: the host sees you in the room.</p>';document.getElementById('v').style.display='none';return}
-if(m.type==='joined'){player=m.player;split=m.split;
-document.getElementById('join').style.display='none';document.getElementById('pad').style.display='block';
-document.getElementById('info').textContent='Player '+m.player+' · '+m.game;build()}if(m.type==='split')split=m.split;return}
-const bmp=await createImageBitmap(e.data);draw(bmp)};
-ws.onclose=e=>{document.getElementById('err').textContent=e.reason||'Disconnected';document.getElementById('join').style.display='block';document.getElementById('pad').style.display='none'}}
-// Split screen: each player sees their own part of the picture.
-function part(w,h){const p=(player-1);if(split==='h2')return p%2?[0,h/2,w,h/2]:[0,0,w,h/2];if(split==='v2')return p%2?[w/2,0,w/2,h]:[0,0,w/2,h];
-if(split==='q4'){const x=(p%2)*w/2,y=(Math.floor(p/2)%2)*h/2;return[x,y,w/2,h/2]}return[0,0,w,h]}
-function draw(b){const c=document.getElementById('v');const[sx,sy,sw,sh]=part(b.width,b.height);if(c.width!==sw||c.height!==sh){c.width=sw;c.height=sh}
-c.getContext('2d').drawImage(b,sx,sy,sw,sh,0,0,sw,sh);b.close()}
-function send(k,d){if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'key',key:k,down:d}))}
-function btn(k,l,c,x,y){const e=document.createElement('div');e.className='b '+c;e.textContent=l;e.style.left=x;e.style.top=y;
-const on=ev=>{ev.preventDefault();e.classList.add('on');send(k,true);if(navigator.vibrate)navigator.vibrate(15)};
-const off=ev=>{ev.preventDefault();e.classList.remove('on');send(k,false)};
-e.addEventListener('pointerdown',on);e.addEventListener('pointerup',off);e.addEventListener('pointercancel',off);e.addEventListener('pointerleave',off);
-document.getElementById('pad').appendChild(e)}
-function build(){const w=innerWidth,h=innerHeight,cy=h*0.72;
-btn('up','▲','d','90px',(cy-80)+'px');btn('down','▼','d','90px',(cy+60)+'px');btn('left','◀','d','20px',(cy-10)+'px');btn('right','▶','d','160px',(cy-10)+'px');
-btn('x','X','f',(w-170)+'px',(cy-90)+'px');btn('y','Y','f',(w-245)+'px',(cy-15)+'px');btn('a','A','f',(w-95)+'px',(cy-15)+'px');btn('b','B','f',(w-170)+'px',(cy+60)+'px');
-btn('l','L','s','20px',(h*0.5)+'px');btn('r','R','s',(w-105)+'px',(h*0.5)+'px');
-btn('select','Select','s',(w/2-95)+'px',(h-52)+'px');btn('start','Start','s',(w/2+10)+'px',(h-52)+'px')}
-// A real controller works too (TV, PC or a phone with a gamepad).
+const q=new URLSearchParams(location.search);const room=(q.get('room')||'').toUpperCase();const key=q.get('k')||'';
+let ws=null,player=0,split='full',view=false,spectator=false,info=null;
+const $=id=>document.getElementById(id);
+try{$('name').value=localStorage.getItem('tvhub_name')||''}catch(e){}
+fetch('/rooms').then(r=>r.json()).then(l=>{info=l.find(x=>x.id===room);
+ if(info){$('what').textContent=info.game+' · from '+info.host+' · '+info.players+'/'+info.max;if(info.locked)$('pw').style.display='block'}
+ else $('what').textContent=key?'You were invited to play.':'This room isn\'t open.'}).catch(()=>{});
+
+// ---- Sound: 16-bit PCM packets from the host, played with a small buffer ----
+let ac=null,playAt=0,muted=false,gain=null;
+function audioStart(){try{ac=new (window.AudioContext||window.webkitAudioContext)();gain=ac.createGain();gain.connect(ac.destination);ac.resume()}catch(e){}}
+function playPcm(buf){if(!ac||muted)return;const dv=new DataView(buf);const rate=dv.getUint32(1,true),ch=dv.getUint8(5);const n=(buf.byteLength-6)/2/ch|0;if(n<=0)return;
+ const ab=ac.createBuffer(ch,n,rate);for(let c=0;c<ch;c++){const d=ab.getChannelData(c);for(let i=0;i<n;i++)d[i]=dv.getInt16(6+(i*ch+c)*2,true)/32768}
+ const s=ac.createBufferSource();s.buffer=ab;s.connect(gain);const now=ac.currentTime;
+ if(playAt<now+0.04||playAt>now+0.6)playAt=now+0.12;   // keep ~120 ms ahead; resync after hiccups
+ s.start(playAt);playAt+=ab.duration}
+function toggleSound(){muted=!muted;$('snd').textContent=muted?'🔇':'🔊';if(!muted&&ac)ac.resume()}
+
+function join(){audioStart();const name=$('name').value.trim()||'Guest';try{localStorage.setItem('tvhub_name',name)}catch(e){}
+ const proto=location.protocol==='https:'?'wss':'ws';
+ ws=new WebSocket(proto+'://'+location.host+'/join?room='+room+'&k='+encodeURIComponent(key)+'&name='+encodeURIComponent(name)+'&password='+encodeURIComponent($('pw').value)+(q.get('fid')?'&fid='+encodeURIComponent(q.get('fid')):''));
+ ws.binaryType='arraybuffer';$('go').textContent='Joining…';
+ ws.onmessage=async e=>{
+  if(typeof e.data==='string'){const m=JSON.parse(e.data);
+   if(m.type==='joined'&&m.native)return showNative(m);
+   if(m.type==='joined'){player=m.player;split=m.split;view=!!m.view;spectator=!!m.spectator;
+    $('join').style.display='none';$('pad').style.display='block';
+    $('info').textContent=(view?'📺 Watching ':spectator?'👀 Watching ':'Player '+m.player+' · ')+m.game+' · '+m.host;
+    if(spectator&&!view)toast('All controllers are taken: you\'re watching. You\'ll get one when a player leaves.');
+    layout();if(!view&&!spectator)build()}
+   if(m.type==='split'){split=m.split;layout()}return}
+  const b=new Uint8Array(e.data,0,1)[0];
+  if(b===0x41)return playPcm(e.data);   // 'A' = sound
+  try{const bmp=await createImageBitmap(new Blob([e.data],{type:'image/jpeg'}));draw(bmp)}catch(_){}};
+ ws.onclose=e=>{$('go').textContent='▶ Join';$('err').textContent=e.reason||'The game ended or the connection dropped.';$('join').style.display='block';$('pad').style.display='none';clearPad()}}
+function leave(){if(ws)ws.close();}
+function showNative(m){const n=m.native;$('join').style.display='none';const d=$('native');d.style.display='block';
+ const addr=(n.sameNetwork&&n.lan?n.lan:(n.vpn||n.ip))+':'+n.gport;
+ d.innerHTML='<h3>'+m.game+'</h3><p>This game runs in its own app ('+n.port+'). Open it, choose <b>Join</b> and type:</p><p style="font-size:28px"><b>'+addr+'</b></p>'+
+ (n.vpn?'<p>That is the host\'s VPN address (Tailscale): you need to be on the same VPN.</p>':'')+(n.sameNetwork?'':'<p>Over the internet the host has to forward port '+n.gport+' on their router, or both of you use a VPN like Tailscale.</p>')+
+ '<p>Keep this page open: the host sees you in the room.</p>'}
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',5000)}
+function full(){const d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen||function(){}).call(d);try{screen.orientation.lock('landscape')}catch(e){}}
+
+// ---- Picture: split screen gives each player their own part ----
+let last=null;
+function part(w,h){if(view||spectator)return[0,0,w,h];const p=(player-1);if(split==='h2')return p%2?[0,h/2,w,h/2]:[0,0,w,h/2];if(split==='v2')return p%2?[w/2,0,w/2,h]:[0,0,w/2,h];
+ if(split==='q4'){const x=(p%2)*w/2,y=(Math.floor(p/2)%2)*h/2;return[x,y,w/2,h/2]}return[0,0,w,h]}
+function layout(){const c=$('v');const W=innerWidth,H=innerHeight;const land=W>H;const touch=!view&&!spectator&&('ontouchstart' in window);
+ const ar=(c.width&&c.height)?c.width/c.height:16/9;
+ // Landscape (or watching): the picture fills the screen, buttons float over it. Portrait: picture on top, buttons below.
+ let bw=W,bh=(land||!touch)?H-36:H*0.45;let w=Math.min(bw,bh*ar),h=w/ar;
+ c.style.width=w+'px';c.style.height=h+'px';c.style.left=((W-w)/2)+'px';c.style.top=((land||!touch)?(36+(bh-h)/2):40)+'px';
+ if(pads.length){clearPad();build()}}
+function draw(b){const c=$('v');const[sx,sy,sw,sh]=part(b.width,b.height);const resized=c.width!==sw||c.height!==sh;if(resized){c.width=sw;c.height=sh}
+ c.getContext('2d').drawImage(b,sx,sy,sw,sh,0,0,sw,sh);b.close();if(resized)layout()}
+addEventListener('resize',()=>setTimeout(layout,100));
+
+// ---- Controls: touch buttons, keyboard, or a real controller ----
+function send(k,d){if(ws&&ws.readyState===1&&!view&&!spectator)ws.send(JSON.stringify({type:'key',key:k,down:d}))}
+let pads=[];function clearPad(){pads.forEach(e=>e.remove());pads=[]}
+function btn(k,l,c,x,y){const e=document.createElement('div');e.className='b '+c;e.textContent=l;e.style.left=x+'px';e.style.top=y+'px';
+ const on=ev=>{ev.preventDefault();e.classList.add('on');send(k,true);if(navigator.vibrate)navigator.vibrate(12)};
+ const off=ev=>{ev.preventDefault();e.classList.remove('on');send(k,false)};
+ e.addEventListener('pointerdown',on);e.addEventListener('pointerup',off);e.addEventListener('pointercancel',off);e.addEventListener('pointerleave',off);
+ $('pad').appendChild(e);pads.push(e)}
+function build(){if(!('ontouchstart' in window)||usingPad)return;const w=innerWidth,h=innerHeight,land=w>h,cy=land?h*0.62:h*0.72;
+ btn('up','▲','d',84,cy-74);btn('down','▼','d',84,cy+58);btn('left','◀','d',18,cy-8);btn('right','▶','d',150,cy-8);
+ btn('x','X','f',w-160,cy-86);btn('y','Y','f',w-232,cy-14);btn('a','A','f',w-88,cy-14);btn('b','B','f',w-160,cy+58);
+ btn('l','L','s',14,land?50:h*0.5);btn('r','R','s',w-92,land?50:h*0.5);
+ btn('select','Select','s',w/2-86,h-46);btn('start','Start','s',w/2+8,h-46)}
+const keys={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',KeyZ:'b',KeyX:'a',KeyA:'y',KeyS:'x',KeyQ:'l',KeyW:'r',Enter:'start',ShiftRight:'select',Backspace:'select'};
+addEventListener('keydown',e=>{const k=keys[e.code];if(k&&!e.repeat){send(k,true);e.preventDefault()}});
+addEventListener('keyup',e=>{const k=keys[e.code];if(k){send(k,false);e.preventDefault()}});
+let usingPad=false;
 const map={0:'a',1:'b',2:'x',3:'y',4:'l',5:'r',6:'l2',7:'r2',8:'select',9:'start',12:'up',13:'down',14:'left',15:'right'};const prev={};
-(function poll(){const g=navigator.getGamepads&&navigator.getGamepads()[0];if(g)for(const i in map){const p=g.buttons[i]&&g.buttons[i].pressed;if(p!==!!prev[i]){prev[i]=p;send(map[i],p)}}requestAnimationFrame(poll)})();
+(function poll(){const g=navigator.getGamepads&&[...navigator.getGamepads()].find(x=>x);
+ if(g){if(!usingPad){usingPad=true;clearPad();toast('🎮 Controller connected')}
+  for(const i in map){const p=g.buttons[i]&&g.buttons[i].pressed;if(p!==!!prev[i]){prev[i]=p;send(map[i],p)}}
+  // Left stick as the D-pad.
+  const ax=g.axes[0]||0,ay=g.axes[1]||0;[['left',ax<-.5],['right',ax>.5],['up',ay<-.5],['down',ay>.5]].forEach(([k,p])=>{if(p!==!!prev[k]){prev[k]=p;send(k,p)}})}
+ requestAnimationFrame(poll)})();
 </script></body></html>

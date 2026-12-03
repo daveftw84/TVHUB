@@ -34,7 +34,7 @@ const server = http.createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   if (url.pathname === "/rooms") {
     res.setHeader("Content-Type", "application/json");
-    return res.end(JSON.stringify([...rooms.values()].map(publicRoom)));
+    return res.end(JSON.stringify([...rooms.values()].filter(r => !r.key).map(publicRoom)));
   }
   if (url.pathname === "/play") { res.setHeader("Content-Type", "text/html; charset=utf-8"); return res.end(page); }
   if (url.pathname === "/health") return res.end("ok");
@@ -76,10 +76,14 @@ function onHost(ws, q, req) {
     reserved: Math.min(Number(q.get("reserved") || 1), 3), split: q.get("split") || "full",
     salt, pwHash: pw ? hash(pw, salt) : null, players: new Map(), since: Date.now(), fid: fidOf(q),
     native: nativeInfo(q, req),
+    // Share links (like a console's game share): not listed in the lobby, joined only with the link's key.
+    key: q.get("private") ? crypto.randomBytes(5).toString("hex") : null,
+    view: !!q.get("view"),   // screen share: everyone watches, no one controls
   };
   if (r.native) r.max = Math.min(Number(q.get("max") || 4), 16);
+  if (r.view) r.max = 8;
   rooms.set(r.id, r);
-  ws.send(JSON.stringify({ type: "room", id: r.id }));
+  ws.send(JSON.stringify({ type: "room", id: r.id, key: r.key }));
   ws.on("message", (data, binary) => {
     if (binary) { for (const p of r.players.values()) if (p.ws.bufferedAmount < 512 * 1024) p.ws.send(data, { binary: true }); return; }
     try {
@@ -93,24 +97,28 @@ function onHost(ws, q, req) {
 function onJoin(ws, q, req) {
   const r = rooms.get((q.get("room") || "").toUpperCase());
   if (!r) return ws.close(4004, "That room isn't open any more");
+  if (r.key && q.get("k") !== r.key) return ws.close(4003, "This share link is no longer valid. Ask for a new one.");
   if (r.pwHash && hash(q.get("password") || "", r.salt) !== r.pwHash) return ws.close(4003, "Wrong password");
   const taken = new Set([...r.players.values()].map(p => p.port));
   let port = -1;
   for (let i = r.reserved; i < r.max; i++) if (!taken.has(i)) { port = i; break; }
   if (r.native) { port = r.players.size + 1; if (port >= r.max) return ws.close(4005, "The game is full"); }
-  if (port < 0) return ws.close(4005, "The game is full");
+  // Screen shares, and games with every controller taken: join as a spectator (up to 8 people in a room).
+  if (r.view) port = -1;
+  if (port < 0 && !r.native) { if (r.players.size >= 8) return ws.close(4005, "The room is full"); port = -1; }
   const id = crypto.randomBytes(6).toString("hex");
   const name = (q.get("name") || "Player").slice(0, 20);
   const fid = fidOf(q);
   r.players.set(id, { ws, port, name, fid });
   ws.send(JSON.stringify({ type: "joined", player: port + 1, game: r.game, host: r.host, hostFid: r.fid || null, split: r.split,
+    view: r.view, spectator: port < 0 && !r.native,
     native: r.native ? { port: r.native.port, gport: r.native.gport, ip: r.native.ip, lan: r.native.lan, vpn: r.native.vpn,
       sameNetwork: !!r.native.ip && r.native.ip === clientIp(req) } : null }));
   r.ws.send(JSON.stringify({ type: "join", id, port, name, fid }));
   ws.on("message", data => {
     try {
       const m = JSON.parse(data.toString());
-      if (m.type === "key" && typeof m.key === "string") r.ws.send(JSON.stringify({ type: "key", port, key: m.key.slice(0, 10), down: !!m.down }));
+      if (m.type === "key" && typeof m.key === "string" && port >= 0 && !r.view) r.ws.send(JSON.stringify({ type: "key", port, key: m.key.slice(0, 10), down: !!m.down }));
     } catch (_) {}
   });
   ws.on("close", () => { r.players.delete(id); if (r.ws.readyState === 1) r.ws.send(JSON.stringify({ type: "leave", id, port })); });

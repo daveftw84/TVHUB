@@ -412,6 +412,7 @@ fun App() {
             PartyPanel()
             if (!Profiles.kids) FriendsPanel()
             UpdateDialog()
+            ShareScreenPanel()
             AppsUi.open?.let { mode -> AllAppsScreen(gamesOnly = mode == "games") { AppsUi.open = null } }
             InviteDialog()
             Box(Modifier.fillMaxSize()) { PartyBadge() }

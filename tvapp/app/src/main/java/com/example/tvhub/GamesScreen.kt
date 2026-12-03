@@ -35,6 +35,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import kotlinx.coroutines.launch
@@ -1077,6 +1078,17 @@ private fun GamesHome(vm: GamesViewModel, onGame: (Game) -> Unit) {
                         }
                     }
                 }
+            }
+        }
+        // Share play: like a console's game share. Friends need only a web browser.
+        item {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("📲 Share play", style = MaterialTheme.typography.titleMedium)
+                    Text("Start any game here, open its menu and pick 📲 Share this game: friends scan a QR code or get a text and play in their browser, no app needed. " +
+                        "Playing an Android game or a native port? Share your screen so they can watch.", style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedButton(onClick = { ScreenShare.panel = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("Share my screen") }
             }
         }
         // Game apps installed on this device (Android games, emulators, streaming apps).

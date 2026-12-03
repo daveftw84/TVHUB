@@ -186,6 +186,16 @@ Use your own Anthropic key, or pair with **TV Hub for Windows** and every TV use
 - **Android games and apps** on the device appear in Games automatically.
 - **PC games (Steam)**: launch them on your PC from the TV and stream them with Moonlight.
 
+### Share play: game sharing with nothing to install
+
+Like a console's game share: in any game press the menu, **📲 Share this game**, and TV Hub makes a private link
+with a **QR code**, a **text message** button and a share button for WhatsApp, Discord, Messenger and the rest.
+Whoever opens it plays **in their web browser** (phone, tablet, laptop, even a smart TV's browser): no app, no
+account, no ROM. They see your game live, with sound if you turn it on, and play with on-screen buttons, a keyboard
+or their own Bluetooth controller. Split screen gives each player their own part of the picture, and anyone past the
+free controller slots watches (up to 8 people). **Share my screen** (Games or Apps) does the same for anything on the
+screen, an Android game, a native port, the home screen, for friends to watch.
+
 ### Playing with friends, made as easy as we could
 
 1. **Open a room.** Any game you start can be opened as an online room in TV Hub's lobby, with an optional password.

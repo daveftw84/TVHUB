@@ -83,11 +83,22 @@ object OnlineRooms {
     private var sender: Thread? = null
     private val guestPorts = HashMap<String, Int>()
 
-    fun open(ctx: Context, game: String, console: String, password: String, reserved: Int) {
+    /** Watching / playing guests by connection id (spectators have port -1). */
+    var guests by mutableStateOf<Map<String, Pair<String, Int>>>(emptyMap()); private set
+    /** A screen share: guests only watch. */
+    var viewOnly = false; private set
+
+    /**
+     * Opens a room. [private] makes a share link (not listed in the lobby; the link carries a key), [view] a
+     * view-only screen share. Guests join from any browser: nothing to install.
+     */
+    fun open(ctx: Context, game: String, console: String, password: String, reserved: Int, private: Boolean = false, view: Boolean = false) {
         close()
+        viewOnly = view
         val base = server(ctx).ifEmpty { status = "Set your game server first (Settings > App Behavior > Game server)."; return }
         val ws = base.replaceFirst("http", "ws") + "/host?game=" + enc(game) + "&console=" + enc(console) + "&name=" + enc(CastHub.deviceName) +
-            "&password=" + enc(password) + "&reserved=" + reserved + "&split=" + GameShare.split + "&fid=" + Friends.myId
+            "&password=" + enc(password) + "&reserved=" + reserved + "&split=" + GameShare.split + "&fid=" + Friends.myId +
+            (if (private) "&private=1" else "") + (if (view) "&view=1" else "")
         hostBase = base
         status = "Opening…"
         GameShare.online = true
@@ -95,11 +106,16 @@ object OnlineRooms {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val m = runCatching { JSONObject(text) }.getOrNull() ?: return
                 when (m.optString("type")) {
-                    "room" -> { hostedId = m.getString("id"); hostedUrl = "$hostBase/play?room=" + m.getString("id"); status = "Online · room ${m.getString("id")}" + if (password.isNotEmpty()) " · 🔒" else "" }
-                    "join" -> { guestPorts[m.getString("id")] = m.getInt("port"); status = "${m.optString("name")} joined as player ${m.getInt("port") + 1}"
+                    "room" -> { hostedId = m.getString("id")
+                        val k = m.optString("key").takeIf { it.isNotEmpty() && it != "null" }
+                        hostedUrl = "$hostBase/play?room=" + m.getString("id") + (k?.let { "&k=$it" } ?: "")
+                        status = (if (private) "Sharing · " else "Online · room ${m.getString("id")}") + if (password.isNotEmpty()) " · 🔒" else "" }
+                    "join" -> { guestPorts[m.getString("id")] = m.getInt("port")
+                        guests = guests + (m.getString("id") to (m.optString("name") to m.getInt("port")))
+                        status = if (m.getInt("port") < 0) "${m.optString("name")} is watching" else "${m.optString("name")} joined as player ${m.getInt("port") + 1}"
                         val fid = m.optString("fid").takeIf { it.isNotEmpty() && it != "null" }
                         android.os.Handler(android.os.Looper.getMainLooper()).post { Friends.metInGame(m.optString("name"), fid) } }
-                    "leave" -> guestPorts.remove(m.optString("id"))
+                    "leave" -> { guestPorts.remove(m.optString("id")); guests = guests - m.optString("id") }
                     "key" -> GameRoom.sink?.invoke(m.getInt("port"), m.getString("key"), m.getBoolean("down"))
                 }
             }
@@ -112,7 +128,7 @@ object OnlineRooms {
                 while (!Thread.currentThread().isInterrupted) {
                     val s = socket ?: break
                     if (hostedId != null && guestPorts.isNotEmpty() && s.queueSize() < 400_000) GameShare.nextJpeg(55)?.let { s.send(it.toByteString()) }
-                    Thread.sleep(100)
+                    Thread.sleep(50)   // up to ~20 pictures a second
                 }
             } catch (_: InterruptedException) {}
         }.also { it.isDaemon = true; it.start() }
@@ -123,7 +139,13 @@ object OnlineRooms {
     fun close() {
         sender?.interrupt(); sender = null
         socket?.close(1000, "Closed"); socket = null
-        hostedId = null; hostedUrl = null; guestPorts.clear(); GameShare.online = false
+        hostedId = null; hostedUrl = null; guestPorts.clear(); guests = emptyMap(); GameShare.online = false
+    }
+
+    /** Sound for guests (16-bit PCM packets from [ShareAudio]); skipped when the connection is backed up. */
+    fun sendAudio(packet: ByteArray) {
+        val s = socket ?: return
+        if (hostedId != null && guestPorts.isNotEmpty() && s.queueSize() < 600_000) s.send(packet.toByteString())
     }
 
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")

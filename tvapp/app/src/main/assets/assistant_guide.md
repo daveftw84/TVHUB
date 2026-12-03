@@ -119,6 +119,13 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
   (sm64coopdx 7777, DevilutionX 6112, Xash3D 27015, VCMI 3030, OpenRCT2 11753) can open a room in TV Hub's lobby:
   friends see it and Join gives them the address to type in the game (same Wi-Fi works; over the internet the host
   forwards the port or both use Tailscale). Local multiplayer ones need controllers on one screen.
+- Share play (like a console's game share): in a game, menu > 📲 Share this game makes a private link with a QR
+  code, a text message button, a share button (WhatsApp, Discord…) and Copy link. Friends open it in any web browser
+  (phone, tablet, computer, smart TV) with nothing to install, tap Join and play with on-screen buttons, a keyboard
+  or their own controller; players after the free controller slots watch (up to 8 in a room). "Share the sound too"
+  asks Android once (it counts as recording audio; the mic isn't used). Split screen gives each player their part.
+  Games > Share my screen (also in Apps) shares the whole screen to watch: Android games, native ports, anything
+  (protected video apps show black). Needs the lobby/game server; the link only works while sharing.
 - Game menu > 💡 Stuck? Ask AI: sends a picture of the game with the question ("where do I go from here?").
 - Drivers: the GPU driver is part of the device's system update; custom drivers (Turnip) only apply to Snapdragon
   phones with standalone emulators. DLSS and FSR 4 don't exist on Android TV hardware; FSR 1-style upscaling and the

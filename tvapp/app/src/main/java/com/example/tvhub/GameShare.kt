@@ -47,11 +47,14 @@ object GameShare {
                         PixelCopy.request(view, bmp, { r -> if (r == PixelCopy.SUCCESS) frame = bmp }, h)
                     } catch (_: Exception) {}
                 }
-                h.postDelayed(this, 80)
+                h.postDelayed(this, if (online) 50L else 80L)   // ~20 pictures a second for online guests
             }
         }
         h.post(tick)
     }
+
+    /** A picture from somewhere else (the whole screen, from [ShareService]). */
+    fun offer(b: Bitmap) { frame = b }
 
     /** True while an online room is open (it needs the picture even with no one on the local Wi-Fi watching). */
     @Volatile var online = false
