@@ -59,6 +59,20 @@ object OnlineSubs {
         player.playWhenReady = playing
     }
 
+    /** Adds a subtitle file that's already on the device. */
+    fun addFile(player: ExoPlayer, file: java.io.File, lang: String, label: String) {
+        val mime = if (file.extension == "vtt") MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP
+        val cur = player.currentMediaItem ?: return
+        val subs = cur.localConfiguration?.subtitleConfigurations.orEmpty() + MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(file))
+            .setMimeType(mime).setLanguage(lang).setLabel(label).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
+        val pos = player.currentPosition
+        val playing = player.playWhenReady
+        player.setMediaItem(cur.buildUpon().setSubtitleConfigurations(subs).build(), pos)
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setPreferredTextLanguage(lang).build()
+        player.prepare()
+        player.playWhenReady = playing
+    }
+
     private fun hasText(player: ExoPlayer, lang: String) = player.currentTracks.groups.any { g ->
         g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { g.getTrackFormat(it).language?.startsWith(lang, true) == true }
     }
@@ -73,8 +87,16 @@ object OnlineSubs {
         delay(1500)
         if (LangMode.on && LangMode.audioInMode) return
         if (hasText(player, lang)) return
-        val best = runCatching { search(vm, media, lang) }.getOrNull()?.firstOrNull { !it.hearingImpaired } ?: return
-        runCatching { add(ctx, vm, player, best) }
+        val best = runCatching { search(vm, media, lang) }.getOrNull()?.firstOrNull { !it.hearingImpaired }
+        if (best != null) { runCatching { add(ctx, vm, player, best) }; return }
+        // None in the wanted language: translate the English ones with Claude (on the device, with the user's key).
+        if (!ClaudeTranslate.forFiles || lang == "en") return
+        val en = runCatching { search(vm, media, "en") }.getOrNull()?.firstOrNull { !it.hearingImpaired } ?: return
+        val token = vm.plexAccountToken() ?: return
+        val file = withContext(Dispatchers.IO) {
+            runCatching { HubServer.downloadSub(ctx, token, en) }.getOrNull()?.takeIf { it.extension != "ass" }?.let { ClaudeTranslate.file(it, lang) }
+        } ?: return
+        addFile(player, file, lang, "AI (Claude) · " + java.util.Locale.forLanguageTag(lang).displayLanguage)
     }
 }
 

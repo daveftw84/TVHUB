@@ -961,11 +961,13 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val matches = io { index.matchIn(list.map { it.id }, only, skip, avoid) }.getOrNull() ?: list.map { null }
         // Titles not on your Plex stay in the row too (Watch on… / Request / add to Trakt); only library-specific rows and Kid Mode keep to Plex.
         val showMissing = only == null && skip.isEmpty() && !Profiles.kids
+        // Collection first (Settings > Trakt): titles in the user's Trakt collection lead, the rest follow.
+        val owned = if (TraktAccount.signedIn && Opt.bool("trakt_collection_first", true)) io { AutoCollect.collected(getApplication()) }.getOrNull().orEmpty() else emptySet()
         return list.mapIndexedNotNull { i, t ->
             val item = matches.getOrNull(i)
             if (item == null && (!showMissing || t.poster == null)) return@mapIndexedNotNull null
             HubTitle(t.id.title, t.year.takeIf { it > 0 }?.toString().orEmpty(), item?.let { poster(it) } ?: t.poster, item, 0f, t.overview, traktId = t.id)
-        }.distinctBy { it.item?.ratingKey ?: ("t:" + it.title + it.subtitle) }.take(max)
+        }.distinctBy { it.item?.ratingKey ?: ("t:" + it.title + it.subtitle) }.sortedBy { if (it.traktId?.imdb != null && it.traktId.imdb in owned) 0 else 1 }.take(max)
     }
 
     private suspend fun plexCards(path: String, max: Int = 25): List<HubTitle> {
@@ -989,6 +991,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             if (libType !in types) return null
             val rows = ArrayList<HubRow2>()
             if (token != null) {
+                // Your Trakt collection leads (Settings > Trakt > Collection first).
+                if (Opt.bool("trakt_collection_first", true))
+                    rows += HubRow2("From Your Collection", cards(fetch("col$kind") { TraktApi.collection(key, token, kind).shuffled() }, skip = spanish, avoid = fourK), "Trakt")
                 rows += HubRow2("Recommended for You", cards(fetch("rec$kind") { TraktApi.recommended(key, token, kind, 100) }, skip = spanish, avoid = fourK), "Trakt")
                 rows += HubRow2("On Your Watchlist", cards(fetch("wl$kind") { TraktApi.watchlistTitles(key, token, kind) }, skip = spanish, avoid = fourK), "Trakt")
                 rows += HubRow2("Your Favorites", cards(fetch("fav$kind") { TraktApi.favorites(key, token, kind) }, skip = spanish, avoid = fourK), "Trakt")
@@ -2310,6 +2315,19 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Without the TV Hub catalog server (or before the list is read): asks the Plex server itself for a title and
+     * matches by IMDb id, else by name and year. Null when the server doesn't have it.
+     */
+    suspend fun findOnServer(title: String, year: Int, id: TraktId?): PlexItem? {
+        id?.let { t -> io { index.matchExternal(listOf(t)) }.getOrNull()?.firstOrNull()?.let { return it } }
+        val s = server ?: return null
+        val hits = io { PlexApi.search(s, clientId, title) }.getOrNull().orEmpty().filter { it.type == "movie" || it.type == "show" }
+        fun norm(x: String) = x.lowercase().filter { it.isLetterOrDigit() }
+        return hits.firstOrNull { id?.imdb != null && it.imdb == id.imdb }
+            ?: hits.firstOrNull { norm(it.title) == norm(title) && (year == 0 || it.year == 0 || kotlin.math.abs(it.year - year) <= 1) }
+    }
+
     /** For custom channels: Trakt titles that are on this Plex server. */
     fun onPlex(ids: List<TraktId>): List<PlexItem> = index.matchExternal(ids)
 
@@ -2358,6 +2376,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 PlexApi.reportTimeline(s, clientId, item, state, timeMs, durationMs)
             } catch (_: Throwable) {
+            }
+            // Watched to the end: count it for "add what I watch often" to the Trakt collection.
+            if (state == "stopped" && durationMs > 0 && timeMs * 100 / durationMs >= 85 && TraktAccount.signedIn) {
+                runCatching { val (imdb, tmdb) = externalIds(item); AutoCollect.finished(getApplication(), item, imdb, tmdb) }
             }
             // Scrobble to Trakt (start / pause / stop) when signed in.
             if (TraktAccount.signedIn && TraktAccount.scrobbleOn && durationMs > 0) {

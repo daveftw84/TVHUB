@@ -62,6 +62,7 @@ object LiveTranslate {
         if (clean.isEmpty() || to == "off") return text
         val k = "$to|$clean"
         synchronized(cache) { cache[k] }?.let { return it }
+        if (ClaudeTranslate.forLines) ClaudeTranslate.line(clean, to)?.let { synchronized(cache) { cache[k] = it }; return it }
         val out = (if (!mlkitBroken) runCatching { mlkit(clean, to) }.onFailure { mlkitBroken = true }.getOrNull() else null)
             ?: runCatching { libre(clean, to) }.getOrNull() ?: return text
         synchronized(cache) { cache[k] = out }

@@ -71,7 +71,7 @@ object Assistant {
             "required" to listOf("title"))
         listOf(
             tool("navigate", "Open a screen in TV Hub.", mapOf(
-                "screen" to prop("string", "Where to go", mapOf("enum" to listOf("home", "live", "guide", "library", "trakt", "youtube", "music", "games", "sports", "settings")))), listOf("screen")),
+                "screen" to prop("string", "Where to go", mapOf("enum" to listOf("home", "live", "guide", "library", "trakt", "youtube", "music", "games", "sports", "recordings", "files", "web", "settings")))), listOf("screen")),
             tool("search_media", "Search the user's Plex libraries (and Live TV channel names). Returns rating keys, titles, years, types and whether watched.",
                 mapOf("query" to prop("string", "Title or words to search")), listOf("query")),
             tool("play_plex", "Play something from Plex. For a show, mode next_episode plays the next unwatched episode (use it for 'binge'); resume continues; start plays from the beginning; a season/episode can be given.",
@@ -112,12 +112,27 @@ object Assistant {
             tool("restart_player", "Restart TV Hub's player so changed player settings take effect, coming back to the same channel (Live TV) or the library. Takes a few seconds.",
                 mapOf("screen" to prop("string", "Where to come back", mapOf("enum" to listOf("live", "library")))), emptyList()),
             tool("whats_on", "What the user is watching or listening to right now, and their Continue Watching.", emptyMap(), emptyList()),
+            tool("network_check", "Network check: compares the internet provider's DNS with Cloudflare DNS (1.1.1.1) for the IPTV/Plex server, tries connecting straight to it, and measures speed to Cloudflare and to the stream. Returns a verdict: whether turning on Cloudflare DNS fixes it, whether a VPN is needed, or neither. Use it for 'channels won't load', 'will 1.1.1.1 help', 'do I need a VPN', and with diagnose_playback for buffering.",
+                mapOf("host" to prop("string", "A server or link to check (optional; default: the active playlist's server and the Plex server)")), emptyList()),
+            tool("my_channel", "The user's own TV channels that play on a schedule like real TV (My Channels). create: make one from sources; add_source; list; watch (start one); delete. Source kinds: plex_genre (value = genre name, e.g. Horror), plex_studio (studio or network, e.g. Pixar, NBC), plex_collection (collection name), plex_library (library name), plex_language (language code, e.g. es), plex_title (a show or movie title), trakt_watchlist, trakt_collection, trakt_list (list name), youtube_channel (name or link), youtube_playlist (link), youtube_search (words), live (live channel or group name contains).",
+                mapOf("action" to prop("string", "What to do", mapOf("enum" to listOf("create", "add_source", "list", "watch", "delete"))),
+                    "name" to prop("string", "Channel name"),
+                    "sources" to JsonValue.from(mapOf("type" to "array", "description" to "Sources for create/add_source", "items" to mapOf("type" to "object",
+                        "properties" to mapOf("kind" to mapOf("type" to "string", "description" to "Source kind"),
+                            "value" to mapOf("type" to "string", "description" to "Name, link, words or code")), "required" to listOf("kind")))),
+                    "shuffle" to prop("boolean", "Shuffle titles (default true)")), listOf("action")),
+            tool("twitch", "Twitch: find live streams (by channel name or game) and open one in the Twitch app. Needs Twitch keys in Settings > Services.",
+                mapOf("query" to prop("string", "Channel or game; empty = top live streams"), "open" to prop("boolean", "Open the best match now")), emptyList()),
+            tool("open_web", "Open a web page (or search words) in TV Hub's web browser.", mapOf("url" to prop("string", "Link or search words")), listOf("url")),
+            tool("addon_streams", "Find streams for a movie or episode in the user's Stremio add-ons (by IMDb id) and open the page listing them.",
+                mapOf("title" to prop("string", "Movie or show title"), "imdb" to prop("string", "IMDb id like tt0111161 (optional; found from the title otherwise)"),
+                    "type" to prop("string", "movie or series", mapOf("enum" to listOf("movie", "series")))), listOf("title")),
         )
     }
 
     private const val SYSTEM = "You are TV Hub's assistant, living inside a TV app (Android TV / Fire TV / phones). You can act in the app with tools: " +
         "play from the user's Plex, find and play Live TV (including several channels side by side), play YouTube and music, run party mode as the DJ, " +
-        "set reminders, recordings and series recordings for Live TV, download favorite shows automatically, answer technical questions about TV Hub and the services it uses, change any setting, diagnose buffering and fix it, make and edit Trakt lists and self-updating playlists, change Home rows, move between screens, and look after Kid Mode for parents (e.g. 'start Kid Mode with only PBS' = kid_mode start with value PBS). " +
+        "set reminders, recordings and series recordings for Live TV, make the user's own TV channels from anything (my_channel), check the network (Cloudflare DNS vs VPN), open Twitch, web pages and add-on streams, download favorite shows automatically, answer technical questions about TV Hub and the services it uses, change any setting, diagnose buffering and fix it, make and edit Trakt lists and self-updating playlists, change Home rows, move between screens, and look after Kid Mode for parents (e.g. 'start Kid Mode with only PBS' = kid_mode start with value PBS). " +
         "Use web search for facts you aren't sure of (cast, release dates, sports schedules, news). Prefer doing over asking: when the request is clear, " +
         "act, then say briefly what you did. If several matches are equally likely, pick the best one and mention the others. Keep replies short; " +
         "they're read on a TV. Content only plays through the user's own accounts (their Plex sign-in, their channels); never offer other sources. " +

@@ -96,6 +96,13 @@ fun SettingsScreen(live: LiveViewModel) {
                 SPage.TRAKT -> {
                     TraktAccountSection(scope)
                     Spacer(Modifier.height(12.dp))
+                    SettingsCard {
+                        SwitchRow("Add what I watch often to my collection", AutoCollect.KEY, true,
+                            "A movie watched twice or a show after 3 episodes goes into your Trakt collection. Anything you remove stays removed.")
+                        SettingsDivider()
+                        SwitchRow("Collection first", "trakt_collection_first", true, "Titles in your Trakt collection come first in rows and search; everything else still shows after.")
+                    }
+                    Spacer(Modifier.height(12.dp))
                     var id by remember { mutableStateOf(AppPrefs(ctx).traktClientId) }
                     OutlinedTextField(value = id, onValueChange = { id = it; AppPrefs(ctx).traktClientId = it.trim() }, singleLine = true,
                         label = { Text("Trakt Client ID (only if none is built in)") }, modifier = Modifier.fillMaxWidth())

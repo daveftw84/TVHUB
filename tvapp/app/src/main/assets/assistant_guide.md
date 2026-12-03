@@ -7,7 +7,7 @@ Music and their games. It doesn't provide channels, movies or games itself.
 ## Menus
 Home (rows mixed from Plex, Trakt, Live TV, apps), Live TV (full-screen like a cable box: ◀ opens the channel list,
 OK shows info), Guide (TV guide grid), Library (Plex, Netflix style; the Trakt page), YouTube, Music, Sports, Games,
-Recordings, Settings, Ask (this assistant). The side menu items can be hidden in Settings > App preferences.
+Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can be hidden in Settings > App preferences.
 
 ## Sign-ins
 - Plex: Library > Sign in shows a 4-letter code and a QR code: open plex.tv/link on a phone, enter the code. Plex Home
@@ -47,9 +47,40 @@ Recordings, Settings, Ask (this assistant). The side menu items can be hidden in
   (ML Kit) or by the server's LibreTranslate on Fire TV (no Google services there).
 - AI dub: Plex audio spoken in another language by the server (Whisper + LibreTranslate + Piper); video starts after
   about a minute of voice is ready.
-- Spanish mode (Settings > Modo Español): Spanish channels and groups first, Spanish Plex libraries and titles with
-  Spanish audio first and played in Spanish, Spanish subtitles (online or AI) for everything else; live TV not in
-  Spanish gets Spanish subtitles automatically or only when asked. Works with Kid Mode.
+- Language modes (Settings > Player Behavior > Language mode): Spanish, Indian (pick Hindi, Tamil, Telugu, Malayalam,
+  Kannada, Bengali, Punjabi, Marathi, Gujarati) or Asian (Korean, Chinese, Thai, Japanese). The mode's channels and
+  groups first, its Plex libraries and titles with that audio first and played in that language, subtitles in that
+  language (online, or translated) for everything else; live TV in other languages gets subtitles automatically or
+  when asked. The mode's streaming apps (ViX; YuppTV, JioHotstar, ZEE5, Sony LIV; Viki, iQIYI, WeTV) lead the
+  Streaming Apps row. Works with Kid Mode. The whole interface is in Spanish when App language is Spanish or Auto
+  with Spanish mode.
+- Free public channels (iptv-org, the same open list Famelack shows): with a language mode on, free-to-air channels
+  in that language are added as "Free · <language>" groups; when a playlist channel is down, TV Hub tries the same
+  channel from the free list. Switch: "Free public channels as a backup".
+- Translation engine (Settings > Player Behavior): Automatic, On the device, or Claude. Claude uses the user's
+  Anthropic key directly from the device (no server): when no subtitle exists in the wanted language, an English one
+  is translated whole; with "Claude" live captions are translated line by line too (slower than on-device).
+
+## More sources
+- Video player (Settings > Player Behavior): TV Hub's own, Ask each time, VLC, Nova Video Player, Just (Video) Player,
+  MX Player. Used for Plex, add-on streams and files; "Use that player for Live TV too" for channels.
+- Files (side menu): Recordings, Downloads and folders the user adds (USB, device storage). Play, play in another
+  player, open with, rename, delete, folder sizes, free space.
+- Web (side menu): a browser with bookmarks (Famelack TV, Pluto TV, Tubi, Plex free, Twitch, Google), full-screen video.
+- Add-ons (Library > 🧩 Add-ons): Stremio add-ons by link (…/manifest.json or stremio://). Catalog rows, search, and
+  streams for titles not on Plex ("Streams from add-ons" on Home cards). Only direct web streams play, no torrents.
+- Twitch: Settings > Services > Twitch (Client ID + Secret from dev.twitch.tv/console). "Live on Twitch" row on Home;
+  streams open in the Twitch app or twitch.tv.
+- Anime (Library > 🎌 Anime): AniList trending, this season, popular, top rated, search; Find on Plex, Crunchyroll.
+- Fanart.tv: Settings > Services, personal API key; title logos and backgrounds when Plex has none.
+- My Channels (Library > 📺 My Channels, Home row): the user's own TV channels from Plex libraries, genres,
+  studios/networks, collections, a language, Trakt watchlist/collection/lists, YouTube channels/playlists/searches,
+  and live channels. They play on a schedule like real TV (tuning in lands mid-show); ▲▼ changes channel.
+- Trakt collection (Settings > Trakt): "Collection first" puts collected titles first (and a From Your Collection
+  row); "Add what I watch often" adds a movie watched twice or a show after 3 episodes; titles the user removes are
+  never added again. Titles not on Plex still show, with add-to-watchlist/collection, Request and Watch on….
+- Without the TV Hub server, TV Hub reads the Plex library at start (in memory) and asks the Plex server directly
+  when a title isn't matched.
 
 ## Kid Mode
 Kids profiles (Settings > Profiles) see only kids content: live channels with kids words in the name/group, Plex
@@ -68,7 +99,9 @@ Settings > App Behavior > Game server sets the address; the others default to th
 - Real time live streams: tiny buffer, lowest delay; only for fast, steady connections.
 - Auto stream reconnect: reloads after 5 s of buffering.
 - Force HLS (Xtream Codes): HLS (.m3u8) instead of MPEG-TS; some providers' HLS is steadier.
-- Cloudflare DNS: helps when the internet provider's DNS is slow or blocks the provider.
+- Cloudflare DNS (1.1.1.1): helps when the internet provider's DNS is slow or blocks the provider. network_check
+  tells whether it will fix a problem, or whether a VPN is needed (the provider cuts connections to the server, or
+  throttles it), or neither (slow Wi-Fi: DNS and VPN don't add speed).
 - Video decoder: hardware (default) or software first (some cheap boxes stutter on certain streams).
 - Tunneled playback: smoother on Shield/Fire TV; turn off if no picture or subtitles break.
 - Most player settings apply after the player restarts (the assistant can restart it on the same channel).

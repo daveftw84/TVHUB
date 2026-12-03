@@ -47,6 +47,14 @@ object Net {
         base.newBuilder().dns(dns).build()
     }
 
+    /** Cloudflare (1.1.1.1) DNS answer only, no fallback: for the network check. */
+    fun cloudflareLookup(host: String): List<InetAddress> = DnsOverHttps.Builder().client(base)
+        .url(okhttp3.HttpUrl.Builder().scheme("https").host("cloudflare-dns.com").addPathSegment("dns-query").build())
+        .bootstrapDnsHosts(listOf("1.1.1.1", "1.0.0.1").map { InetAddress.getByName(it) }).build().lookup(host)
+
+    /** A client that skips DNS and connects to [ip] for every host: tells DNS problems from blocked connections. */
+    fun pinned(ip: InetAddress): OkHttpClient = base.newBuilder().dns { listOf(ip) }.connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build()
+
     val cloudflareOn: Boolean get() = try { Opt.bool(CLOUDFLARE, false) } catch (_: Exception) { false }
 
     /** The client to use now (Cloudflare DNS when it's turned on). */

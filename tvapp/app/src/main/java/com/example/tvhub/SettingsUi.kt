@@ -345,6 +345,9 @@ fun PlayerBehaviorSettings() {
         SettingsDivider()
         SwitchRow("Subtitle background", Opt.SUB_BG, true, "A dark box behind subtitles and captions")
         SettingsDivider()
+        ChoiceRow("Translation engine", ClaudeTranslate.ENGINE, "auto", ClaudeTranslate.engines,
+            note = "Claude uses your Anthropic key (Settings > App Behavior > AI) straight from this device, no server: whole subtitle files are translated when none exist in your language. Automatic uses Claude for files and the on-device translator for live captions (faster).")
+        SettingsDivider()
         ChoiceRow("AI dub (voice) to", "ai_dub", "off", AiDub.languages,
             note = "Plex movies and shows are spoken in this language by an AI voice, made on your TV Hub server as you watch. The video starts after about a minute of voice is ready. Needs your game server (or the address below) running the dubbing service.")
         SettingsDivider()

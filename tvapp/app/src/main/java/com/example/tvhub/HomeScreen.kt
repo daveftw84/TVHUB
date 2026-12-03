@@ -1087,7 +1087,12 @@ private fun ago(ms: Long): String {
 
 /** For titles that aren't in your Plex library: poster, year and overview. */
 @Composable
-private fun TitleInfoDialog(t: HubTitle, plex: PlexViewModel, onOpen: (PlexItem) -> Unit, onClose: () -> Unit) {
+private fun TitleInfoDialog(t0: HubTitle, plex: PlexViewModel, onOpen: (PlexItem) -> Unit, onClose: () -> Unit) {
+    // Not matched yet: ask the Plex server directly (works without the TV Hub catalog server).
+    var t by remember(t0) { mutableStateOf(t0) }
+    if (t0.item == null) LaunchedEffect(t0) {
+        plex.findOnServer(t0.title, t0.subtitle.take(4).toIntOrNull() ?: 0, t0.traktId)?.let { t = t0.copy(item = it) }
+    }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(t.title) },

@@ -8,6 +8,54 @@
   "note": "Plex titles are limited to G / TV-Y / TV-G … up to the age you pick. Unrated titles are hidden."
  },
  {
+  "section": "Language mode",
+  "title": "Language mode",
+  "kind": "choice",
+  "key": "lang_mode",
+  "default": "LangMode.setting",
+  "choices": {
+   "off": "Off",
+   "es": "Spanish (Modo Español)",
+   "in": "Indian",
+   "asia": "Asian"
+  },
+  "note": "That language's live channels and groups first, Plex titles with that audio first and played in it, its subtitles (online or AI-translated) for everything else, free public channels in that language as a backup, and the region's streaming apps first. Spanish mode also shows the app in Spanish."
+ },
+ {
+  "section": "Language mode",
+  "title": "Indian mode language",
+  "kind": "choice",
+  "key": "lang_mode_in",
+  "default": "hi"
+ },
+ {
+  "section": "Language mode",
+  "title": "Asian mode language",
+  "kind": "choice",
+  "key": "lang_mode_asia",
+  "default": "ko"
+ },
+ {
+  "section": "Language mode",
+  "title": "Live TV in other languages",
+  "kind": "choice",
+  "key": "lang_live_subs",
+  "default": "auto",
+  "choices": {
+   "auto": "Subtitles in my language automatically (AI translated)",
+   "ask": "Only when I turn on subtitles"
+  },
+  "note": "Live captions are translated on the device (Google), with your Claude key, or by your server's LibreTranslate."
+ },
+ {
+  "section": "Language mode",
+  "title": "Free public channels as a backup",
+  "kind": "switch",
+  "key": "lang_free_channels",
+  "default": "true",
+  "subtitle": "Public, free-to-air channels in the mode's language (iptv-org), and a stand-in when a channel is missing or down"
+ },
+ {
   "section": "Library & Cards",
   "title": "Show ratings on cards",
   "kind": "switch",
@@ -84,6 +132,22 @@
   "key": "epg_offset_s",
   "default": "0",
   "choices_from": "(-12..12).map { h -> h.toString() to if (h == 0) \"None\" else (if (h > 0) \"+$h\" else \"$h\") + \" hours\" }"
+ },
+ {
+  "section": "App preferences",
+  "title": "Add what I watch often to my collection",
+  "kind": "switch",
+  "key": "trakt_auto_collect",
+  "default": "true",
+  "subtitle": "A movie watched twice or a show after 3 episodes goes into your Trakt collection. Anything you remove stays removed."
+ },
+ {
+  "section": "App preferences",
+  "title": "Collection first",
+  "kind": "switch",
+  "key": "trakt_collection_first",
+  "default": "true",
+  "subtitle": "Titles in your Trakt collection come first in rows and search; everything else still shows after."
  },
  {
   "section": "Media Player",
@@ -221,6 +285,22 @@
  },
  {
   "section": "Player Behavior",
+  "title": "Video player",
+  "kind": "choice",
+  "key": "external_player",
+  "default": "off",
+  "note": "Plex, Stremio and your own files open in VLC, Nova, Just (Video) Player or MX Player when one is picked here (install it first)."
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Use that player for Live TV too",
+  "kind": "switch",
+  "key": "external_player_live",
+  "default": "false",
+  "subtitle": "Channels you pick open in the other player"
+ },
+ {
+  "section": "Player Behavior",
   "title": "Auto stream reconnect",
   "kind": "switch",
   "key": "live_reconnect",
@@ -269,6 +349,14 @@
   "key": "sub_bg",
   "default": "true",
   "subtitle": "A dark box behind subtitles and captions"
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Translation engine",
+  "kind": "choice",
+  "key": "translate_engine",
+  "default": "auto",
+  "note": "Claude uses your Anthropic key (Settings > App Behavior > AI) straight from this device, no server: whole subtitle files are translated when none exist in your language. Automatic uses Claude for files and the on-device translator for live captions (faster)."
  },
  {
   "section": "Player Behavior",
@@ -497,27 +585,6 @@
    "close": "Close screen",
    "none": "Nothing"
   }
- },
- {
-  "section": "Modo Español",
-  "title": "Spanish mode",
-  "kind": "switch",
-  "key": "spanish_mode",
-  "default": "false",
-  "subtitle": "Spanish channels, movies and shows first; Spanish audio by default",
-  "note": "Live TV: Spanish channels and groups at the top. Plex: Spanish libraries and titles with a Spanish audio track first, playing in Spanish. Anything without Spanish audio gets Spanish subtitles (found online or AI-translated). Works with Kid Mode."
- },
- {
-  "section": "Modo Español",
-  "title": "Live TV not in Spanish",
-  "kind": "choice",
-  "key": "spanish_live_subs",
-  "default": "auto",
-  "choices": {
-   "auto": "Spanish subtitles automatically (AI translated)",
-   "ask": "Only when I turn on subtitles"
-  },
-  "note": "Live captions are translated to Spanish on the device (or by your server's LibreTranslate on Fire TV)."
  },
  {
   "section": "Languages and auto-play",

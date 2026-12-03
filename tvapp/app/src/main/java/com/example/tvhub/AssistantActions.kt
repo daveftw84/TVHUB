@@ -230,6 +230,99 @@ fun assistantActions(
             if (url == null) "Nothing is playing. Start the channel or video that buffers, then ask again." else PlaybackDoctor.diagnose(ctx, url)
         }
 
+        "network_check" -> withContext(Dispatchers.IO) {
+            val url = live.current?.url ?: plex.playing?.let { plex.streamUrl(it) }
+            NetDoctor.check(ctx, plex, input.optString("host").ifBlank { null }, url)
+        }
+
+        "my_channel" -> {
+            MyChannels.load()
+            val name = input.optString("name").trim()
+            fun find() = MyChannels.all.firstOrNull { norm(it.name) == norm(name) } ?: MyChannels.all.firstOrNull { norm(it.name).contains(norm(name)) && name.isNotEmpty() }
+            suspend fun resolve(): List<MyChannels.Source> = withContext(Dispatchers.IO) {
+                val arr = input.optJSONArray("sources") ?: org.json.JSONArray()
+                val libs = plex.libraries.filter { it.type == "movie" || it.type == "show" }
+                val srv = plex.server
+                (0 until arr.length()).map { arr.getJSONObject(it) }.flatMap { o ->
+                    val v = o.optString("value").trim()
+                    when (o.optString("kind")) {
+                        "plex_genre" -> if (srv == null) emptyList() else libs.flatMap { l -> PlexApi.genres(srv, plex.clientId, l.id)
+                            .filter { norm(it.title) == norm(v) }.map { MyChannels.Source("plex", it.path, "${l.title}: ${it.title}") } }
+                        "plex_studio" -> if (srv == null) emptyList() else libs.flatMap { l -> PlexApi.directories(srv, plex.clientId, "/library/sections/${l.id}/studio")
+                            .filter { norm(it.second).contains(norm(v)) }.take(3).map { (_, t) ->
+                                MyChannels.Source("plex", "/library/sections/${l.id}/all?studio=" + java.net.URLEncoder.encode(t, "UTF-8"), "${l.title}: $t") } }
+                        "plex_collection" -> libs.flatMap { l -> plex.listing("/library/sections/${l.id}/collections", 300)
+                            .filter { norm(it.title).contains(norm(v)) }.map { c -> MyChannels.Source("plex", "/library/collections/${c.ratingKey}/children", "${l.title}: ${c.title}") } }
+                        "plex_library" -> libs.filter { norm(it.title).contains(norm(v)) || v.isEmpty() }.map { MyChannels.Source("plex", "/library/sections/${it.id}/all", it.title) }
+                        "plex_language" -> libs.map { MyChannels.Source("plex_lang", "${it.id}|${v.lowercase().take(2)}", "${it.title} in $v") }
+                        "plex_title" -> plex.quickSearch(v).filter { it.type == "show" || it.type == "movie" }.take(1).map {
+                            MyChannels.Source("plex", if (it.type == "show") "/library/metadata/${it.ratingKey}/allLeaves" else "/library/metadata/${it.ratingKey}", it.title) }
+                        "trakt_watchlist" -> listOf(MyChannels.Source("trakt_watchlist", "", "Trakt watchlist"))
+                        "trakt_collection" -> listOf(MyChannels.Source("trakt_collection", "", "Trakt collection"))
+                        "trakt_list" -> TraktAccount.token(ctx)?.let { tk -> TraktApi.myLists(TraktAccount.clientId(ctx), tk).filter { norm(it.name).contains(norm(v)) }
+                            .take(1).map { MyChannels.Source("trakt_list", it.id, "Trakt list: ${it.name}") } }.orEmpty()
+                        "youtube_channel" -> if (v.startsWith("http")) listOf(MyChannels.Source("yt_channel", v, "YouTube channel"))
+                            else YouTube.search(v).second.take(1).map { MyChannels.Source("yt_channel", it.url, "YouTube: ${it.name}") }
+                        "youtube_playlist" -> listOf(MyChannels.Source("yt_playlist", v, "YouTube playlist"))
+                        "youtube_search" -> listOf(MyChannels.Source("yt_search", v, "YouTube: $v"))
+                        "live" -> listOf(MyChannels.Source("live", v, "Live: $v"))
+                        else -> emptyList()
+                    }
+                }
+            }
+            when (input.optString("action")) {
+                "list" -> if (MyChannels.all.isEmpty()) "No channels yet." else MyChannels.all.joinToString("\n") { d -> d.name + ": " + d.sources.joinToString { it.label } }
+                "create" -> {
+                    if (name.isEmpty()) throw IllegalArgumentException("Give the channel a name.")
+                    val src = resolve()
+                    if (src.isEmpty()) "Couldn't find any of those sources (check the names; Plex sources need Plex signed in)."
+                    else {
+                        val d = MyChannels.quick(name, src).let { if (input.has("shuffle")) it.copy(shuffle = input.optBoolean("shuffle")).also { c -> MyChannels.upsert(c) } else it }
+                        "Made the channel ${d.name} from: ${src.joinToString { it.label }}. It's in Library > My Channels and on Home."
+                    }
+                }
+                "add_source" -> {
+                    val d = find() ?: throw IllegalArgumentException("No channel called $name.")
+                    val src = resolve()
+                    MyChannels.upsert(d.copy(sources = (d.sources + src).distinctBy { it.kind + it.value }))
+                    "Added ${src.joinToString { it.label }.ifEmpty { "nothing (not found)" }} to ${d.name}."
+                }
+                "delete" -> { val d = find() ?: throw IllegalArgumentException("No channel called $name."); MyChannels.remove(d.id); "Deleted ${d.name}." }
+                "watch" -> {
+                    val d = find() ?: MyChannels.all.firstOrNull() ?: throw IllegalArgumentException("No channels yet.")
+                    MyChannels.pendingWatch = d; plex.showChannels = true; go("library")
+                    "Tuning to ${d.name}."
+                }
+                else -> "Unknown action."
+            }
+        }
+
+        "twitch" -> withContext(Dispatchers.IO) {
+            if (!Twitch.configured) return@withContext "Twitch needs a Client ID and Secret in Settings > Services > Twitch (free at dev.twitch.tv/console)."
+            val q = input.optString("query").trim()
+            val l = if (q.isEmpty()) Twitch.top(null, 15) else Twitch.search(q)
+            if (l.isEmpty()) return@withContext "No live streams found for $q."
+            if (input.optBoolean("open")) withContext(Dispatchers.Main) { Twitch.open(ctx, l.first().login) }
+            (if (input.optBoolean("open")) "Opened ${l.first().name}. " else "") + "Live: " + l.take(10).joinToString("; ") { "${it.name} (${it.game}, ${it.viewers} watching): ${it.title.take(60)}" }
+        }
+
+        "open_web" -> {
+            Browser.pending = Browser.address(input.optString("url")); go("web")
+            "Opened ${Browser.pending ?: "the page"} in the browser."
+        }
+
+        "addon_streams" -> {
+            val title = input.optString("title")
+            val type = input.optString("type").ifEmpty { "movie" }
+            val imdb = input.optString("imdb").ifBlank { null } ?: withContext(Dispatchers.IO) {
+                runCatching { Stremio.addons().firstOrNull { a -> a.catalogs.any { it.search && it.type == type } }?.let { a ->
+                    Stremio.catalog(a, a.catalogs.first { it.search && it.type == type }, title).firstOrNull()?.id } }.getOrNull()
+            } ?: return@assistantActions "Couldn't find $title in the add-ons' catalogs."
+            if (Stremio.urls().size < 2) return@assistantActions "No streaming add-ons installed yet: add one in Library > Add-ons."
+            plex.addonTitle = Stremio.Meta(imdb, type, title, null); go("home")
+            "Opened $title with the streams from the add-ons."
+        }
+
         "restart_player" -> {
             val a = CastHub.activity?.get() ?: throw IllegalStateException("Open TV Hub on screen first.")
             val tab = if (input.optString("screen") == "library") "LIBRARY" else "LIVE"
