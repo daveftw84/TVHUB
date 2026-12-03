@@ -272,6 +272,23 @@ fun HomeScreen(
             }
         }
 
+        // My Channels: the user's own channels with what's on now.
+        if (MyChannels.all.isNotEmpty()) item {
+            HubRow("My Channels") {
+                items(MyChannels.all, key = { "mc:" + it.id }) { d ->
+                    var now by remember(d.id) { mutableStateOf<MyChannels.Slot?>(null) }
+                    LaunchedEffect(d.id) { now = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { MyChannels.slots(ctx, plex, MyChannels.liveSource(), d).let { l -> l.getOrNull(MyChannels.now(d, l).first) } }.getOrNull() } }
+                    Column(Modifier.width(if (tv) 220.dp else 170.dp).focusRing(CardShape, 1.06f).clip(CardShape).background(Color(0xFF1E1F24))
+                        .clickable { MyChannels.pendingWatch = d; plex.showChannels = true; onGoTab("LIBRARY") }) {
+                        AsyncImage(model = now?.thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                        Text("📺 " + d.name, maxLines = 1, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                        Text(now?.let { it.title + " · " + it.sub } ?: "…", maxLines = 1, style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFAAAAAA), modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 4.dp))
+                    }
+                }
+            }
+        }
         // Live on Twitch (with the user's Twitch app keys).
         if (show(HomeCategory.STREAMING) && !Profiles.kids && Twitch.configured) item {
             var lives by remember { mutableStateOf<List<Twitch.Live>>(emptyList()) }
@@ -874,7 +891,7 @@ private fun HubRow(
     }
 }
 
-private val CardShape = RoundedCornerShape(8.dp)
+internal val CardShape = RoundedCornerShape(8.dp)
 
 @Composable
 private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {

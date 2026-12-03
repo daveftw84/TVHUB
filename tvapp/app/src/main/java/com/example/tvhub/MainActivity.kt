@@ -13,6 +13,7 @@ class MainActivity : ComponentActivity() {
         Profiles.load(this)
         Kids.load(this)
         Ui.load(this)
+        MyChannels.load()
         if (intent?.getBooleanExtra("profile_chosen", false) == true) Profiles.chosen = true
         Downloads.load(this)
         MusicPlayer.init(this)

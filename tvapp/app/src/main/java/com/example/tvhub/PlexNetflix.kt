@@ -45,6 +45,7 @@ fun NetflixHome(vm: PlexViewModel) {
     if (vm.showMyFiles) { MyFilesScreen { vm.showMyFiles = false }; return }
     if (vm.showAddons) { StremioScreen(vm) { vm.showAddons = false }; return }
     if (vm.showAnime) { AnimeScreen(vm) { vm.showAnime = false }; return }
+    if (vm.showChannels) { MyChannelsScreen(vm) { vm.showChannels = false }; return }
     val tv = rememberIsTv()
     LaunchedEffect(vm.server, TraktAccount.signedIn) {
         if (vm.hubContinue.isEmpty() && vm.hubSections.isEmpty()) vm.loadHub()
@@ -235,6 +236,7 @@ private fun CategoryPills(vm: PlexViewModel) {
         item { Pill("Trakt") { vm.openTrakt() } }
         item { Pill("🔍 Search") { vm.openSearch() } }
         item { Pill("📁 My files") { vm.showMyFiles = true } }
+        item { Pill("📺 My Channels") { vm.showChannels = true } }
         if (!Profiles.kids) item { Pill("🎌 Anime") { vm.showAnime = true } }
         if (!Profiles.kids) item { Pill("🧩 Add-ons") { vm.showAddons = true } }
     }

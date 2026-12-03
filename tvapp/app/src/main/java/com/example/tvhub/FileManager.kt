@@ -43,7 +43,7 @@ object FileManager {
 
     fun roots(ctx: Context): List<Root> {
         val own = listOfNotNull(
-            Root("Recordings", DocumentFile.fromFile(RecorderService.dir(ctx))),
+            Root("Recordings", DocumentFile.fromFile(Recorder.dir(ctx))),
             ctx.getExternalFilesDir(Environment.DIRECTORY_MOVIES)?.let { Root("Downloads", DocumentFile.fromFile(it)) },
         )
         val added = MyFiles.folders(ctx).mapNotNull { u -> DocumentFile.fromTreeUri(ctx, u)?.let { Root(it.name ?: "Folder", it, u) } }

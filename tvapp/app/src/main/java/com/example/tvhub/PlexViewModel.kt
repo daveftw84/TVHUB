@@ -773,6 +773,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     /** Stremio add-ons screen, and a title opened there from elsewhere (Home's "not on Plex" card). */
     var showAddons by mutableStateOf(false)
     var showAnime by mutableStateOf(false)
+    var showChannels by mutableStateOf(false)
     var addonTitle by mutableStateOf<Stremio.Meta?>(null)
 
     /** Recently added titles per library, for the Netflix-style Library home. */
@@ -2307,6 +2308,15 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             is PlexScreen.Grid -> startGrid(top.path, false)
             else -> {}
         }
+    }
+
+    /** For custom channels: Trakt titles that are on this Plex server. */
+    fun onPlex(ids: List<TraktId>): List<PlexItem> = index.matchExternal(ids)
+
+    /** For custom channels: a Plex listing (blocking, up to [max] items). */
+    fun listing(path: String, max: Int = 500): List<PlexItem> {
+        val s = server ?: return emptyList()
+        return runCatching { PlexApi.page(s, clientId, path, 0, max).items }.getOrDefault(emptyList())
     }
 
     fun streamUrl(item: PlexItem): String? =

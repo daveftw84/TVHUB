@@ -894,6 +894,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     // Last, so every property above is ready before the first load (it uses several of them).
     init {
         FreeChannels.onChange = { reload() }
+        MyChannels.liveSource = { allChannels }
         reload()
         // Series recordings: look for new airings every hour (the guide grows as days pass).
         viewModelScope.launch { while (true) { delay(HOUR); runCatching { SeriesRecordings.apply(getApplication(), this@LiveViewModel) } } }

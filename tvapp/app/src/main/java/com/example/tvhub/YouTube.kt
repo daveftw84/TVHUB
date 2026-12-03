@@ -177,6 +177,19 @@ object YouTube {
             best(info.banners), info.description, videos)
     }
 
+    /** A playlist's videos (first page, up to ~100). */
+    fun playlist(url: String): List<TubeVideo> {
+        init()
+        val info = org.schabi.newpipe.extractor.playlist.PlaylistInfo.getInfo(yt, url)
+        val out = info.relatedItems.mapNotNull { toVideo(it) }.toMutableList()
+        var page = info.nextPage
+        while (page != null && out.size < 100) {
+            val more = runCatching { org.schabi.newpipe.extractor.playlist.PlaylistInfo.getMoreItems(yt, url, page) }.getOrNull() ?: break
+            out += more.items.mapNotNull { toVideo(it) }; page = more.nextPage
+        }
+        return out
+    }
+
     fun stream(url: String): StreamInfo {
         init()
         return StreamInfo.getInfo(yt, url)
