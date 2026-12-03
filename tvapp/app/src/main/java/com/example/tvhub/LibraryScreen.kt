@@ -1466,6 +1466,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
             addListener(LangMode.listener(this, live = false))
             PlaybackDoctor.attach(this)
             SceneContext.attach(this); SceneContext.plexPlayer = this
+            Upscale.attach(context, this)
             // Resume (Settings > V.O.D): automatically, after asking, or never.
             val resumable = media.viewOffset > 0 && (media.duration == 0L || media.viewOffset < media.duration * 0.95)
             val resumeMode = Opt.str(Opt.VOD_RESUME, "dialog")

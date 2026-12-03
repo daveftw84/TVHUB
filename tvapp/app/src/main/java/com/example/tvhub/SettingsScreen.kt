@@ -121,6 +121,18 @@ fun SettingsScreen(live: LiveViewModel) {
                         SettingsDivider()
                         SwitchRow("Real time live streams", "realtime_live", false, "Will reduce loading time and delay of the stream (next start)")
                         SettingsDivider()
+                        ChoiceRow("Video upscaling", Upscale.KEY, "off", listOf("off" to "Off", "fsr" to "AMD FSR 1 (upscale + sharpen)"),
+                            note = "Upscales movies, shows and live TV to your screen's resolution on the graphics chip (FSR 1, works on any device; best on a Shield). " +
+                                "Turns off tunneled playback. DLSS and FSR 4 need PC graphics cards, so they aren't available on TV devices. Applies to the next video.")
+                        SettingsDivider()
+                        ChoiceRow("Upscaling sharpness", Upscale.SHARP, "0.2", listOf("0" to "Maximum", "0.2" to "High (default)", "0.5" to "Medium", "1" to "Low", "2" to "Soft"))
+                        SettingsDivider()
+                        if (android.os.Build.MODEL.contains("SHIELD", true)) {
+                            MenuRow("✨", "Shield AI-enhanced upscaling") {
+                                runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            }
+                            SettingsDivider()
+                        }
                         var ua by remember { mutableStateOf(Opt.str("user_agent", "")) }
                         Column(Modifier.padding(horizontal = 22.dp, vertical = 12.dp)) {
                             Text("Set User-Agent", style = MaterialTheme.typography.titleMedium)

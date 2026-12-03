@@ -52,7 +52,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Tunneled playback: video goes straight to the TV's video hardware (smoother on Shield / Fire TV).
         val selector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(app).apply {
-            parameters = buildUponParameters().setTunnelingEnabled(Opt.bool("tunneling", false)).build()
+            parameters = buildUponParameters().setTunnelingEnabled(Opt.bool("tunneling", false) && !Upscale.on).build()
         }
         return ExoPlayer.Builder(app, renderers).setLoadControl(load).setMediaSourceFactory(sources).setTrackSelector(selector).build().apply {
             // Settings > Player Behavior: pick the surround (5.1) audio track when there is one.
@@ -68,6 +68,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             addListener(LangMode.listener(this, live = true))
             PlaybackDoctor.attach(this)
             SceneContext.attach(this)
+            Upscale.attach(getApplication(), this)
             addListener(object : androidx.media3.common.Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) { onState(state) }
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
