@@ -330,6 +330,11 @@ fun GeneralSettings(live: LiveViewModel) {
             Opt.set("playlist_interval", it.toInt())
         }
         SettingsDivider()
+        SwitchRow("Refresh every hour, on the hour", LiveViewModel.HOURLY, true, "1:00, 2:00, 3:00... so event channel names stay current",
+            note = "Event channels (\"NFL 04: Chiefs vs Bills\") change their names during the day. At the top of every hour TV Hub downloads the channel list again in the background. What you're watching keeps playing.") {
+            live.startHourly()
+        }
+        SettingsDivider()
         ChoiceRow("Set EPG offset", "epg_offset_s", "0", (-12..12).map { h -> h.toString() to if (h == 0) "None" else (if (h > 0) "+$h" else "$h") + " hours" }) {
             Opt.set("epg_offset", it.toInt())
             live.refreshGuide()

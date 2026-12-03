@@ -343,8 +343,51 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         refreshPlaylistJob?.cancel()
         val hours = Opt.int("playlist_interval", 24)
         if (hours > 0) refreshPlaylistJob = viewModelScope.launch { delay(hours * HOUR); reload() }
+        startHourly()
+    }
+    fun startHourly() {
+        // Event channels rename themselves through the day: refresh the channel list quietly at the top of every hour.
+        hourlyJob?.cancel()
+        if (Opt.bool(HOURLY, true)) hourlyJob = viewModelScope.launch {
+            while (true) {
+                // Next top of the hour in local time (works in half-hour time zones too), plus 45 s so providers have updated.
+                val cal = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 45); set(java.util.Calendar.MILLISECOND, 0)
+                }
+                if (cal.timeInMillis <= System.currentTimeMillis() + 5_000L) cal.add(java.util.Calendar.HOUR_OF_DAY, 1)
+                val next = cal.timeInMillis
+                delay((next - System.currentTimeMillis()).coerceAtLeast(5_000L))
+                runCatching { quietRefresh() }
+            }
+        }
     }
     private var refreshPlaylistJob: Job? = null
+    private var hourlyJob: Job? = null
+
+    /**
+     * Downloads the playlist again without touching what's playing or the guide: new event names ("NFL 04: Chiefs vs
+     * Bills"), new channels, removed ones. The channel on screen keeps playing.
+     */
+    suspend fun quietRefresh() {
+        val pl = Playlists.active ?: return
+        val xc = XtreamApi.Account(pl.server.trim(), pl.user.trim(), pl.pass)
+        var list = withContext(Dispatchers.IO) {
+            if (pl.type == "xc") XtreamApi.liveChannels(xc, Opt.bool(Opt.FORCE_HLS, false)) else M3uParser.fetch(pl.url.trim())
+        }
+        if (list.isEmpty()) return   // a failed download never empties Live TV
+        if (LangMode.on && Opt.bool(LangMode.FREE, true)) {
+            val own = list.map { it.url }.toHashSet()
+            list = list + withContext(Dispatchers.IO) { runCatching { FreeChannels.forMode() }.getOrDefault(emptyList()) }.filter { it.url !in own }
+        }
+        list = withContext(Dispatchers.IO) { PlaylistMix.apply(list + PlaylistMix.loadExtra(pl)) }
+        allChannels = list
+        migrateKeys(list)
+        // The channel on screen gets its new name, without restarting it.
+        current?.let { c -> list.firstOrNull { it.key == c.key || it.url == c.url }?.let { current = it } }
+        EventEpg.forget()
+        guideUpdatedAt = System.currentTimeMillis()
+        withContext(Dispatchers.Default) { runCatching { LiveThemes.rebuild(this@LiveViewModel) } }
+    }
     private var themesJob: Job? = null
 
     /** Older versions keyed channels by guide id or name, which mixed up channels sharing a guide id
@@ -913,7 +956,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun normalizeTitle(t: String) = t.lowercase().replace(Regex("\\(.*?\\)|\\[.*?]|\\b(new|live|hd)\\b"), "").filter { it.isLetterOrDigit() }
 
-    companion object { const val HOUR = 3_600_000L }
+    companion object { const val HOUR = 3_600_000L; const val HOURLY = "playlist_hourly" }
 
     // Last, so every property above is ready before the first load (it uses several of them).
     init {

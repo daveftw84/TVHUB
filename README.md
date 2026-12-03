@@ -147,6 +147,9 @@ reminders, recordings (now, scheduled, or every airing of a series, with padding
 picture-in-picture, auto frame rate, Cloudflare DNS and a network doctor that tells you whether DNS, a VPN or your
 Wi-Fi is the problem. FSR 1 upscaling on the GPU, and the Shield's AI upscaler one click away.
 
+The channel list refreshes itself quietly at the top of every hour (1:00, 2:00...), so event channels that rename
+themselves through the day ("NFL 04: Chiefs vs Bills") always show the current game, without interrupting what's playing.
+
 ### Playlist manager
 
 - Combine several playlists (M3U links, files, Xtream logins) into one Live TV.

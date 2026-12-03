@@ -124,6 +124,12 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
   the user's playlist and guide (falls back to name matching without an Anthropic key).
 - The scene tool answers "how did they score?" / "what did I miss?" from ESPN's play-by-play for the game on screen.
 
+## Hourly playlist refresh
+- Settings > Live TV > Playlist updates and guide > Refresh every hour, on the hour (on by default): at 1:00, 2:00,
+  3:00... (local time, 45 s after the hour) TV Hub downloads the channel list again in the background so event channel
+  names ("NFL 04: Chiefs vs Bills") stay current. Playback isn't interrupted; the channel on screen just gets its new
+  name. A failed download keeps the old list. Separate from "Playlist update interval", which does a full reload.
+
 ## Channels and categories TV Hub makes by itself
 - Dynamic categories in Live TV (Settings > Live TV > Playlist updates and guide > ✨ Dynamic categories, on by
   default): made from the guide for what's on now and the next hours: 🏅 Olympics, 🗳 Election Results, 🚨 Breaking
