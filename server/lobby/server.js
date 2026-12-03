@@ -89,6 +89,11 @@ function onHost(ws, q, req) {
     try {
       const m = JSON.parse(data.toString());
       if (m.type === "split") { r.split = m.split; for (const p of r.players.values()) p.ws.send(JSON.stringify({ type: "split", split: r.split })); }
+      // What guests' buttons do right now (whole-app shares): "menu" (TV Hub's menus and videos), "game", or "watch".
+      if (m.type === "mode" && ["menu", "game", "watch"].includes(m.mode)) {
+        r.mode = m.mode; r.what = String(m.what || "").slice(0, 80);
+        for (const p of r.players.values()) p.ws.send(JSON.stringify({ type: "mode", mode: r.mode, what: r.what }));
+      }
     } catch (_) {}
   });
   ws.on("close", () => { rooms.delete(r.id); for (const p of r.players.values()) p.ws.close(4001, "The host closed the room"); });
@@ -111,7 +116,7 @@ function onJoin(ws, q, req) {
   const fid = fidOf(q);
   r.players.set(id, { ws, port, name, fid });
   ws.send(JSON.stringify({ type: "joined", player: port + 1, game: r.game, host: r.host, hostFid: r.fid || null, split: r.split,
-    view: r.view, spectator: port < 0 && !r.native,
+    view: r.view, spectator: port < 0 && !r.native, mode: r.mode || null, what: r.what || null,
     native: r.native ? { port: r.native.port, gport: r.native.gport, ip: r.native.ip, lan: r.native.lan, vpn: r.native.vpn,
       sameNetwork: !!r.native.ip && r.native.ip === clientIp(req) } : null }));
   r.ws.send(JSON.stringify({ type: "join", id, port, name, fid }));

@@ -124,7 +124,10 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
   (phone, tablet, computer, smart TV) with nothing to install, tap Join and play with on-screen buttons, a keyboard
   or their own controller; players after the free controller slots watch (up to 8 in a room). "Share the sound too"
   asks Android once (it counts as recording audio; the mic isn't used). Split screen gives each player their part.
-  Games > Share my screen (also in Apps) shares the whole screen to watch: Android games, native ports, anything
+  📲 Share TV Hub (TV side menu > Share, Games home, Apps) shares ALL of TV Hub: the Games hub, Live TV, Plex,
+  YouTube, music, anything playing inside, with sound. With "Guests can use it too", guests' buttons work TV Hub
+  like a remote (arrows, A = OK, B = Back, X = play/pause, Y = menu, L/R = rewind/forward); when a game starts they
+  become players 2, 3, 4 on the same link, and remotes again when it ends. Other apps are shared to watch only
   (protected video apps show black). Needs the lobby/game server; the link only works while sharing.
 - Game menu > 💡 Stuck? Ask AI: sends a picture of the game with the question ("where do I go from here?").
 - Drivers: the GPU driver is part of the device's system update; custom drivers (Turnip) only apply to Snapdragon

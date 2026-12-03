@@ -193,8 +193,10 @@ with a **QR code**, a **text message** button and a share button for WhatsApp, D
 Whoever opens it plays **in their web browser** (phone, tablet, laptop, even a smart TV's browser): no app, no
 account, no ROM. They see your game live, with sound if you turn it on, and play with on-screen buttons, a keyboard
 or their own Bluetooth controller. Split screen gives each player their own part of the picture, and anyone past the
-free controller slots watches (up to 8 people). **Share my screen** (Games or Apps) does the same for anything on the
-screen, an Android game, a native port, the home screen, for friends to watch.
+free controller slots watches (up to 8 people). **📲 Share TV Hub** (side menu, Games or Apps) shares *everything*
+inside TV Hub: the Games hub, Live TV, Plex, YouTube, music. Guests use it like a remote from their browser (arrows,
+OK, Back, play/pause), pick a game together, and become players 2, 3 and 4 the moment it starts, all on the same
+link. Anything outside TV Hub (an Android game, a native port) can be shared to watch.
 
 ### Playing with friends, made as easy as we could
 

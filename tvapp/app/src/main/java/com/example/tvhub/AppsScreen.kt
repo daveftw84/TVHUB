@@ -91,7 +91,7 @@ fun AllAppsScreen(gamesOnly: Boolean, onClose: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (gamesOnly) "🎮 Games on this device" else "Apps", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                TextButton(onClick = { ScreenShare.panel = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("📲 Share my screen") }
+                TextButton(onClick = { ScreenShare.panel = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("📲 Share TV Hub") }
                 Text("${shown.size}", style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = onClose, modifier = Modifier.focusRing(ButtonShape)) { Text("✕") }
             }

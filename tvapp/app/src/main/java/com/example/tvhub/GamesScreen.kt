@@ -1086,9 +1086,9 @@ private fun GamesHome(vm: GamesViewModel, onGame: (Game) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text("📲 Share play", style = MaterialTheme.typography.titleMedium)
                     Text("Start any game here, open its menu and pick 📲 Share this game: friends scan a QR code or get a text and play in their browser, no app needed. " +
-                        "Playing an Android game or a native port? Share your screen so they can watch.", style = MaterialTheme.typography.bodySmall)
+                        "Or 📲 Share TV Hub: they see everything here (this Games hub, videos, Live TV), use it like a remote, and become players when a game starts.", style = MaterialTheme.typography.bodySmall)
                 }
-                OutlinedButton(onClick = { ScreenShare.panel = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("Share my screen") }
+                OutlinedButton(onClick = { ScreenShare.panel = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("📲 Share TV Hub") }
             }
         }
         // Game apps installed on this device (Android games, emulators, streaming apps).

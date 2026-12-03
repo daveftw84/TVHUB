@@ -67,6 +67,10 @@ class PlayerActivity : ComponentActivity() {
         }
     }
     private var title = ""
+    /** The game's name (for Share play's guests). */
+    val gameTitle: String get() = title
+    // Multiplayer: buttons from friends' phones and browsers go to their player number.
+    private val gameSink: (Int, String, Boolean) -> Unit = { port, key, down -> retroView.post { netInput(port, key, down) } }
     private var touchPad: View? = null
     private val prefs by lazy { getSharedPreferences("tvhub", Context.MODE_PRIVATE) }
     private var fast = false
@@ -74,6 +78,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         CastHub.activity = java.lang.ref.WeakReference(this)
+        if (::retroView.isInitialized) GameRoom.sink = gameSink
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -150,7 +155,7 @@ class PlayerActivity : ComponentActivity() {
         retroView.isFocusable = true
         retroView.requestFocus()
         // Multiplayer: buttons from friends' phones go to their player number.
-        GameRoom.sink = { port, key, down -> retroView.post { netInput(port, key, down) } }
+        GameRoom.sink = gameSink
         if (intent.getBooleanExtra(EXTRA_OPEN_ROOM, false)) {
             GameRoom.reservedPorts = (0 until gamepadCount()).toSet()
             GameRoom.open(title)
@@ -284,8 +289,9 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        OnlineRooms.close()
-        ScreenShare.stopCapture(this)
+        // A whole-TV Hub share carries on after the game (guests go back to being remotes).
+        if (!AppShare.active) { OnlineRooms.close(); ScreenShare.stopCapture(this) }
+        if (AppShare.active) GameRoom.sink = AppShare.menuSink
         SceneContext.game = null
         GameShare.stop()
         super.onDestroy()
@@ -309,7 +315,7 @@ class PlayerActivity : ComponentActivity() {
     /** One tap: a private link (QR code, text message, any messenger). Guests play in a web browser with touch buttons or their controller. */
     private fun shareGame() {
         if (!sharing && OnlineRooms.hostedId == null) OnlineRooms.open(this, title.toString(), "", "", gamepadCount().coerceAtLeast(1), private = true)
-        GameShare.start(retroView)
+        if (!ScreenShare.wholeScreen) GameShare.start(retroView)
         val box = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(40, 20, 40, 0); gravity = Gravity.CENTER_VERTICAL }
         val qr = android.widget.ImageView(this)
         box.addView(qr, LinearLayout.LayoutParams(380, 380))
@@ -346,7 +352,7 @@ class PlayerActivity : ComponentActivity() {
             .setTitle("📲 Share · $title")
             .setView(box)
             .setPositiveButton("Back to game", null)
-            .setNeutralButton("Stop sharing") { _, _ -> OnlineRooms.close(); ScreenShare.stopCapture(this) }
+            .setNeutralButton("Stop sharing") { _, _ -> ScreenShare.stop(this) }
             .show()
         info.post(tick)
     }
@@ -700,7 +706,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun quit() {
         GameRoom.close()
-        GameRoom.sink = null
+        GameRoom.sink = if (AppShare.active) AppShare.menuSink else null
         lifecycleScope.launch {
             withContext(Dispatchers.IO) { saveSram(true) }
             finish()

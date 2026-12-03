@@ -58,12 +58,21 @@ function join(){audioStart();const name=$('name').value.trim()||'Guest';try{loca
     $('join').style.display='none';$('pad').style.display='block';
     $('info').textContent=(view?'📺 Watching ':spectator?'👀 Watching ':'Player '+m.player+' · ')+m.game+' · '+m.host;
     if(spectator&&!view)toast('All controllers are taken: you\'re watching. You\'ll get one when a player leaves.');
-    layout();if(!view&&!spectator)build()}
-   if(m.type==='split'){split=m.split;layout()}return}
+    game=m.game;host=m.host;layout();if(!view&&!spectator)build();if(m.mode)setMode(m.mode,m.what)}
+   if(m.type==='split'){split=m.split;layout()}
+   if(m.type==='mode')setMode(m.mode,m.what);return}
   const b=new Uint8Array(e.data,0,1)[0];
   if(b===0x41)return playPcm(e.data);   // 'A' = sound
   try{const bmp=await createImageBitmap(new Blob([e.data],{type:'image/jpeg'}));draw(bmp)}catch(_){}};
  ws.onclose=e=>{$('go').textContent='▶ Join';$('err').textContent=e.reason||'The game ended or the connection dropped.';$('join').style.display='block';$('pad').style.display='none';clearPad()}}
+// Whole-app shares: on menus the buttons work like a remote (A = OK, B = Back, X = play/pause), in a game they're your controller.
+let game='',host='',mode=null;
+function setMode(md,what){mode=md;const who=(spectator?'👀 Watching ':'')+(what||game)+' · '+host;
+ if(md==='menu'){$('info').textContent=(spectator?'👀 ':'📺 Remote · ')+(what||'TV Hub')+' · '+host;if(!spectator)toast('You can use TV Hub too: arrows move, A = OK, B = Back, X = play / pause.');label({a:'OK',b:'Back',x:'⏯',y:'Menu'})}
+ else if(md==='game'){$('info').textContent=(spectator?'👀 Watching ':'Player '+player+' · ')+(what||game)+' · '+host;if(!spectator)toast('🎮 Game on: you are player '+player+'.');label({a:'A',b:'B',x:'X',y:'Y'})}
+ else{$('info').textContent='📺 Watching · '+host;label({a:'A',b:'B',x:'X',y:'Y'})}
+ layout()}
+function label(m){pads.forEach(e=>{const k=e.dataset.k;if(m[k])e.textContent=m[k]})}
 function leave(){if(ws)ws.close();}
 function showNative(m){const n=m.native;$('join').style.display='none';const d=$('native');d.style.display='block';
  const addr=(n.sameNetwork&&n.lan?n.lan:(n.vpn||n.ip))+':'+n.gport;
@@ -75,7 +84,7 @@ function full(){const d=document.documentElement;(d.requestFullscreen||d.webkitR
 
 // ---- Picture: split screen gives each player their own part ----
 let last=null;
-function part(w,h){if(view||spectator)return[0,0,w,h];const p=(player-1);if(split==='h2')return p%2?[0,h/2,w,h/2]:[0,0,w,h/2];if(split==='v2')return p%2?[w/2,0,w/2,h]:[0,0,w/2,h];
+function part(w,h){if(view||spectator||mode==='menu'||mode==='watch')return[0,0,w,h];const p=(player-1);if(split==='h2')return p%2?[0,h/2,w,h/2]:[0,0,w,h/2];if(split==='v2')return p%2?[w/2,0,w/2,h]:[0,0,w/2,h];
  if(split==='q4'){const x=(p%2)*w/2,y=(Math.floor(p/2)%2)*h/2;return[x,y,w/2,h/2]}return[0,0,w,h]}
 function layout(){const c=$('v');const W=innerWidth,H=innerHeight;const land=W>H;const touch=!view&&!spectator&&('ontouchstart' in window);
  const ar=(c.width&&c.height)?c.width/c.height:16/9;
@@ -90,7 +99,7 @@ addEventListener('resize',()=>setTimeout(layout,100));
 // ---- Controls: touch buttons, keyboard, or a real controller ----
 function send(k,d){if(ws&&ws.readyState===1&&!view&&!spectator)ws.send(JSON.stringify({type:'key',key:k,down:d}))}
 let pads=[];function clearPad(){pads.forEach(e=>e.remove());pads=[]}
-function btn(k,l,c,x,y){const e=document.createElement('div');e.className='b '+c;e.textContent=l;e.style.left=x+'px';e.style.top=y+'px';
+function btn(k,l,c,x,y){const e=document.createElement('div');e.className='b '+c;e.textContent=l;e.dataset.k=k;e.style.left=x+'px';e.style.top=y+'px';
  const on=ev=>{ev.preventDefault();e.classList.add('on');send(k,true);if(navigator.vibrate)navigator.vibrate(12)};
  const off=ev=>{ev.preventDefault();e.classList.remove('on');send(k,false)};
  e.addEventListener('pointerdown',on);e.addEventListener('pointerup',off);e.addEventListener('pointercancel',off);e.addEventListener('pointerleave',off);
@@ -99,7 +108,8 @@ function build(){if(!('ontouchstart' in window)||usingPad)return;const w=innerWi
  btn('up','▲','d',84,cy-74);btn('down','▼','d',84,cy+58);btn('left','◀','d',18,cy-8);btn('right','▶','d',150,cy-8);
  btn('x','X','f',w-160,cy-86);btn('y','Y','f',w-232,cy-14);btn('a','A','f',w-88,cy-14);btn('b','B','f',w-160,cy+58);
  btn('l','L','s',14,land?50:h*0.5);btn('r','R','s',w-92,land?50:h*0.5);
- btn('select','Select','s',w/2-86,h-46);btn('start','Start','s',w/2+8,h-46)}
+ btn('select','Select','s',w/2-86,h-46);btn('start','Start','s',w/2+8,h-46);if(mode)setModeLabels()}
+function setModeLabels(){label(mode==='menu'?{a:'OK',b:'Back',x:'⏯',y:'Menu'}:{a:'A',b:'B',x:'X',y:'Y'})}
 const keys={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',KeyZ:'b',KeyX:'a',KeyA:'y',KeyS:'x',KeyQ:'l',KeyW:'r',Enter:'start',ShiftRight:'select',Backspace:'select'};
 addEventListener('keydown',e=>{const k=keys[e.code];if(k&&!e.repeat){send(k,true);e.preventDefault()}});
 addEventListener('keyup',e=>{const k=keys[e.code];if(k){send(k,false);e.preventDefault()}});

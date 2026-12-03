@@ -71,7 +71,7 @@ object ScreenShare {
     fun stopCapture(ctx: Context) { ctx.stopService(Intent(ctx, ShareService::class.java)) }
 
     /** Ends the share: the room and any capture. */
-    fun stop(ctx: Context) { stopCapture(ctx); OnlineRooms.close(); if (wholeScreen) GameShare.stop(); wholeScreen = false }
+    fun stop(ctx: Context) { AppShare.stop(); stopCapture(ctx); OnlineRooms.close(); if (wholeScreen) GameShare.stop(); wholeScreen = false }
 
     fun inviteText(link: String, what: String) = "Come play $what with me! Open this link, no app needed: $link"
 
@@ -82,6 +82,76 @@ object ScreenShare {
     fun copy(ctx: Context, link: String) {
         (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("TV Hub share link", link))
         android.widget.Toast.makeText(ctx, Ui.tr("Link copied"), android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+/**
+ * Sharing all of TV Hub (the Games hub, Live TV, Plex, YouTube, music, anything playing inside it): guests see the
+ * whole app and, with control on, use it like a remote from their browser: arrows move, A = OK, B = Back,
+ * X = play/pause, Y = menu. When a game starts, the same guests become players 2, 3, 4 (TV Hub's player takes over
+ * their buttons) and go back to being remotes when it ends. Outside TV Hub (another app) they only watch.
+ */
+object AppShare {
+    var active by mutableStateOf(false); private set
+    var guestsControl by mutableStateOf(true)
+    @Volatile private var resumed: Activity? = null
+    private var installed = false
+    private val main = Handler(android.os.Looper.getMainLooper())
+
+    fun install(app: android.app.Application) {
+        if (installed) return
+        installed = true
+        app.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityResumed(a: Activity) { resumed = a; tellMode() }
+            override fun onActivityPaused(a: Activity) { if (resumed === a) { resumed = null; main.postDelayed({ tellMode() }, 800) } }
+            override fun onActivityCreated(a: Activity, b: android.os.Bundle?) {}
+            override fun onActivityStarted(a: Activity) {}
+            override fun onActivityStopped(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, b: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: Activity) {}
+        })
+    }
+
+    /** Tells guests what their buttons do now. */
+    fun tellMode() {
+        if (!active) return
+        val a = resumed
+        val mode = when { a == null -> "watch"; a is PlayerActivity -> "game"; !guestsControl -> "watch"; else -> "menu" }
+        val what = when (a) { null -> "Another app"; is PlayerActivity -> a.gameTitle; else -> "TV Hub" }
+        OnlineRooms.sendText(org.json.JSONObject().put("type", "mode").put("mode", mode).put("what", what).toString())
+    }
+
+    /** Guests' buttons on TV Hub's menus and videos. */
+    val menuSink: (Int, String, Boolean) -> Unit = { _, key, down ->
+        val a = resumed
+        if (a != null && guestsControl && a !is PlayerActivity) {
+            val code = when (key) {
+                "up" -> android.view.KeyEvent.KEYCODE_DPAD_UP; "down" -> android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                "left" -> android.view.KeyEvent.KEYCODE_DPAD_LEFT; "right" -> android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+                "a", "start" -> android.view.KeyEvent.KEYCODE_DPAD_CENTER; "b", "select" -> android.view.KeyEvent.KEYCODE_BACK
+                "x" -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE; "y" -> android.view.KeyEvent.KEYCODE_MENU
+                "l" -> android.view.KeyEvent.KEYCODE_MEDIA_REWIND; "r" -> android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
+                else -> 0
+            }
+            if (code != 0) a.runOnUiThread {
+                runCatching { a.dispatchKeyEvent(android.view.KeyEvent(if (down) android.view.KeyEvent.ACTION_DOWN else android.view.KeyEvent.ACTION_UP, code)) }
+            }
+        }
+    }
+
+    /** Starts sharing TV Hub (after Android's "start sharing?" was accepted). */
+    fun start(ctx: Context, resultCode: Int, data: Intent, control: Boolean, withSound: Boolean) {
+        guestsControl = control
+        OnlineRooms.open(ctx, CastHub.deviceName + "'s TV Hub", "Share play", "", 1, private = true)
+        active = true
+        if (GameRoom.sink == null) GameRoom.sink = menuSink
+        ScreenShare.begin(ctx, resultCode, data, screen = true, withSound = withSound)
+        main.postDelayed({ tellMode() }, 1500)
+    }
+
+    fun stop() {
+        active = false
+        if (GameRoom.sink === menuSink) GameRoom.sink = null
     }
 }
 
@@ -200,31 +270,40 @@ fun ShareScreenPanel() {
     if (!ScreenShare.panel) return
     val ctx = LocalContext.current
     var withSound by remember { mutableStateOf(ScreenShare.soundSupported) }
+    var control by remember { mutableStateOf(true) }
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val data = r.data
-        if (r.resultCode == Activity.RESULT_OK && data != null) {
-            OnlineRooms.open(ctx, CastHub.deviceName + "'s screen", "Screen share", "", 0, private = true, view = true)
-            GameShare.online = true
-            ScreenShare.begin(ctx, r.resultCode, data, screen = true, withSound = withSound)
-        } else ScreenShare.problem = "Sharing needs Android's permission to capture the screen."
+        if (r.resultCode == Activity.RESULT_OK && data != null) AppShare.start(ctx, r.resultCode, data, control, withSound)
+        else ScreenShare.problem = "Sharing needs Android's permission to capture the screen."
     }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (!ok) withSound = false
         runCatching { consent.launch(ScreenShare.consentIntent(ctx)) }.onFailure { ScreenShare.problem = "This device can't share its screen (${it.message})." }
     }
-    val sharing = OnlineRooms.hostedId != null && OnlineRooms.viewOnly
+    val sharing = OnlineRooms.hostedId != null && AppShare.active
     AlertDialog(onDismissRequest = { ScreenShare.panel = false },
-        title = { Text("📲 Share my screen") },
+        title = { Text("📲 Share TV Hub") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!sharing) {
-                    Text("Anyone you send the link to watches this screen live in their web browser: no app, no account. Open any app or game afterwards and they keep watching.\n" +
-                        "To let friends PLAY, start a game in TV Hub and use its menu's 📲 Share this game.", style = MaterialTheme.typography.bodySmall)
+                    Text("Anyone you send the link to sees TV Hub live in their web browser, with the sound: no app, no account. Games, Live TV, Plex, " +
+                        "YouTube, everything playing inside. Start a game and they become players 2, 3, 4 on the same link. Other apps can be watched, not controlled.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Switch(control, { control = it }, modifier = Modifier.focusRing(ButtonShape)); Spacer(Modifier.width(8.dp))
+                        Text("Guests can use it too (their arrows, OK and Back work TV Hub's menus and videos)", style = MaterialTheme.typography.bodySmall)
+                    }
                     if (ScreenShare.soundSupported) Row(verticalAlignment = Alignment.CenterVertically) {
                         Switch(withSound, { withSound = it }, modifier = Modifier.focusRing(ButtonShape)); Spacer(Modifier.width(8.dp))
                         Text("Share the sound too (Android will ask to allow recording audio; the microphone isn't used)", style = MaterialTheme.typography.bodySmall)
                     }
-                } else ShareLinkBox(OnlineRooms.hostedUrl, "my screen")
+                } else {
+                    ShareLinkBox(OnlineRooms.hostedUrl, "on my TV Hub")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Switch(AppShare.guestsControl, { AppShare.guestsControl = it; AppShare.tellMode() }, modifier = Modifier.focusRing(ButtonShape)); Spacer(Modifier.width(8.dp))
+                        Text(if (AppShare.guestsControl) "Guests can use the menus" else "Guests watch (they still play in games)", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 OnlineRooms.status?.let { Text(Ui.tr(it), color = Color(0xFF80CBC4), style = MaterialTheme.typography.bodySmall) }
                 ScreenShare.problem?.let { Text(Ui.tr(it), color = Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall) }
             }

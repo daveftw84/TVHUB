@@ -142,6 +142,9 @@ object OnlineRooms {
         hostedId = null; hostedUrl = null; guestPorts.clear(); guests = emptyMap(); GameShare.online = false
     }
 
+    /** A message to the room's guests (through the lobby). */
+    fun sendText(json: String) { socket?.send(json) }
+
     /** Sound for guests (16-bit PCM packets from [ShareAudio]); skipped when the connection is backed up. */
     fun sendAudio(packet: ByteArray) {
         val s = socket ?: return

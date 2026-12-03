@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity() {
         setContent { App() }
         lifecycleScope.launch { PcHub.loop(this@MainActivity) }
         Friends.start(this)
+        AppShare.install(application)
         AppLauncher.watch(this)
         lifecycleScope.launch { Friends.loop() }
         lifecycleScope.launch { Updater.loop(this@MainActivity) }
