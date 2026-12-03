@@ -375,6 +375,10 @@ private fun SportsSection(live: LiveViewModel) {
     var teams by remember { mutableStateOf(live.sportsFavorites.joinToString(", ")) }
     var saved by remember { mutableStateOf(false) }
     Spacer(Modifier.height(8.dp))
+    SettingsCard {
+        SwitchRow("Show Kalshi odds", Kalshi.KEY, true, "Each team's chance to win from Kalshi's live market, on games and in the game page (hidden in Kid Mode)")
+    }
+    Spacer(Modifier.height(8.dp))
     Text("Sports", style = MaterialTheme.typography.titleMedium)
     Text(
         "Live TV > Sports lists the games in your guide. For full listings that name the broadcaster, add your " +

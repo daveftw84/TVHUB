@@ -51,6 +51,26 @@ class SportsViewModel(app: Application) : AndroidViewModel(app) {
     var open by mutableStateOf(setOf<String>())
         private set
     private val cache = HashMap<String, List<Pair<Espn.League, List<Espn.Match>>>>()
+    /** Today across every sport: live counts on the pills and the Live now menu. */
+    var overview by mutableStateOf<Map<Espn.Sport, List<Pair<Espn.League, List<Espn.Match>>>>>(emptyMap())
+        private set
+    /** The "Live now" menu (every sport's live games) instead of one sport. */
+    var liveMode by mutableStateOf(false)
+        private set
+
+    fun liveCount(s: Espn.Sport) = overview[s].orEmpty().sumOf { (_, m) -> m.count { it.live } }
+    fun gameCount(s: Espn.Sport) = overview[s].orEmpty().sumOf { it.second.size }
+    /** Sports with live games first, then ones with games today, then the rest. */
+    val sportsOrder: List<Espn.Sport> get() = Espn.SPORTS.sortedWith(compareBy({ -liveCount(it) }, { if (gameCount(it) > 0) 0 else 1 }))
+    val liveNow: List<Pair<Espn.League, List<Espn.Match>>> get() = overview.values.flatten().map { (l, m) -> l to m.filter { it.live } }.filter { it.second.isNotEmpty() }
+
+    fun loadOverview() {
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { Espn.today(dayKey(0)) }.getOrDefault(emptyMap()) }
+            if (r.isNotEmpty()) overview = r
+        }
+    }
+    fun pickLive() { liveMode = true; loadOverview() }
 
     fun dayKey(offset: Int = dayOffset): String {
         val c = Calendar.getInstance()
@@ -58,7 +78,7 @@ class SportsViewModel(app: Application) : AndroidViewModel(app) {
         return SimpleDateFormat("yyyyMMdd", Locale.US).format(c.time)
     }
 
-    fun pickSport(s: Espn.Sport) { sport = s; load() }
+    fun pickSport(s: Espn.Sport) { liveMode = false; sport = s; load() }
     fun pickDay(o: Int) { dayOffset = o; load() }
     fun toggle(league: String) { open = if (league in open) open - league else open + league }
 
@@ -123,7 +143,15 @@ fun knownChannels(live: LiveViewModel, m: Espn.Match): List<Channel> {
 
 @Composable
 fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) -> Unit, onSearch: (String) -> Unit) {
-    LaunchedEffect(Unit) { if (vm.leagues.isEmpty()) vm.load() }
+    LaunchedEffect(Unit) {
+        if (vm.leagues.isEmpty()) vm.load()
+        // Live scores: refresh every 30 seconds while something is live.
+        while (true) {
+            if (vm.overview.isEmpty() || vm.liveNow.isNotEmpty()) vm.loadOverview()
+            kotlinx.coroutines.delay(30_000)
+            if (vm.dayOffset == 0 && !vm.liveMode && vm.leagues.any { (_, m) -> m.any { it.live } }) vm.load(true)
+        }
+    }
     var sheet by remember { mutableStateOf<Espn.Match?>(null) }
     val timeFmt = remember { SimpleDateFormat("hh:mm a", Locale.getDefault()) }
     Column(Modifier.fillMaxSize()) {
@@ -133,8 +161,14 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                 .clickable { vm.load(true) }.padding(8.dp))
         }
         // Sports
+        // Dynamic menu: Live now first, then sports with live games, then ones playing today.
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(Espn.SPORTS) { s -> PillChip("${s.emoji}  ${s.name}", vm.sport == s) { vm.pickSport(s) } }
+            val liveTotal = vm.liveNow.sumOf { it.second.size }
+            if (liveTotal > 0) item { PillChip("🔴  Live now ($liveTotal)", vm.liveMode) { vm.pickLive() } }
+            items(vm.sportsOrder, key = { it.name }) { s ->
+                val n = vm.liveCount(s); val g = vm.gameCount(s)
+                PillChip("${s.emoji}  ${s.name}" + (if (n > 0) "  ● $n" else if (g > 0 && vm.overview.isNotEmpty()) "  $g" else ""), !vm.liveMode && vm.sport == s) { vm.pickSport(s) }
+            }
         }
         // Days
         val dayFmt = remember { SimpleDateFormat("EEE, d", Locale.getDefault()) }
@@ -151,13 +185,13 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.surfaceVariant))
-        val shown = vm.leagues.filter { it.first.name !in vm.hidden }
+        val shown = (if (vm.liveMode) vm.liveNow else vm.leagues).filter { it.first.name !in vm.hidden }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (vm.loading && shown.isEmpty()) item { Text("Loading…", modifier = Modifier.padding(12.dp)) }
             if (!vm.loading && shown.isEmpty()) item { Text("No ${vm.sport.name.lowercase()} on this day.", modifier = Modifier.padding(12.dp)) }
             shown.forEach { (league, matches) ->
                 item(key = league.name) {
-                    val isOpen = league.name in vm.open
+                    val isOpen = vm.liveMode || league.name in vm.open
                     Column(Modifier.clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))) {
                         Row(Modifier.fillMaxWidth().focusRing(RoundedCornerShape(24.dp)).clickable { vm.toggle(league.name) }
                             .padding(horizontal = 24.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -198,7 +232,9 @@ fun PillChip(label: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun MatchRow(m: Espn.Match, timeFmt: SimpleDateFormat, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().focusRing().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp)) {
+    var odds by remember(m.id) { mutableStateOf<Kalshi.Odds?>(null) }
+    if (Kalshi.on && !m.ended) LaunchedEffect(m.id, m.status) { odds = withContext(Dispatchers.IO) { Kalshi.odds(m) } }
+    Row(Modifier.fillMaxWidth().focusRing().clickable(onClick = onClick).background(teamBrush(m, 0.18f)).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Column(Modifier.width(86.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(timeFmt.format(java.util.Date(m.start)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             when {
@@ -214,11 +250,48 @@ private fun MatchRow(m: Espn.Match, timeFmt: SimpleDateFormat, onClick: () -> Un
                 Text(m.title, style = MaterialTheme.typography.bodyLarge)
                 if (m.status.isNotEmpty() && !m.ended) Text(m.status, style = MaterialTheme.typography.bodySmall)
             }
+            odds?.let { Text("Kalshi: " + it.label(), color = Color(0xFF00C389), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 2.dp)) }
             if (m.channels.isNotEmpty()) {
                 Text(m.channels.joinToString(", "), color = Color(0xFF5B8DEF), style = MaterialTheme.typography.labelSmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
         }
+    }
+}
+
+/** The two teams' colours as a faint band (event artwork). */
+private fun teamColor(hex: String?): Color? = hex?.takeIf { it.length == 6 }?.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
+private fun teamBrush(m: Espn.Match, alpha: Float): androidx.compose.ui.graphics.Brush {
+    val a = teamColor(m.away?.color)?.copy(alpha = alpha) ?: Color.Transparent
+    val h = teamColor(m.home?.color)?.copy(alpha = alpha) ?: Color.Transparent
+    return androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(a, Color.Transparent, h))
+}
+
+/** Big matchup art: both logos on their team colours, score or start time, venue. */
+@Composable
+private fun MatchHero(m: Espn.Match, odds: Kalshi.Odds?) {
+    val fmt = remember { SimpleDateFormat("EEE h:mm a", Locale.getDefault()) }
+    Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(16.dp)).background(teamBrush(m, 0.85f).let { b ->
+        if (m.away?.color == null) androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF263238), Color(0xFF37474F))) else b })) {
+        Box(Modifier.fillMaxSize().background(Color(0x55000000)))
+        Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                AsyncImage(model = m.away?.logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(80.dp))
+                Text(m.away?.nick?.ifEmpty { null } ?: m.away?.name ?: "", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (m.live || m.ended) Text("${m.away?.score ?: ""}  –  ${m.home?.score ?: ""}", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+                else Text(fmt.format(java.util.Date(m.start)), color = Color.White, style = MaterialTheme.typography.titleMedium)
+                Text(if (m.live) "● " + m.status else m.status, color = if (m.live) Color(0xFFFF8A80) else Color(0xFFDDDDDD), style = MaterialTheme.typography.labelMedium)
+                odds?.let { Text(it.label(), color = Color(0xFF69F0AE), style = MaterialTheme.typography.labelMedium) }
+            }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                AsyncImage(model = m.home?.logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(80.dp))
+                Text(m.home?.nick?.ifEmpty { null } ?: m.home?.name ?: "", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+        if (m.note.isNotEmpty()) Text(m.note, color = Color(0xFFCCCCCC), style = MaterialTheme.typography.labelSmall, maxLines = 1,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
     }
 }
 
@@ -245,23 +318,33 @@ private fun TeamLine(t: Espn.Team, showScore: Boolean) {
 private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) -> Unit,
                        onSearch: (String) -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    var known by remember { mutableStateOf<List<Channel>?>(null) }
+    var picks by remember { mutableStateOf<List<SportsAi.Pick>?>(null) }
+    var odds by remember { mutableStateOf<Kalshi.Odds?>(null) }
+    LaunchedEffect(m.id) {
+        if (Kalshi.on) launch { odds = withContext(Dispatchers.IO) { Kalshi.odds(m) } }
+        picks = withContext(Dispatchers.IO) { runCatching { SportsAi.channels(live, m) }.getOrDefault(emptyList()) }
+    }
     var reminder by remember { mutableStateOf(Reminders.isSet(ctx, m.id)) }
     val notifyPermission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
     ModalBottomSheet(onDismissRequest = onClose) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
-                Text(m.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                if (m.away != null && m.home != null) Box(Modifier.padding(vertical = 8.dp)) { MatchHero(m, odds) }
+                else Text(m.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
             item {
                 SheetGroup {
-                    SheetItem("📺", "Show known channels") { known = knownChannels(live, m) }
-                    known?.let { list ->
-                        if (list.isEmpty()) Text("None of your channels match. Try searching.", style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(start = 56.dp, bottom = 8.dp))
-                        list.forEach { ch -> SheetItem("▶", ch.name) { onClose(); onWatch(ch) } }
+                    Text(if (AiPicks.apiKey.isNotEmpty()) "Your channels showing it (picked by AI)" else "Your channels showing it",
+                        style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+                    when (val list = picks) {
+                        null -> Text("Finding the right channels…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 56.dp, bottom = 8.dp))
+                        else -> {
+                            if (list.isEmpty()) Text("None of your channels match. Try searching.", style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(start = 56.dp, bottom = 8.dp))
+                            list.forEach { p -> SheetItem("▶", p.channel.name + if (p.why.isNotEmpty()) "  ·  " + p.why else "") { onClose(); onWatch(p.channel) } }
+                        }
                     }
                     m.away?.let { SheetItem("🔍", "Search \"${it.name}\"") { onClose(); onSearch(it.name) } }
                     m.home?.let { SheetItem("🔍", "Search \"${it.name}\"") { onClose(); onSearch(it.name) } }

@@ -36,7 +36,8 @@ object Espn {
         Sport("Tennis", "🎾", listOf(League("ATP", "tennis/atp"), League("WTA", "tennis/wta"))),
     )
 
-    data class Team(val name: String, val logo: String?, val score: String?)
+    /** [color]: the team colour as hex ("002244"); [short]: "KC", [nick]: "Chiefs". */
+    data class Team(val name: String, val logo: String?, val score: String?, val color: String? = null, val short: String = "", val nick: String = "")
 
     data class Match(
         val id: String,
@@ -48,6 +49,8 @@ object Espn {
         val away: Team?,
         val home: Team?,
         val channels: List<String>,  // TV networks / streaming services
+        val path: String = "",       // league path, for the play-by-play
+        val note: String = "",       // venue or headline
     ) {
         val live: Boolean get() = state == "in"
         val ended: Boolean get() = state == "post"
@@ -84,7 +87,8 @@ object Espn {
                     val t = c.optJSONObject("team") ?: c.optJSONObject("athlete")
                     val team = Team(t?.optString("displayName").orEmpty().ifEmpty { t?.optString("fullName").orEmpty() },
                         t?.optString("logo")?.ifEmpty { null } ?: t?.optJSONObject("flag")?.optString("href"),
-                        c.optString("score").ifEmpty { null })
+                        c.optString("score").ifEmpty { null }, t?.optString("color")?.ifEmpty { null },
+                        t?.optString("abbreviation").orEmpty(), t?.optString("shortDisplayName").orEmpty().ifEmpty { t?.optString("name").orEmpty() })
                     if (c.optString("homeAway") == "home") home = team else away = team
                 }
             }
@@ -96,8 +100,11 @@ object Espn {
                 for (k in 0 until b.length()) b.optJSONObject(k)?.optJSONObject("media")?.optString("shortName")?.takeIf { it.isNotEmpty() }?.let { nets += it }
             }
             val title = if (home != null && away != null) "${away.name} vs ${home.name}" else e.optString("name")
+            val note = comp?.optJSONArray("headlines")?.optJSONObject(0)?.optString("shortLinkText")?.ifEmpty { null }
+                ?: comp?.optJSONArray("notes")?.optJSONObject(0)?.optString("headline")?.ifEmpty { null }
+                ?: comp?.optJSONObject("venue")?.optString("fullName").orEmpty()
             Match(e.optString("id"), league.name, title, parseTime(e.optString("date")), type?.optString("state") ?: "pre",
-                type?.optString("shortDetail").orEmpty(), away, home, nets.filter { it.isNotBlank() })
+                type?.optString("shortDetail").orEmpty(), away, home, nets.filter { it.isNotBlank() }, league.path, note)
         }.sortedBy { it.start }
     }
 
@@ -110,6 +117,54 @@ object Espn {
         } finally {
             pool.shutdown()
         }
+    }
+
+    /** Every sport today (for the Live now menu and live counts on the sport pills). */
+    fun today(day: String): Map<Sport, List<Pair<League, List<Match>>>> {
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+        try {
+            val f = SPORTS.flatMap { s -> s.leagues.map { l -> Triple(s, l, pool.submit<List<Match>> { runCatching { scoreboard(l, day) }.getOrDefault(emptyList()) }) } }
+            return f.map { (s, l, x) -> Triple(s, l, x.get()) }.filter { it.third.isNotEmpty() }.groupBy({ it.first }, { it.second to it.third })
+        } finally { pool.shutdown() }
+    }
+
+    /**
+     * A game's latest plays and leaders (for "what did I miss?"): the last [n] plays with the clock, newest last.
+     */
+    fun recap(m: Match, n: Int = 25): String {
+        if (m.path.isEmpty()) return ""
+        val o = JSONObject(get("https://site.api.espn.com/apis/site/v2/sports/${m.path}/summary?event=${m.id}"))
+        val out = StringBuilder()
+        // Scoring plays (football and others), then the latest plays.
+        o.optJSONArray("scoringPlays")?.let { a ->
+            if (a.length() > 0) out.append("Scoring plays:\n")
+            for (i in 0 until a.length()) a.optJSONObject(i)?.let { p ->
+                out.append("- Q").append(p.optJSONObject("period")?.optInt("number") ?: 0).append(' ').append(p.optJSONObject("clock")?.optString("displayValue").orEmpty())
+                    .append(" ").append(p.optJSONObject("team")?.optString("abbreviation").orEmpty()).append(": ").append(p.optString("text"))
+                    .append(" (").append(p.optInt("awayScore")).append('-').append(p.optInt("homeScore")).append(")\n")
+            }
+        }
+        val plays = o.optJSONArray("plays")
+        if (plays != null && plays.length() > 0) {
+            out.append("Latest plays:\n")
+            for (i in maxOf(0, plays.length() - n) until plays.length()) plays.optJSONObject(i)?.let { p ->
+                out.append("- ").append(p.optJSONObject("period")?.optString("displayValue").orEmpty()).append(' ')
+                    .append(p.optJSONObject("clock")?.optString("displayValue").orEmpty()).append(": ").append(p.optString("text")).append('\n')
+            }
+        } else o.optJSONObject("drives")?.let { d ->
+            // Football: drives → plays.
+            val prev = d.optJSONArray("previous") ?: return@let
+            out.append("Recent drives:\n")
+            for (i in maxOf(0, prev.length() - 4) until prev.length()) prev.optJSONObject(i)?.let { dr ->
+                out.append("Drive (").append(dr.optJSONObject("team")?.optString("abbreviation").orEmpty()).append("): ").append(dr.optString("description"))
+                    .append(" — ").append(dr.optString("displayResult")).append('\n')
+                dr.optJSONArray("plays")?.let { ps -> for (k in maxOf(0, ps.length() - 6) until ps.length()) ps.optJSONObject(k)?.let { p ->
+                    out.append("  - ").append(p.optString("text")).append('\n') } }
+            }
+        }
+        o.optJSONObject("drives")?.let { d -> d.optJSONObject("current")?.let { c ->
+            out.append("Current drive: ").append(c.optJSONObject("team")?.optString("abbreviation").orEmpty()).append(' ').append(c.optString("description")).append('\n') } }
+        return out.toString().take(6000)
     }
 
     // ---- Followed teams (Home > Sports > Followed Sport Teams) ----

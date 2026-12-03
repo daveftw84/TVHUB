@@ -53,7 +53,7 @@ object Net {
         .bootstrapDnsHosts(listOf("1.1.1.1", "1.0.0.1").map { InetAddress.getByName(it) }).build().lookup(host)
 
     /** A client that skips DNS and connects to [ip] for every host: tells DNS problems from blocked connections. */
-    fun pinned(ip: InetAddress): OkHttpClient = base.newBuilder().dns { listOf(ip) }.connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build()
+    fun pinned(ip: InetAddress): OkHttpClient = base.newBuilder().dns(object : okhttp3.Dns { override fun lookup(hostname: String) = listOf(ip) }).connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build()
 
     val cloudflareOn: Boolean get() = try { Opt.bool(CLOUDFLARE, false) } catch (_: Exception) { false }
 
