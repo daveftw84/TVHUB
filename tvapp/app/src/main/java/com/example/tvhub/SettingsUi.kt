@@ -352,7 +352,10 @@ fun PlayerBehaviorSettings() {
             note = "Claude uses your Anthropic key (Settings > App Behavior > AI) straight from this device, no server: whole subtitle files are translated when none exist in your language. Automatic uses Claude for files and the on-device translator for live captions (faster).")
         SettingsDivider()
         ChoiceRow("AI dub (voice) to", "ai_dub", "off", AiDub.languages,
-            note = "Plex movies and shows are spoken in this language by an AI voice, made on your TV Hub server as you watch. The video starts after about a minute of voice is ready. Needs your game server (or the address below) running the dubbing service.")
+            note = "Movies, shows and live TV are spoken in this language. With your TV Hub server's dubbing service (Plex only) a natural AI voice is made as you watch; otherwise the TV's own text-to-speech voice reads the translated subtitles, with the original sound lowered.")
+        SettingsDivider()
+        ChoiceRow("AI voice made by", VoiceDub.ENGINE, "auto", VoiceDub.engines,
+            note = "Automatic: your server when one is set up, else this device. This device needs subtitles or captions on the video (they're turned on for you) and works offline with the on-device translator.")
         SettingsDivider()
         var dubs by remember { mutableStateOf(Opt.str("dub_server", "")) }
         Column(Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) {

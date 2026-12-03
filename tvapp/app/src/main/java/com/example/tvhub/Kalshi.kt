@@ -24,7 +24,7 @@ object Kalshi {
     /** Game-winner series ("Pro Football Game", ticker ending in GAME) (cached a day). */
     private fun gameSeries(): List<Pair<String, String>> {
         series?.let { if (System.currentTimeMillis() - seriesAt < 86_400_000L) return it }
-        val a = get("/series?category=Sports").optJSONArray("series") ?: JSONArray()
+        val a = JSONObject(Net.cachedText("$BASE/series?category=Sports", 86_400_000L, "Kalshi")).optJSONArray("series") ?: JSONArray()
         val l = (0 until a.length()).map { a.getJSONObject(it) }.map { it.optString("ticker") to it.optString("title") }
             .filter { (t, _) -> t.endsWith("GAME") }
         series = l; seriesAt = System.currentTimeMillis()

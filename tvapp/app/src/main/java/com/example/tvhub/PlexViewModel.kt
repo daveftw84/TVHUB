@@ -2315,18 +2315,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Without the TV Hub catalog server (or before the list is read): asks the Plex server itself for a title and
-     * matches by IMDb id, else by name and year. Null when the server doesn't have it.
-     */
-    suspend fun findOnServer(title: String, year: Int, id: TraktId?): PlexItem? {
-        id?.let { t -> io { index.matchExternal(listOf(t)) }.getOrNull()?.firstOrNull()?.let { return it } }
-        val s = server ?: return null
-        val hits = io { PlexApi.search(s, clientId, title) }.getOrNull().orEmpty().filter { it.type == "movie" || it.type == "show" }
-        fun norm(x: String) = x.lowercase().filter { it.isLetterOrDigit() }
-        return hits.firstOrNull { id?.imdb != null && it.imdb == id.imdb }
-            ?: hits.firstOrNull { norm(it.title) == norm(title) && (year == 0 || it.year == 0 || kotlin.math.abs(it.year - year) <= 1) }
-    }
+    /** Is this title on Plex? Only from the catalog (TV Hub server, or the list read at start); the server isn't searched. */
+    suspend fun findOnServer(title: String, year: Int, id: TraktId?): PlexItem? =
+        id?.let { t -> io { index.matchExternal(listOf(t)) }.getOrNull()?.firstOrNull() }
 
     /** For custom channels: Trakt titles that are on this Plex server. */
     fun onPlex(ids: List<TraktId>): List<PlexItem> = index.matchExternal(ids)

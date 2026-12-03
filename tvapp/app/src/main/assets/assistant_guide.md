@@ -45,8 +45,11 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
   service: added automatically when the video has none in the wanted language, or picked in ⋯ > Subtitles online.
 - AI translate subtitles (Settings > Player Behavior): Plex subtitles and live captions translated on the device
   (ML Kit) or by the server's LibreTranslate on Fire TV (no Google services there).
-- AI dub: Plex audio spoken in another language by the server (Whisper + LibreTranslate + Piper); video starts after
-  about a minute of voice is ready.
+- AI dub (voice translator): with the server's dubbing service, Plex audio is spoken in another language (Whisper +
+  LibreTranslate + Piper; video starts after about a minute of voice is ready). Without a server, or with "AI voice
+  made by" = This device, the TV's text-to-speech voice reads the subtitles/captions translated into that language
+  (Claude or on-device translator), lowering the original sound while it speaks; works on Plex and Live TV and needs
+  a subtitle or caption track (turned on automatically) and the language's TTS voice installed in Android settings.
 - Language modes (Settings > Player Behavior > Language mode): Spanish, Indian (pick Hindi, Tamil, Telugu, Malayalam,
   Kannada, Bengali, Punjabi, Marathi, Gujarati) or Asian (Korean, Chinese, Thai, Japanese). The mode's channels and
   groups first, its Plex libraries and titles with that audio first and played in that language, subtitles in that
@@ -81,6 +84,14 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
   never added again. Titles not on Plex still show, with add-to-watchlist/collection, Request and Watch on….
 - Without the TV Hub server, TV Hub reads the Plex library at start (in memory) and asks the Plex server directly
   when a title isn't matched.
+
+## Sports
+- Pills along the top: "🔴 Live now (n)" first, then sports ordered by how many games are live. Rows show team
+  colours, the score, and Kalshi prediction-market odds ("KC 68% · LV 32%"; Settings > Sports > Show Kalshi odds,
+  hidden in Kid Mode). Scores refresh every 30 seconds.
+- A game's page has a banner (logos, score, odds, venue) and "Where to watch": Claude picks the right channels from
+  the user's playlist and guide (falls back to name matching without an Anthropic key).
+- The scene tool answers "how did they score?" / "what did I miss?" from ESPN's play-by-play for the game on screen.
 
 ## Games
 - Games come from the user's RomM server or files and run on built-in libretro cores (Lemuroid builds): NES, SNES,
@@ -118,6 +129,15 @@ Settings > App Behavior > Game server sets the address; the others default to th
 - Cloudflare DNS (1.1.1.1): helps when the internet provider's DNS is slow or blocks the provider. network_check
   tells whether it will fix a problem, or whether a VPN is needed (the provider cuts connections to the server, or
   throttles it), or neither (slow Wi-Fi: DNS and VPN don't add speed).
+- Video upscaling (Settings > Media Player): FSR 1 (AMD FidelityFX Super Resolution 1: EASU edge-aware upscale plus
+  RCAS sharpening) on the GPU for Plex and Live TV, with "Upscaling sharpness". Turns off tunneled playback while on,
+  and switches itself off if the GPU can't keep up. DLSS and FSR 4 need NVIDIA RTX / AMD RDNA 4 PC graphics cards and
+  don't exist on Android TV, Fire TV, Shield or phones. On a Shield, "Shield AI-enhanced upscaling" opens the Shield's
+  own AI upscaler (Display & Sound > AI-enhanced upscaling), best for 1080p video on a 4K TV.
+- Saved info: TV Hub keeps a database on the device of everything it looks up (Trakt lists, sports scores and teams,
+  AniList, Fanart.tv art, add-on catalogs, Kalshi markets) so screens open fast and still work when a service is
+  down; old entries are cleared after 30 days. The Plex library itself comes from Plex / the TV Hub server; TV Hub
+  no longer searches the Plex server for every Trakt title (only the catalog list is used).
 - Video decoder: hardware (default) or software first (some cheap boxes stutter on certain streams).
 - Tunneled playback: smoother on Shield/Fire TV; turn off if no picture or subtitles break.
 - Most player settings apply after the player restarts (the assistant can restart it on the same channel).

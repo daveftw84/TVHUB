@@ -52,7 +52,10 @@ object TraktApi {
         return c.inputStream.bufferedReader().use { it.readText() }
     }
 
-    private fun get(clientId: String, path: String, token: String? = null) = text(call(clientId, path, token = token))
+    // Public lists come from the device database for 6 hours; your own lists are always fresh, with the last copy kept for outages.
+    private fun get(clientId: String, path: String, token: String? = null): String =
+        if (token == null) MetaDb.cached("trakt:$path", 6 * 3_600_000L) { text(call(clientId, path, token = null)) }
+        else MetaDb.fallback("trakt:me:${token.hashCode()}:$path") { text(call(clientId, path, token = token)) }
 
     // --- IDs ---
 

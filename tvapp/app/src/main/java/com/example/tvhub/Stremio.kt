@@ -80,7 +80,7 @@ object Stremio {
     fun remove(url: String) = saveUrls(urls() - url)
 
     private fun manifest(url: String): Addon {
-        val o = JSONObject(Net.text(url, USER_AGENT, 30, "The add-on"))
+        val o = JSONObject(Net.cachedText(url, 86_400_000L, "The add-on"))
         val res = HashMap<String, Pair<Set<String>, List<String>>>()
         o.optJSONArray("resources")?.let { a ->
             for (i in 0 until a.length()) {
@@ -118,12 +118,12 @@ object Stremio {
     fun catalog(a: Addon, c: Catalog, search: String? = null, skip: Int = 0): List<Meta> {
         val extra = listOfNotNull(search?.let { "search=" + enc(it) }, if (skip > 0) "skip=$skip" else null).joinToString("&")
         val url = a.base + "/catalog/${c.type}/${enc(c.id)}" + (if (extra.isNotEmpty()) "/$extra" else "") + ".json"
-        val o = JSONObject(Net.text(url, USER_AGENT, 30, a.name))
+        val o = JSONObject(Net.cachedText(url, 6 * 3_600_000L, a.name))
         return o.optJSONArray("metas")?.let { m -> (0 until m.length()).map { metaOf(m.getJSONObject(it)) } }.orEmpty()
     }
 
     suspend fun meta(type: String, id: String): Meta? = addons().filter { it.serves("meta", type, id) }.firstNotNullOfOrNull { a ->
-        withContext(Dispatchers.IO) { runCatching { metaOf(JSONObject(Net.text(a.base + "/meta/$type/${enc(id)}.json", USER_AGENT, 30, a.name)).getJSONObject("meta")) }.getOrNull() }
+        withContext(Dispatchers.IO) { runCatching { metaOf(JSONObject(Net.cachedText(a.base + "/meta/$type/${enc(id)}.json", 86_400_000L, a.name)).getJSONObject("meta")) }.getOrNull() }
     }
 
     /** Streams for a movie ("tt…") or episode ("tt…:season:episode") from every add-on that has them. */
@@ -132,7 +132,7 @@ object Stremio {
         val all = addons().filter { it.serves("stream", type, id) }.map { a ->
             async(Dispatchers.IO) {
                 runCatching {
-                    val arr = JSONObject(Net.text(a.base + "/stream/$type/${enc(id)}.json", USER_AGENT, 30, a.name)).optJSONArray("streams") ?: JSONArray()
+                    val arr = JSONObject(Net.cachedText(a.base + "/stream/$type/${enc(id)}.json", 10 * 60_000L, a.name)).optJSONArray("streams") ?: JSONArray()
                     (0 until arr.length()).map { arr.getJSONObject(it) }.mapNotNull { s ->
                         val title = listOf(s.optString("name"), s.optString("title"), s.optString("description")).filter { it.isNotBlank() }.joinToString(" · ").replace("\n", " ")
                         val url = s.optString("url").takeIf { it.startsWith("http") }

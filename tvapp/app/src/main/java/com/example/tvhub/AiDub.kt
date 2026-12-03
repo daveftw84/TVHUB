@@ -31,7 +31,7 @@ import org.json.JSONObject
 object AiDub {
     val languages = listOf("off" to "Off", "es" to "Spanish", "en" to "English", "fr" to "French", "pt" to "Portuguese", "de" to "German", "it" to "Italian")
     val lang: String get() = Opt.str("ai_dub", "off")
-    val on: Boolean get() = lang != "off" && server() != null
+    val on: Boolean get() = lang != "off" && Opt.str(VoiceDub.ENGINE, "auto") != "device" && server() != null
     const val BUFFER_SEC = 60
 
     fun server(): String? {

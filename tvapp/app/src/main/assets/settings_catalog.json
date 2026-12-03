@@ -173,6 +173,32 @@
   "subtitle": "Will reduce loading time and delay of the stream (next start)"
  },
  {
+  "section": "Media Player",
+  "title": "Video upscaling",
+  "kind": "choice",
+  "key": "video_upscale",
+  "default": "off",
+  "choices": {
+   "off": "Off",
+   "fsr": "AMD FSR 1 (upscale + sharpen)"
+  },
+  "note": "Upscales movies, shows and live TV to your screen's resolution on the graphics chip (FSR 1, works on any device; best on a Shield). Turns off tunneled playback. DLSS and FSR 4 need PC graphics cards, so they aren't available on TV devices. Applies to the next video."
+ },
+ {
+  "section": "Media Player",
+  "title": "Upscaling sharpness",
+  "kind": "choice",
+  "key": "video_upscale_sharpness",
+  "default": "0.2",
+  "choices": {
+   "0": "Maximum",
+   "0.2": "High (default)",
+   "0.5": "Medium",
+   "1": "Low",
+   "2": "Soft"
+  }
+ },
+ {
   "section": "Screens",
   "title": "Maximum screens",
   "kind": "choice",
@@ -187,6 +213,14 @@
   "key": "mv_unmute_full",
   "default": "true",
   "subtitle": "When a screen becomes the main one, play its audio and mute the others."
+ },
+ {
+  "section": "Acknowledgements",
+  "title": "Show Kalshi odds",
+  "kind": "switch",
+  "key": "kalshi_odds",
+  "default": "true",
+  "subtitle": "Each team's chance to win from Kalshi's live market, on games and in the game page (hidden in Kid Mode)"
  },
  {
   "section": "App",
@@ -251,6 +285,22 @@
   "key": "game_upscale",
   "default": "true",
   "subtitle": "Render 3D games above their original resolution when the device can"
+ },
+ {
+  "section": "Library",
+  "title": "Game picture",
+  "kind": "choice",
+  "key": "player_picture",
+  "default": "Auto",
+  "choices": {
+   "Auto": "Automatic",
+   "Upscale": "Upscale (FSR-style, sharp edges)",
+   "Sharp": "Sharp pixels",
+   "Default": "Original",
+   "CRT": "CRT TV",
+   "LCD": "Handheld LCD"
+  },
+  "note": "Also in the game menu (Picture). Applies to the next game."
  },
  {
   "section": "Library",
@@ -364,7 +414,15 @@
   "kind": "choice",
   "key": "ai_dub",
   "default": "off",
-  "note": "Plex movies and shows are spoken in this language by an AI voice, made on your TV Hub server as you watch. The video starts after about a minute of voice is ready. Needs your game server (or the address below) running the dubbing service."
+  "note": "Movies, shows and live TV are spoken in this language. With your TV Hub server's dubbing service (Plex only) a natural AI voice is made as you watch; otherwise the TV's own text-to-speech voice reads the translated subtitles, with the original sound lowered."
+ },
+ {
+  "section": "Player Behavior",
+  "title": "AI voice made by",
+  "kind": "choice",
+  "key": "dub_engine",
+  "default": "auto",
+  "note": "Automatic: your server when one is set up, else this device. This device needs subtitles or captions on the video (they're turned on for you) and works offline with the on-device translator."
  },
  {
   "section": "Player Behavior",

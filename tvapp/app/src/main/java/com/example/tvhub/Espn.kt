@@ -57,6 +57,17 @@ object Espn {
     }
 
     private fun get(url: String): String {
+        // Past days and team lists rarely change; today's scores are kept 20 seconds.
+        val ttl = when {
+            "/teams?" in url -> 7 * 86_400_000L
+            "/schedule" in url -> 3_600_000L
+            Regex("dates=(\\d{8})").find(url)?.groupValues?.get(1)?.let { it < java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 86_400_000L)) } == true -> 30L * 86_400_000L
+            else -> 20_000L
+        }
+        return MetaDb.cached("espn:$url", ttl) { fetch(url) }
+    }
+
+    private fun fetch(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 12_000
         c.readTimeout = 20_000

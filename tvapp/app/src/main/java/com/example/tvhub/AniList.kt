@@ -49,7 +49,9 @@ object AniList {
         }
         val body = JSONObject().put("query", Q).put("variables", vars).toString().toRequestBody("application/json".toMediaType())
         val req = Request.Builder().url("https://graphql.anilist.co").post(body).header("Accept", "application/json").build()
-        val text = Net.client(20).newCall(req).execute().use { r -> if (!r.isSuccessful) throw Exception("AniList: HTTP ${r.code}"); r.body?.string().orEmpty() }
+        val text = MetaDb.cached("anilist:" + vars.toString(), 6 * 3_600_000L) {
+            Net.client(20).newCall(req).execute().use { r -> if (!r.isSuccessful) throw Exception("AniList: HTTP ${r.code}"); r.body?.string().orEmpty() }
+        }
         val arr = JSONObject(text).getJSONObject("data").getJSONObject("Page").getJSONArray("media")
         return (0 until arr.length()).map { arr.getJSONObject(it) }.map { m ->
             val t = m.getJSONObject("title")

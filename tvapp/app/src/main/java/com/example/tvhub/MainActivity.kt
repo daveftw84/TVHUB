@@ -14,6 +14,7 @@ class MainActivity : ComponentActivity() {
         Kids.load(this)
         Ui.load(this)
         MyChannels.load()
+        MetaDb.init(this)
         if (intent?.getBooleanExtra("profile_chosen", false) == true) Profiles.chosen = true
         Downloads.load(this)
         MusicPlayer.init(this)

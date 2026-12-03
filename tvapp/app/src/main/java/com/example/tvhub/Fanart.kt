@@ -34,7 +34,7 @@ object Fanart {
         synchronized(cache) { if (ck in cache) return cache[ck] }
         val art = withContext(Dispatchers.IO) {
             runCatching {
-                val o = JSONObject(Net.text("https://webservice.fanart.tv/v3/$ck?api_key=$key", USER_AGENT, 20, "Fanart.tv"))
+                val o = JSONObject(Net.cachedText("https://webservice.fanart.tv/v3/$ck?api_key=$key", 7 * 86_400_000L, "Fanart.tv"))
                 if (isShow) Art(best(o, "hdtvlogo", "clearlogo"), best(o, "showbackground"))
                 else Art(best(o, "hdmovielogo", "movielogo"), best(o, "moviebackground"))
             }.getOrNull()

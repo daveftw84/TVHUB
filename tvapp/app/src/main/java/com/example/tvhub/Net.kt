@@ -47,6 +47,9 @@ object Net {
         base.newBuilder().dns(dns).build()
     }
 
+    /** [text] through the device database: kept [ttlMs], the last copy used when the site can't be reached. */
+    fun cachedText(url: String, ttlMs: Long, what: String = "The server"): String = MetaDb.cached("net:$url", ttlMs) { text(url, USER_AGENT, 30, what) }
+
     /** Cloudflare (1.1.1.1) DNS answer only, no fallback: for the network check. */
     fun cloudflareLookup(host: String): List<InetAddress> = DnsOverHttps.Builder().client(base)
         .url(okhttp3.HttpUrl.Builder().scheme("https").host("cloudflare-dns.com").addPathSegment("dns-query").build())
