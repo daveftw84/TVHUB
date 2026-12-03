@@ -195,6 +195,12 @@ Use your own Anthropic key, or pair with **TV Hub for Windows** and every TV use
 
 ---
 
+### Story Time and Ask me anything (for kids)
+
+Kids ask for a story about anything ("a dinosaur who loves pancakes") and get an illustrated picture book, written and
+drawn by Claude, read aloud, where they choose what happens next. "Ask me anything" answers their questions in a few
+kid-safe sentences, out loud; they can ask by voice.
+
 ## Games
 
 - **Your RomM library** on built-in emulators (NES through GameCube/Wii, PlayStation, PSP, Dreamcast, Saturn, DS,

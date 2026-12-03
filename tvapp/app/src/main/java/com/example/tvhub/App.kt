@@ -436,6 +436,7 @@ fun App() {
             // Bubble tips: what this screen's features do, the first time it opens (not over a playing video).
             if (!tvFullVideo && plex.playing == null && tube.playing == null && Assistant.open.not()) TipBubble(tab.label)
             ShareScreenPanel()
+            KidsAiScreen()
             AppsUi.open?.let { mode -> AllAppsScreen(gamesOnly = mode == "games") { AppsUi.open = null } }
             InviteDialog()
             Box(Modifier.fillMaxSize()) { PartyBadge() }

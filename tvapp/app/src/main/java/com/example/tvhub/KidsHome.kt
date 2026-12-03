@@ -56,12 +56,14 @@ fun KidsHome(
                 Triple("▶️", "Videos", "YOUTUBE").takeIf { "youtube" in Kids.allowed },
                 Triple("🎮", "Games", "GAMES").takeIf { "games" in Kids.allowed },
                 Triple("🎵", "Music", "MUSIC").takeIf { "music" in Kids.allowed },
+                Triple("📚", "Story Time", "AI:story").takeIf { KidsAi.available },
+                Triple("🦉", "Ask me anything", "AI:ask").takeIf { KidsAi.available },
             )
             LazyRow(contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(tiles.size) { i ->
                     val (icon, label, tab) = tiles[i]
                     Column(Modifier.size(if (tv) 190.dp else 140.dp, if (tv) 150.dp else 120.dp).focusRing(RoundedCornerShape(24.dp), 1.1f)
-                        .clip(RoundedCornerShape(24.dp)).background(KidColors[i % KidColors.size]).clickable { onGoTab(tab) }.padding(12.dp),
+                        .clip(RoundedCornerShape(24.dp)).background(KidColors[i % KidColors.size]).clickable { if (tab.startsWith("AI:")) KidsAi.open = tab.removePrefix("AI:") else onGoTab(tab) }.padding(12.dp),
                         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(icon, fontSize = if (tv) 54.sp else 42.sp)
                         Text(label, color = Color.White, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, fontSize = if (tv) 20.sp else 16.sp)

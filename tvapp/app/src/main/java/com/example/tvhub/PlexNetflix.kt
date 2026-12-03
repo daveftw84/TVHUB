@@ -238,6 +238,7 @@ private fun CategoryPills(vm: PlexViewModel) {
         item { Pill("🔍 Search") { vm.openSearch() } }
         item { Pill("📁 My files") { vm.showMyFiles = true } }
         item { Pill("📺 My Channels") { vm.showChannels = true } }
+        item { Pill("📚 Story Time") { KidsAi.open = "story" } }
         if (!Profiles.kids) item { Pill("🎌 Anime") { vm.showAnime = true } }
         if (!Profiles.kids) item { Pill("🧩 Add-ons") { vm.showAddons = true } }
     }

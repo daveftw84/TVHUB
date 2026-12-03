@@ -173,6 +173,9 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
   Shield's AI-enhanced upscaling (Shield settings > Display & Sound) are what's available.
 
 ## Kid Mode
+- With the AI key, kids' Home has 📚 Story Time (an illustrated picture book about anything they ask for, drawn by
+  Claude, read aloud, where they choose what happens next; finished books stay on "My books") and 🦉 Ask me anything
+  (kid-safe short answers, read aloud; 🎤 to ask by voice). Grown-ups find Story Time in Library's pill row.
 Kids profiles (Settings > Profiles) see only kids content: live channels with kids words in the name/group, Plex
 titles rated for the age, approved YouTube channels, games and music if allowed. A focus word (e.g. PBS) limits
 everything to that brand. Leaving needs the exit PIN. Parents can see what kids watched.
