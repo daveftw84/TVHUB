@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -165,6 +166,15 @@ fun HomeScreen(
     val favs = live.favoriteChannels
     val nothing = plex.hubContinue.isEmpty() && channels.isEmpty() && recentGames.isEmpty() && plex.hubSections.isEmpty()
 
+    // TV: the Netflix-style spotlight (the focused title's backdrop, logo and story fill the top; rows glide).
+    val spot = tv && Spotlight.on
+    if (spot) LaunchedEffect(plex.hubContinue, plex.hubTrending) { if (Spotlight.title == null) Spotlight.title = (plex.hubContinue + plex.hubTrending).firstOrNull() }
+    Box(Modifier.fillMaxSize()) {
+    if (spot) SpotlightBackdrop(plex)
+    Column(Modifier.fillMaxSize()) {
+    if (spot && Spotlight.title != null) SpotlightInfo(plex, Modifier.padding(start = 48.dp, top = 28.dp, end = 24.dp).heightIn(min = 220.dp))
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
+        (if (spot) PivotScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current)) {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(vertical = 16.dp),
@@ -242,7 +252,7 @@ fun HomeScreen(
         // Hero carousel: what's trending (Trakt), swipe or scroll through.
         // Trending movies and shows, taking turns.
         val trending = plex.hubTrending
-        if (vod && show(HomeCategory.TRENDING) && Opt.bool("show_hero", true) && trending.isNotEmpty()) item {
+        if (vod && show(HomeCategory.TRENDING) && Opt.bool("show_hero", true) && !spot && trending.isNotEmpty()) item {
             val pager = androidx.compose.foundation.pager.rememberPagerState { trending.size }
             Column {
                 SectionTitle("Trending V.O.D", note = "Trakt")
@@ -517,6 +527,9 @@ fun HomeScreen(
                 Text("• Sign in to Trakt in Settings for your recommendations, watchlist and calendar.")
             }
         }
+    }
+    }
+    }
     }
 
     info?.let { t -> TitleInfoDialog(t, plex, onOpenPlex) { info = null } }
@@ -911,7 +924,8 @@ private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null
             Modifier
                 .width(width)
                 .height(width * 1.5f)
-                .focusRing(CardShape, 1.06f)
+                .onFocusChanged { if (it.isFocused) Spotlight.title = t }
+                .focusRing(CardShape, 1.08f)
                 .clip(CardShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick),

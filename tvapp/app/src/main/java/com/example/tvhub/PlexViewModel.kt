@@ -2204,6 +2204,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------ Playback and back
 
     fun play(item: PlexItem) {
+        AutoChannels.played(item)
         Kids.logWatch("Plex: " + item.displayTitle + (if (item.type == "episode") " S${item.season} E${item.index}" else ""))
         if (!item.playable) return
         val s = server

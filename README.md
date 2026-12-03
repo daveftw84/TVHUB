@@ -129,6 +129,16 @@ The same APK runs on phones and tablets with touch layouts, and it does things a
 - Tip bubbles explain each screen's features the first time you open it. Turn them off or replay them in Settings.
 - Settings are grouped by what you're doing: Live TV, Watching, Accounts, Connections and App.
 
+## Made for you, automatically
+
+- Live TV grows categories for what's happening: Olympics, election night results, breaking news, Christmas Spirit,
+  built from the guide, with Claude spotting today's themes.
+- Each profile gets a channel of the shows it watches most: kids get their own favorites channel.
+- Your Plex library becomes themed channels by itself: UFC fight nights, a learning channel of your education
+  videos, sports replays, and Claude's ideas from your titles.
+- On the TV, Home has a Netflix-style spotlight: the title you're on fills the screen with its backdrop, logo and
+  story, rows glide, and focus zooms with a soft glow.
+
 ## Live TV
 
 Xtream Codes or M3U playlists with automatic guides. A full-screen player like a cable box (◀ opens the channel

@@ -61,6 +61,9 @@ fun AppearanceSettings() {
     SettingsHeader("Display")
     SettingsCard {
         SegmentRow("Theme", "theme", "dark", listOf("dark" to "Dark", "oled" to "OLED (pure black)"))
+        SettingsDivider()
+        SwitchRow("Spotlight on Home (TV)", Spotlight.KEY, true, "The title you're on fills the top of Home: backdrop, logo and story",
+            note = "Netflix style: move through the rows and the big picture, logo and description follow you, while rows glide so the card you're on stays at the left.")
     }
     SettingsHeader("Library & Cards")
     SettingsCard {

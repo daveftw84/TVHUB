@@ -154,6 +154,13 @@ object MyChannels {
                 }
                 mixed(plex, s, items)
             }
+            // Your own videos on a theme (made by Auto channels): libraries, then a pattern over title, genres and library name.
+            "plex_match" -> {
+                val (ids, rx) = s.value.split('|', limit = 2).let { it[0].split(',') to Regex(it.getOrElse(1) { "." }, RegexOption.IGNORE_CASE) }
+                val libName = plex.libraries.associate { it.id to it.title }
+                plexSlots(plex, ids.flatMap { id -> plex.listing("/library/sections/$id/all", 3000)
+                    .filter { i -> rx.containsMatchIn(i.title + " " + i.genres.joinToString(" ") + " " + libName[id].orEmpty()) } }.shuffled().take(80))
+            }
             "yt_channel" -> yt(YouTube.channel(s.value).videos)
             "yt_playlist" -> yt(YouTube.playlist(s.value))
             "yt_search" -> yt(YouTube.search(s.value).first)
@@ -252,6 +259,26 @@ fun MyChannelsScreen(plex: PlexViewModel, onClose: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onClose, modifier = Modifier.focusRing(ButtonShape)) { Text("←") }
                 Text("My Channels", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                var ideas by remember { mutableStateOf<List<Pair<AutoChannels.Idea, Int>>?>(null) }
+                val ideaScope = rememberCoroutineScope()
+                OutlinedButton(onClick = { ideas = emptyList(); ideaScope.launch { ideas = withContext(Dispatchers.IO) { runCatching { AutoChannels.suggest(plex) }.getOrDefault(emptyList()) } } },
+                    modifier = Modifier.padding(end = 8.dp).focusRing(ButtonShape)) { Text("✨ Make channels for me") }
+                ideas?.let { list ->
+                    AlertDialog(onDismissRequest = { ideas = null }, title = { Text("✨ Channels from your library") },
+                        text = {
+                            Column {
+                                if (list.isEmpty()) Text("Looking through your Plex libraries…")
+                                list.forEach { (idea, n) ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("${idea.name} · $n videos", modifier = Modifier.weight(1f))
+                                        val added = MyChannels.all.any { d -> d.sources.any { it.kind == "plex_match" && it.value.endsWith("|" + idea.regex) } }
+                                        TextButton(enabled = !added, onClick = { AutoChannels.add(plex, idea) }, modifier = Modifier.focusRing(ButtonShape)) { Text(if (added) "✓ Added" else "Add") }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { ideas = null }, modifier = Modifier.focusRing(ButtonShape)) { Text("Done") } })
+                }
                 Button(onClick = { editing = MyChannels.Def(MyChannels.newId(), "", emptyList()) }, modifier = Modifier.focusRing(ButtonShape)) { Text("＋ New channel") }
             }
             Text("Make a channel from anything: Plex genres, studios, collections, a language, your Trakt lists, YouTube channels and playlists. It plays on a schedule like real TV and shows up in Live TV and the Guide under 📺 My Channels.",

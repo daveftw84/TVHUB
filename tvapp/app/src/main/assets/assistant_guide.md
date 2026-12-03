@@ -5,6 +5,8 @@ sources: their IPTV playlist (Xtream Codes login or M3U link), their Plex server
 Music and their games. It doesn't provide channels, movies or games itself.
 
 ## Menus
+- TV Home spotlight (Settings > App > Appearance): the focused title's backdrop, logo, details and story fill the
+  top of Home; rows glide so the focused card stays at the left. Focus zooms with a soft glow.
 Home (rows mixed from Plex, Trakt, Live TV, apps), Live TV (full-screen like a cable box: ◀ opens the channel list,
 OK shows info), Guide (TV guide grid), Library (Plex, Netflix style; the Trakt page), YouTube, Music, Sports, Games,
 Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can be hidden in Settings > App Behavior.
@@ -121,6 +123,17 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
 - A game's page has a banner (logos, score, odds, venue) and "Where to watch": Claude picks the right channels from
   the user's playlist and guide (falls back to name matching without an Anthropic key).
 - The scene tool answers "how did they score?" / "what did I miss?" from ESPN's play-by-play for the game on screen.
+
+## Channels and categories TV Hub makes by itself
+- Dynamic categories in Live TV (Settings > Live TV > Playlist updates and guide > ✨ Dynamic categories, on by
+  default): made from the guide for what's on now and the next hours: 🏅 Olympics, 🗳 Election Results, 🚨 Breaking
+  News, 🎄 Christmas Spirit (December), Halloween, Thanksgiving, World Cup, Awards Night, Storm Watch; with the AI key
+  Claude reads the guide every few hours and adds today's themes. Shown when 2+ channels have it; rebuilt every 20 min.
+- Favorites channels: each profile gets a My Channels channel of the shows it watches most on Plex (kids:
+  "<Name>'s Favorites"; grown-ups: "Your Favorite Shows") once 3+ shows were watched at least twice. It updates itself.
+- Library theme channels: once Plex is connected, TV Hub makes channels for themes your library has 5+ videos of:
+  🥊 Fight Night (UFC, MMA, boxing, WWE), 🎓 Learning Channel (courses, lectures, documentaries), 🏆 Sports Replays,
+  plus Claude's ideas with the AI key. My Channels > "✨ Make channels for me" suggests them again.
 
 ## Event channels and sport mixes
 - Event channels ("NFL 04: Chiefs vs Bills 8:20 PM ET", "PPV 3 | Tyson vs Paul") get a guide made from their name:

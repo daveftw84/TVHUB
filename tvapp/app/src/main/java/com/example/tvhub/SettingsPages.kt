@@ -320,6 +320,11 @@ fun PlaylistMods(live: LiveViewModel) {
 fun GeneralSettings(live: LiveViewModel) {
     SettingsHeader("Playlists")
     SettingsCard {
+        SwitchRow("✨ Dynamic categories", LiveThemes.KEY, true, "Olympics, election night, breaking news, Christmas... made from the guide",
+            note = "Live TV gets categories for what's happening today, from the guide: big events, breaking stories, holidays. With your AI key Claude reads the guide and adds today's themes. They disappear when it's over.") {
+            kotlin.concurrent.thread { runCatching { LiveThemes.rebuild(live) } }
+        }
+        SettingsDivider()
         ChoiceRow("Playlist update interval (hours)", "playlist_interval_s", "24",
             listOf("0" to "Only when the app starts", "6" to "6 Hours", "12" to "12 Hours", "24" to "24 Hours", "48" to "48 Hours")) {
             Opt.set("playlist_interval", it.toInt())

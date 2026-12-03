@@ -1,0 +1,108 @@
+package com.example.tvhub
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+
+/**
+ * The TV Home's spotlight, Netflix style: the title you're on fills the top of the screen (its backdrop fading in
+ * behind everything, its logo, year, rating and story), and rows glide so the focused card stays at the left edge.
+ */
+object Spotlight {
+    const val KEY = "home_spotlight"   // on by default on TVs
+    var title by mutableStateOf<HubTitle?>(null)
+    val on: Boolean get() = Opt.bool(KEY, true)
+}
+
+/** Keeps the focused item near the start of a row (and the focused row near the top) while scrolling smoothly. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+val PivotScroll = object : BringIntoViewSpec {
+    override val scrollAnimationSpec: AnimationSpec<Float> = tween(420, easing = FastOutSlowInEasing)
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val pivot = containerSize * 0.04f
+        return offset - pivot
+    }
+}
+
+private fun imdbOf(t: HubTitle) = t.traktId?.imdb ?: t.item?.imdb
+
+fun spotBackdrop(plex: PlexViewModel, t: HubTitle): String? =
+    t.item?.let { plex.backdrop(it) } ?: imdbOf(t)?.let { Cinemeta.background(it) } ?: t.poster
+
+/** The backdrop layer: fills the screen behind Home, fading between titles, darkened toward the rows and the left. */
+@Composable
+fun SpotlightBackdrop(plex: PlexViewModel, modifier: Modifier = Modifier) {
+    val bg = MaterialTheme.colorScheme.background
+    // Wait a moment on a card before swapping the picture, so fast scrolling stays calm.
+    var shown by remember { mutableStateOf(Spotlight.title) }
+    LaunchedEffect(Spotlight.title) { delay(260); shown = Spotlight.title }
+    Box(modifier.fillMaxSize().background(bg)) {
+        Crossfade(shown?.let { spotBackdrop(plex, it) }, animationSpec = tween(700), label = "backdrop",
+            modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight(0.68f)) { url ->
+            if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to bg, 0.30f to bg.copy(alpha = 0.92f), 0.55f to bg.copy(alpha = 0.35f), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.42f to bg.copy(alpha = 0.25f), 0.66f to bg.copy(alpha = 0.95f), 1f to bg)))
+    }
+}
+
+/** Logo (or title), details and story of the focused title, sliding in as it changes. */
+@Composable
+fun SpotlightInfo(plex: PlexViewModel, modifier: Modifier = Modifier) {
+    var shown by remember { mutableStateOf(Spotlight.title) }
+    LaunchedEffect(Spotlight.title) { delay(260); shown = Spotlight.title }
+    AnimatedContent(shown, transitionSpec = { (fadeIn(tween(450)) + slideInVertically(tween(450)) { it / 12 }) togetherWith fadeOut(tween(200)) },
+        label = "spot", modifier = modifier) { t ->
+        if (t == null) Box(Modifier.fillMaxWidth()) else Column(Modifier.fillMaxWidth(0.46f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val logo = t.item?.clearLogo?.let { plex.image(it, 800, 300) } ?: imdbOf(t)?.let { Cinemeta.logo(it) }
+            var logoOk by remember(logo) { mutableStateOf(logo != null) }
+            if (logoOk && logo != null) AsyncImage(model = logo, contentDescription = t.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,
+                onError = { logoOk = false }, modifier = Modifier.height(96.dp).fillMaxWidth())
+            else Text(t.title, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val i = t.item
+            val meta = listOfNotNull(
+                i?.year?.takeIf { it > 0 }?.toString(),
+                i?.contentRating?.takeIf { it.isNotBlank() },
+                i?.duration?.takeIf { it > 0 && i.type == "movie" }?.let { d -> "${d / 3_600_000}h ${(d / 60_000) % 60}m" },
+                i?.leafCount?.takeIf { it > 0 && i.type == "show" }?.let { "$it episodes" },
+                i?.rating?.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) },
+                i?.resolution?.takeIf { i.is4k }?.let { "4K" },
+                i?.genres?.take(3)?.joinToString(" · ")?.ifEmpty { null },
+            ).ifEmpty { listOfNotNull(t.subtitle.ifEmpty { null }) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (t.item != null) Text("IN YOUR LIBRARY", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFFE50914)).padding(horizontal = 6.dp, vertical = 2.dp))
+                Text(meta.joinToString("  •  "), style = MaterialTheme.typography.titleSmall, color = Color(0xFFDDDDDD), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (t.progress > 0f) Box(Modifier.width(220.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
+                Box(Modifier.fillMaxWidth(t.progress).fillMaxHeight().background(Color(0xFFE50914)))
+            }
+            (t.overview ?: i?.summary)?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodyLarge, color = Color(0xFFE8E8E8), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}

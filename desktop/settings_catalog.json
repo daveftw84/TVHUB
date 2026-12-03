@@ -73,6 +73,15 @@
   "subtitle": "Settings, menus, playlists and sign-ins, encrypted"
  },
  {
+  "section": "Display",
+  "title": "Spotlight on Home (TV)",
+  "kind": "switch",
+  "key": "home_spotlight",
+  "default": "true",
+  "subtitle": "The title you're on fills the top of Home: backdrop, logo and story",
+  "note": "Netflix style: move through the rows and the big picture, logo and description follow you, while rows glide so the card you're on stays at the left."
+ },
+ {
   "section": "Library & Cards",
   "title": "Show ratings on cards",
   "kind": "switch",
@@ -127,6 +136,15 @@
   "key": "download_wifi_only",
   "default": "false",
   "subtitle": "Wait for Wi-Fi instead of using mobile data"
+ },
+ {
+  "section": "Playlists",
+  "title": "✨ Dynamic categories",
+  "kind": "switch",
+  "key": "live_themes",
+  "default": "true",
+  "subtitle": "Olympics, election night, breaking news, Christmas... made from the guide",
+  "note": "Live TV gets categories for what's happening today, from the guide: big events, breaking stories, holidays. With your AI key Claude reads the guide and adds today's themes. They disappear when it's over."
  },
  {
   "section": "Playlists",

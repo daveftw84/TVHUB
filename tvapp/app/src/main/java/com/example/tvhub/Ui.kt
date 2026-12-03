@@ -20,7 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -54,12 +54,23 @@ fun rememberIsWide(): Boolean = LocalConfiguration.current.screenWidthDp >= 600
 @Composable
 fun Modifier.focusRing(shape: Shape = RoundedCornerShape(8.dp), focusScale: Float = 1f): Modifier {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) focusScale else 1f, label = "focusScale")
+    // One springy 0..1 value drives the zoom, the outline and the glow, so focus glides instead of snapping.
+    val t by animateFloatAsState(if (focused) 1f else 0f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 420f), label = "focus")
+    val s = 1f + (focusScale - 1f) * t
     return this
         .onFocusChanged { focused = it.hasFocus }
         .zIndex(if (focused) 1f else 0f)
-        .scale(scale)
-        .border(3.dp, if (focused) Color.White else Color.Transparent, shape)
+        .graphicsLayer {
+            scaleX = s; scaleY = s
+            // Cards (the ones that zoom) lift off the page with a soft light glow.
+            if (focusScale > 1f && t > 0.01f) {
+                this.shape = shape; clip = false
+                shadowElevation = 24.dp.toPx() * t
+                ambientShadowColor = Color.White; spotShadowColor = Color.White
+            }
+        }
+        .border(3.dp, Color.White.copy(alpha = t.coerceIn(0f, 1f)), shape)
 }
 
 /** A tappable, focusable list row. Long-press (or hold OK) triggers [onLongClick]. */

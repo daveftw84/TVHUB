@@ -79,6 +79,9 @@ fun NetflixHome(vm: PlexViewModel) {
     LaunchedEffect(featured.isNotEmpty()) { if (tv && featured.isNotEmpty()) try { playFocus.requestFocus() } catch (_: Exception) {} }
 
     val cardW: Dp = if (tv) 132.dp else 108.dp
+    // TV: rows glide so the focused card stays at the left edge, like Netflix.
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
+        (if (tv) PivotScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current)) {
     LazyColumn(Modifier.fillMaxSize().background(NfBg), contentPadding = PaddingValues(bottom = 32.dp)) {
         // Billboard
         item {
@@ -219,6 +222,7 @@ fun NetflixHome(vm: PlexViewModel) {
                 }
             }
         }
+    }
     }
 
     traktCard?.let { t ->

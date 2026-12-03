@@ -255,7 +255,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private var loadJob: Job? = null
 
     val groups: List<String> by derivedStateOf {
-        listOf("All", "Favorites", "Sports") + (if (MyChannels.all.isNotEmpty()) listOf(MyChannels.GROUP) else emptyList()) + listOf(SportMix.GROUP) + allGroups.filter { it !in hiddenGroups }.let { g ->
+        listOf("All", "Favorites", "Sports") + (if (MyChannels.all.isNotEmpty()) listOf(MyChannels.GROUP) else emptyList()) + listOf(SportMix.GROUP) + LiveThemes.groups.keys + allGroups.filter { it !in hiddenGroups }.let { g ->
             if (LangMode.on) g.sortedBy { if (LangMode.isModeGroup(it)) 0 else 1 } else g }
     }
     val groupName: String by derivedStateOf { groups.getOrElse(groupIndex) { "All" } }
@@ -266,6 +266,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             "Sports" -> channels.filter { Sports.isSportsChannel(it.name) || Sports.isSportsChannel(it.group) }.distinctBy { it.key }
             MyChannels.GROUP -> MyChannels.asLive()
             SportMix.GROUP -> SportMix.asLive()
+            in LiveThemes.groups.keys -> LiveThemes.groups[groupName].orEmpty()
             else -> channels.filter { it.group == groupName }
         }
     }
@@ -328,6 +329,9 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (guide.isNotEmpty()) log("Downloading EPG content…") else log("No TV guide link for this playlist")
             loadGuide(guide)
+            // Dynamic categories from the guide (Olympics, election night, Christmas...), then every 20 minutes.
+            themesJob?.cancel()
+            themesJob = viewModelScope.launch(Dispatchers.Default) { while (true) { runCatching { LiveThemes.rebuild(this@LiveViewModel) }; delay(20 * 60_000L) } }
             if (guide.isNotEmpty()) log("Found EPG for ${allChannels.count { programmesFor(it).isNotEmpty() }} channels")
             log("Almost done, finishing last things…")
             log("Playlist was added successfully!")
@@ -341,6 +345,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         if (hours > 0) refreshPlaylistJob = viewModelScope.launch { delay(hours * HOUR); reload() }
     }
     private var refreshPlaylistJob: Job? = null
+    private var themesJob: Job? = null
 
     /** Older versions keyed channels by guide id or name, which mixed up channels sharing a guide id
      *  (FHD / HD versions, game channels). Moves saved favorites, order, hidden channels and history to the new keys. */

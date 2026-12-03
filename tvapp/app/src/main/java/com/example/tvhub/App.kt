@@ -108,6 +108,11 @@ fun App() {
             MyChannels.watchFromLive = { d -> MyChannels.pendingWatch = d; plex.showChannels = true; tab = Tab.LIBRARY }
             SportMix.open = { k -> SportMix.pending = k; tab = Tab.SPORTS }
             LaunchedEffect(MyChannels.all, vm.allChannels.size) { kotlinx.coroutines.delay(4000); MyChannels.warm(ctx) }
+            // Channels made automatically: this profile's favorite shows, and themes in your Plex library (UFC, learning...).
+            LaunchedEffect(plex.libraries, Profiles.active?.id) {
+                kotlinx.coroutines.delay(6000)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { AutoChannels.updateFavorites(plex); AutoChannels.firstRun(plex) } }
+            }
             // A title started from Home goes back to Home when the player closes.
             var playFromHome by remember { mutableStateOf(false) }
             var crash by remember { mutableStateOf(CrashLog.read(ctx)) }
