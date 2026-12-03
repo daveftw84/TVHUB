@@ -2,6 +2,8 @@ package com.example.tvhub
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -37,6 +39,8 @@ fun TvSideMenu(items: List<SideItem>) {
     Column(
         Modifier.fillMaxHeight().width(108.dp)
             .background(Brush.horizontalGradient(listOf(Color(0xF0080B16), Color(0xC0080B16))))
+            // Scrolls with the remote, so every section (Settings at the bottom too) can be reached on any screen size.
+            .verticalScroll(rememberScrollState())
             .padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),

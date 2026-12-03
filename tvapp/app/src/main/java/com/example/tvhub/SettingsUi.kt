@@ -331,6 +331,7 @@ fun NetworkSettings() {
     }
     PcHubSettings()
     WebHostSettings()
+    UpdateSettings()
 }
 
 @Composable

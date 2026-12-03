@@ -670,6 +670,14 @@
   }
  },
  {
+  "section": "Updates",
+  "title": "Update automatically",
+  "kind": "switch",
+  "key": "update_auto",
+  "default": "true",
+  "subtitle": "Downloads new versions in the background and asks once to install (Android always asks)."
+ },
+ {
   "section": "Web app for your Wi-Fi",
   "title": "Host the TV Hub web app",
   "kind": "switch",

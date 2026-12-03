@@ -38,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -112,6 +113,17 @@ fun App() {
             val videoActive = (onLiveTabs && vm.current != null && !vm.listMode) || (plex.playing != null && tab == Tab.LIBRARY) ||
                 (tube.playing != null && tab == Tab.YOUTUBE)
             LaunchedEffect(videoActive) { if (videoActive) MusicPlayer.pause() }
+            // TV: a video on screen fills it; the side menu comes back when the player closes.
+            val tvFullVideo = (tab == Tab.LIVE && vm.current != null && !vm.listMode) || (plex.playing != null && tab == Tab.LIBRARY) ||
+                (tube.playing != null && tab == Tab.YOUTUBE)
+            // Never let the screen sleep while a video plays (phones dim and lock otherwise).
+            val keepAwake = videoActive || plex.playing != null || tube.playing != null || CastHub.castTitle != null
+            DisposableEffect(keepAwake) {
+                val w = (ctx as? android.app.Activity)?.window
+                if (keepAwake) w?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else w?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                onDispose { }
+            }
             // Auto frame rate: back to the TV's normal refresh rate when you leave Live TV.
             LaunchedEffect(onLiveTabs) { if (!onLiveTabs) Afr.reset(ctx as? android.app.Activity) }
             val activity = ctx as? android.app.Activity
@@ -329,7 +341,7 @@ fun App() {
             if (tv) {
                 // TV: side menu, driven by the remote's arrow keys.
                 Row(Modifier.fillMaxSize()) {
-                    TvSideMenu(
+                    if (!tvFullVideo) TvSideMenu(
                         (if (Profiles.kids) emptyList() else listOf(SideItem("Ask", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFB388FF), Assistant.open) { Assistant.open = true },
                             SideItem(if (Party.active) "Party ${Party.members.size}/${Party.MAX}" else "Party", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFF80AB), Party.panel) { Party.panel = true },
                             SideItem(Friends.friends.count { it.online }.let { if (it > 0) "Friends · $it online" else "Friends" }, HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFF80CBC4), Friends.panel) { Friends.panel = true },
@@ -399,6 +411,7 @@ fun App() {
             if (Assistant.open && !Profiles.kids) AssistantPanel()
             PartyPanel()
             if (!Profiles.kids) FriendsPanel()
+            UpdateDialog()
             AppsUi.open?.let { mode -> AllAppsScreen(gamesOnly = mode == "games") { AppsUi.open = null } }
             InviteDialog()
             Box(Modifier.fillMaxSize()) { PartyBadge() }

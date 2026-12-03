@@ -114,17 +114,38 @@ object LangMode {
     /** Set by Live TV when a channel starts. */
     @Volatile var liveChannelInMode = false
 
-    /** After tracks load: picks the mode's audio; if there is none, turns on its subtitles (or AI-translated ones). */
+    /** Words in a track's name that mean the mode's language (files often tag Spanish tracks "und" but call them "Latino"). */
+    private val labelWords = mapOf("es" to Regex("espa[nñ]ol|spanish|latino|castellano|lat\\b|\\bspa\\b", RegexOption.IGNORE_CASE),
+        "hi" to Regex("hindi", RegexOption.IGNORE_CASE), "ta" to Regex("tamil", RegexOption.IGNORE_CASE), "te" to Regex("telugu", RegexOption.IGNORE_CASE),
+        "ko" to Regex("korean|한국어", RegexOption.IGNORE_CASE), "ja" to Regex("japanese|日本語", RegexOption.IGNORE_CASE),
+        "zh" to Regex("chinese|mandarin|cantonese|中文", RegexOption.IGNORE_CASE), "th" to Regex("thai", RegexOption.IGNORE_CASE))
+    private fun isMode(f: androidx.media3.common.Format): Boolean {
+        val l = f.language?.lowercase()
+        if (l != null && l != "und" && matches(l) && !(l.startsWith("est"))) return true
+        val label = f.label ?: return false
+        return langs.any { labelWords[it]?.containsMatchIn(label) == true }
+    }
+    /** Set when the mode's audio is in the file but this device can't decode it (e.g. DTS on many phones). */
+    @Volatile var unsupportedAudio: String? = null
+
+    /** After tracks load: picks the mode's audio track itself (by language or by its name); if there is none, turns on its subtitles (or AI-translated ones). */
     fun listener(player: Player, live: Boolean): Player.Listener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
             if (!on) return
             lastLive = live
             val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-            val selected = audio.firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).language } }
-            val best = langs.firstNotNullOfOrNull { want -> audio.firstNotNullOfOrNull { g -> (0 until g.length).map { g.getTrackFormat(it).language }.firstOrNull { l -> l != null && (l.startsWith(want) || l.startsWith(iso3[want] ?: "~")) } } }
-            audioInMode = matches(selected) || (selected == null && live && liveChannelInMode)
-            if (best != null && !matches(selected)) {
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguage(best).build()
+            val selectedFmt = audio.firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it) } }
+            // Candidates in the mode's language, in order of the languages the mode wants; playable ones first.
+            val cands = audio.flatMap { g -> (0 until g.length).filter { isMode(g.getTrackFormat(it)) }.map { g to it } }
+            val playable = cands.firstOrNull { (g, i) -> g.isTrackSupported(i) }
+            unsupportedAudio = if (playable == null && cands.isNotEmpty()) cands.first().let { (g, i) -> g.getTrackFormat(i).sampleMimeType } else null
+            audioInMode = (selectedFmt != null && isMode(selectedFmt)) || (selectedFmt == null && live && liveChannelInMode)
+            if (playable != null && !audioInMode) {
+                val (g, i) = playable
+                // An explicit choice: works even when the file's language tags are missing or wrong.
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i))
+                    .setPreferredAudioLanguage(g.getTrackFormat(i).language ?: lang).build()
                 return
             }
             if (!audioInMode && (!live || liveTranslate)) {

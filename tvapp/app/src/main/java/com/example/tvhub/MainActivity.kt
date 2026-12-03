@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
         Friends.start(this)
         AppLauncher.watch(this)
         lifecycleScope.launch { Friends.loop() }
+        lifecycleScope.launch { Updater.loop(this@MainActivity) }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

@@ -51,6 +51,13 @@ jobs:
           cp tvapp/wear/build/outputs/apk/debug/wear-debug.apk tvhub-watch.apk
           (cd roku && zip -qr ../tvhub-roku.zip .)
           gh release upload latest tvhub.apk tvhub-watch.apk tvhub-roku.zip --clobber
+          # version.json goes up last, after the APK: TV Hub's updater reads it, then downloads tvhub.apk.
+          code=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' tvapp/app/build.gradle.kts)
+          name=$(grep -oP 'versionName\s*=\s*"\K[^"]+' tvapp/app/build.gradle.kts)
+          notes=$(git log -1 --pretty=%B | head -20)
+          jq -n --argjson code "$code" --arg name "$name" --arg notes "$notes" --arg sha "$(sha256sum tvhub.apk | cut -d' ' -f1)" \
+            '{versionCode:$code, versionName:$name, notes:$notes, sha256:$sha, apk:"https://github.com/daveftw84/TVHUB/releases/latest/download/tvhub.apk"}' > version.json
+          gh release upload latest version.json --clobber
 
   # TV Hub for Windows (desktop/): the PC app and hub. Built after the APK so both land in the same release.
   windows:
