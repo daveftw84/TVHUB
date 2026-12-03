@@ -113,9 +113,9 @@ fun HomeScreen(
 
     val posterW: Dp = if (tv) 130.dp else 110.dp
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val launcherOn = remember { AppLauncher.enabled(ctx) }
+    val launcherOn = remember { AppLauncher.enabled(ctx) } || Opt.bool(AppLauncher.SHOW_ROW, false)
     var apps by remember { mutableStateOf<List<AppLauncher.App>>(emptyList()) }
-    LaunchedEffect(launcherOn) { if (launcherOn) apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppLauncher.apps(ctx) } }
+    LaunchedEffect(launcherOn, AppLauncher.changed, Opt.version) { if (launcherOn) apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppLauncher.apps(ctx) } }
     // Refreshes the learned rows every few minutes.
     var minuteTick by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(5 * 60_000L); minuteTick++ } }
@@ -333,6 +333,13 @@ fun HomeScreen(
         // Launcher mode: your other apps.
         if (show(HomeCategory.APPS) && launcherOn) item {
             HubRow("Apps", count = apps.size) {
+                item(key = "app:all") {
+                    Column(Modifier.width(if (tv) 180.dp else 140.dp)) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(CardShape, 1.06f).clip(CardShape).background(Color(0xFF3A3A48))
+                            .clickable { AppsUi.open = "all" }, contentAlignment = Alignment.Center) { Text("All apps ›", style = MaterialTheme.typography.titleMedium) }
+                        Text("Search, games, hide, uninstall", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 items(apps, key = { "app:" + it.pkg }) { a ->
                     Column(Modifier.width(if (tv) 180.dp else 140.dp)) {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(CardShape, 1.06f).clip(CardShape).background(Color(0xFF2A2A30))

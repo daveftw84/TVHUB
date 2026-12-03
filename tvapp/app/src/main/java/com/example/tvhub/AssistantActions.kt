@@ -245,6 +245,21 @@ fun assistantActions(
             }
         }
 
+        "apps" -> withContext(Dispatchers.IO) {
+            val all = AppLauncher.all(ctx).filter { !AppLauncher.hidden(it.pkg) }
+            when (input.optString("action")) {
+                "open" -> {
+                    val n = input.optString("name")
+                    val a = all.firstOrNull { it.label.equals(n, true) } ?: all.firstOrNull { it.label.contains(n, true) }
+                    if (a == null) "No app called $n is installed." else { withContext(Dispatchers.Main) { AppLauncher.open(ctx, a.pkg) }; "Opening ${a.label}." }
+                }
+                "show_all" -> { AppsUi.open = "all"; "Showing all apps." }
+                "show_games" -> { AppsUi.open = "games"; "Showing the games on this device." }
+                "list_games" -> all.filter { it.game }.joinToString { it.label }.ifEmpty { "No game apps found." }
+                else -> all.joinToString { it.label + if (it.game) " (game)" else "" }
+            }
+        }
+
         "friends" -> {
             Friends.start(ctx)
             val f = Friends.friends.firstOrNull { it.name.equals(input.optString("name"), true) } ?: Friends.friends.firstOrNull { it.name.contains(input.optString("name").ifEmpty { "\u0000" }, true) }

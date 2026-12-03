@@ -342,6 +342,14 @@
   }
  },
  {
+  "section": "Launcher",
+  "title": "Show my apps on Home",
+  "kind": "switch",
+  "key": "apps_row",
+  "default": "false",
+  "subtitle": "An Apps row with every installed app (and All apps: search, games, favorites, hide, uninstall), even when TV Hub isn't the home screen."
+ },
+ {
   "section": "Network",
   "title": "Cloudflare DNS (1.1.1.1)",
   "kind": "switch",

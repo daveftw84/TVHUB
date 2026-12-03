@@ -332,7 +332,8 @@ fun App() {
                     TvSideMenu(
                         (if (Profiles.kids) emptyList() else listOf(SideItem("Ask", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFB388FF), Assistant.open) { Assistant.open = true },
                             SideItem(if (Party.active) "Party ${Party.members.size}/${Party.MAX}" else "Party", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFF80AB), Party.panel) { Party.panel = true },
-                            SideItem(Friends.friends.count { it.online }.let { if (it > 0) "Friends · $it online" else "Friends" }, HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFF80CBC4), Friends.panel) { Friends.panel = true })) +
+                            SideItem(Friends.friends.count { it.online }.let { if (it > 0) "Friends · $it online" else "Friends" }, HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFF80CBC4), Friends.panel) { Friends.panel = true },
+                            SideItem("Apps", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFF90CAF9), AppsUi.open != null) { AppsUi.open = "all" })) +
                         Tab.values().filter { !Profiles.blocks(it.name) }.map { t -> SideItem(t.label, t.icon, tabColor(t.name), tab == t) { tab = t } })
                     body(Modifier.weight(1f).fillMaxHeight())
                 }
@@ -398,6 +399,7 @@ fun App() {
             if (Assistant.open && !Profiles.kids) AssistantPanel()
             PartyPanel()
             if (!Profiles.kids) FriendsPanel()
+            AppsUi.open?.let { mode -> AllAppsScreen(gamesOnly = mode == "games") { AppsUi.open = null } }
             InviteDialog()
             Box(Modifier.fillMaxSize()) { PartyBadge() }
             var picking by remember { mutableStateOf(Profiles.askAtStart && !Profiles.chosen) }

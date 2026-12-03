@@ -139,6 +139,14 @@ everything to that brand. Leaving needs the exit PIN. Parents can see what kids 
   its VPN address (pair with the Tailscale 100.x address from outside). On the TV: Settings > VPN lists VPN apps to
   open or install.
 
+## Apps and games on this device
+- Every installed Android app: TV side menu > Apps, Home > Apps row > All apps (turn on Settings > Launcher > "Show my
+  apps on Home" if TV Hub isn't the home screen). Search, filters (All, Games, TV apps, Favorites, New, Hidden); hold
+  OK or press ⋮ on an app to favorite it, hide it, mark it as a game or not, open App info, or uninstall.
+- Games > "Games on this device" row and the "Android games" tab list game apps: apps that say they're games
+  (Android's game category), well-known emulators and game-streaming apps, and anything marked as a game.
+- The assistant's apps tool lists apps or games and opens one by name.
+
 ## Friends
 - Friends (TV side menu, the 🧑‍🤝‍🧑 button on phones, Friends on the PC): one list across TVs, phones and TV Hub for
   Windows, kept by the lobby / game server. Add people by friend code (like K7QX-2MPD), a QR code or an invite link

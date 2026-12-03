@@ -49,18 +49,93 @@ object AppLauncher {
         try { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
     }
 
-    /** Apps on this device (TV apps first), without TV Hub itself. */
-    fun apps(ctx: Context): List<App> {
+    // ------------------------------------------------------------------ every app on the device
+    // Games are what the app itself says it is (Android's "game" category, set by Play Store games), well-known game
+    // and emulator apps, plus anything you mark yourself. You can hide apps and pin favorites; none of this needs
+    // TV Hub to be the home screen.
+    const val HIDDEN = "apps_hidden"
+    const val FAVS = "apps_favs"
+    const val GAMES_ADD = "apps_games_add"
+    const val GAMES_REMOVE = "apps_games_remove"
+    const val SHOW_ROW = "apps_row"
+
+    private val KNOWN_GAMES = listOf("com.retroarch", "org.ppsspp", "org.dolphinemu", "com.github.stenzek.duckstation", "xyz.aethersx2", "org.citra",
+        "skyline.emu", "dev.eden", "org.yuzu", "com.antutu", "com.limelight", "com.valvesoftware.steamlink", "com.nvidia.geforcenow", "com.microsoft.xcloud",
+        "com.gamepass", "com.playstation.remoteplay", "com.netflix.NGP", "com.amazon.luna", "com.explusalpha", "com.seleuco.mame4droid", "me.magnum.melonds",
+        "com.dsemu.drastic", "it.dbtecno.pizzaboy", "org.mupen64plusae", "com.fastemulator", "com.epicgames", "com.mojang.minecraftpe", "com.lemuroid", "com.swordfish.lemuroid",
+        "com.gameloft", "com.ea.", "com.supercell", "com.rockstargames", "com.square_enix", "com.sega.", "com.namcobandai", "com.mojang", "com.roblox")
+    private val GAME_WORDS = Regex("\\b(emulator|emu|retro|arcade|game|games|gaming)\\b", RegexOption.IGNORE_CASE)
+
+    data class Entry(val label: String, val pkg: String, val tvApp: Boolean, val game: Boolean, val system: Boolean, val installed: Long)
+    @Volatile private var cache: List<Entry>? = null
+    @Volatile private var cacheAt = 0L
+    private val icons = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
+    var changed by androidx.compose.runtime.mutableStateOf(0)
+        private set
+
+    /** Keeps the list fresh when apps are installed, updated or removed. */
+    fun watch(ctx: Context) {
+        val f = android.content.IntentFilter().apply { addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_REPLACED); addDataScheme("package") }
+        val r = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { cache = null; i.data?.schemeSpecificPart?.let { icons.remove(it) }; changed++ } }
+        runCatching { if (android.os.Build.VERSION.SDK_INT >= 33) ctx.applicationContext.registerReceiver(r, f, Context.RECEIVER_EXPORTED) else ctx.applicationContext.registerReceiver(r, f) }
+    }
+
+    /** Every app you can open on this device, without TV Hub itself (blocking; call off the main thread). */
+    fun all(ctx: Context): List<Entry> {
+        cache?.let { if (System.currentTimeMillis() - cacheAt < 60_000) return it }
         val pm = ctx.packageManager
-        fun query(cat: String) = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(cat), 0)
+        fun query(cat: String) = runCatching { pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(cat), 0) }.getOrDefault(emptyList())
+        val tvPkgs = query(Intent.CATEGORY_LEANBACK_LAUNCHER).map { it.activityInfo.packageName }.toSet()
+        val add = Opt.set(GAMES_ADD); val remove = Opt.set(GAMES_REMOVE)
         val seen = HashSet<String>()
-        return (query(Intent.CATEGORY_LEANBACK_LAUNCHER) + query(Intent.CATEGORY_LAUNCHER)).mapNotNull { ri ->
+        val out = (query(Intent.CATEGORY_LEANBACK_LAUNCHER) + query(Intent.CATEGORY_LAUNCHER)).mapNotNull { ri ->
             val pkg = ri.activityInfo.packageName
             if (pkg == ctx.packageName || !seen.add(pkg)) return@mapNotNull null
-            val icon = try { (ri.activityInfo.loadBanner(pm) ?: ri.loadIcon(pm)).toBitmap(320, 180).asImageBitmap() } catch (_: Exception) { null }
-            App(ri.loadLabel(pm).toString(), pkg, icon)
+            val ai = ri.activityInfo.applicationInfo
+            val label = ri.loadLabel(pm).toString()
+            @Suppress("DEPRECATION")
+            val flagged = (android.os.Build.VERSION.SDK_INT >= 26 && ai.category == android.content.pm.ApplicationInfo.CATEGORY_GAME) ||
+                (ai.flags and android.content.pm.ApplicationInfo.FLAG_IS_GAME) != 0
+            val known = KNOWN_GAMES.any { pkg == it || (it.endsWith(".") && pkg.startsWith(it)) || pkg.startsWith("$it.") } || GAME_WORDS.containsMatchIn(label)
+            val game = pkg in add || (pkg !in remove && (flagged || known))
+            val installed = runCatching { pm.getPackageInfo(pkg, 0).firstInstallTime }.getOrDefault(0L)
+            Entry(label, pkg, pkg in tvPkgs, game, (ai.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0, installed)
         }.sortedBy { it.label.lowercase() }
+        cache = out; cacheAt = System.currentTimeMillis()
+        return out
     }
+
+    /** The app's TV banner, else its icon (cached). */
+    fun icon(ctx: Context, pkg: String): ImageBitmap? = icons[pkg] ?: runCatching {
+        val pm = ctx.packageManager
+        val ai = pm.getApplicationInfo(pkg, 0)
+        val d = pm.getApplicationBanner(ai) ?: pm.getApplicationIcon(ai)
+        val bmp = if (d.intrinsicWidth > d.intrinsicHeight * 1.3f) d.toBitmap(320, 180) else d.toBitmap(160, 160)
+        bmp.asImageBitmap().also { icons[pkg] = it }
+    }.getOrNull()
+
+    fun hidden(pkg: String) = pkg in Opt.set(HIDDEN)
+    fun fav(pkg: String) = pkg in Opt.set(FAVS)
+    fun toggleHidden(pkg: String) = Opt.set(HIDDEN, Opt.set(HIDDEN).let { if (pkg in it) it - pkg else it + pkg })
+    fun toggleFav(pkg: String) = Opt.set(FAVS, Opt.set(FAVS).let { if (pkg in it) it - pkg else it + pkg })
+    fun setGame(pkg: String, game: Boolean) {
+        Opt.set(GAMES_ADD, Opt.set(GAMES_ADD).let { if (game) it + pkg else it - pkg })
+        Opt.set(GAMES_REMOVE, Opt.set(GAMES_REMOVE).let { if (game) it - pkg else it + pkg })
+        cache = null; changed++
+    }
+    fun games(ctx: Context) = all(ctx).filter { it.game && !hidden(it.pkg) }
+
+    fun info(ctx: Context, pkg: String) = runCatching {
+        ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    fun uninstall(ctx: Context, pkg: String) = runCatching {
+        ctx.startActivity(Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** Apps on this device (TV apps first), without TV Hub itself; used by the Home "Apps" row. */
+    fun apps(ctx: Context): List<App> = all(ctx).filter { !hidden(it.pkg) }
+        .sortedWith(compareByDescending<Entry> { fav(it.pkg) }.thenByDescending { it.tvApp }.thenBy { it.label.lowercase() })
+        .map { App(it.label, it.pkg, icon(ctx, it.pkg)) }
 
     fun open(ctx: Context, pkg: String) {
         val pm = ctx.packageManager

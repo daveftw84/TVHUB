@@ -26,7 +26,7 @@ import java.net.URL
 
 enum class GamesTab(val label: String) {
     HOME("Home"), CONSOLES("Consoles"), RECENT("Recently played"), FAVORITES("Favorites"), COLLECTIONS("Collections"),
-    DOWNLOADED("Downloaded"), CLOUD("Cloud gaming"), MANAGE("Settings"),
+    DOWNLOADED("Downloaded"), ANDROID("Android games"), CLOUD("Cloud gaming"), MANAGE("Settings"),
 }
 
 /** What a game grid shows: a console, a collection, favourites or recently played. */

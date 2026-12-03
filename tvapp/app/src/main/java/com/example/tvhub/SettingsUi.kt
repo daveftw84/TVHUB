@@ -279,6 +279,9 @@ fun LibraryLookSettings() {
             Switch(checked = on, onCheckedChange = { on = it; msg = AppLauncher.set(lctx, it) })
         }
         SettingsDivider()
+        SwitchRow("Show my apps on Home", AppLauncher.SHOW_ROW, false,
+            subtitle = "An Apps row with every installed app (and All apps: search, games, favorites, hide, uninstall), even when TV Hub isn't the home screen.")
+        SettingsDivider()
         val helper = AppLauncher.homeButtonOn(lctx)
         RowBase("Home button helper" + if (helper) " ✓ on" else "", if (AppLauncher.isFireTv()) "Needed on Fire TV Stick / Cube" else "For devices that won't let you change the home screen",
             "Opens Accessibility: turn on \"TV Hub Home button\". Then the remote's Home button opens TV Hub. It only watches which app opens.",
