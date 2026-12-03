@@ -37,7 +37,7 @@ class CrashActivity : Activity() {
             this.text = "Copy"
             setOnClickListener {
                 (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("TV Hub crash", text))
-                Toast.makeText(this@CrashActivity, "Copied", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@CrashActivity, Ui.tr("Copied"), Toast.LENGTH_SHORT).show()
             }
         })
         buttons.addView(Button(this).apply {

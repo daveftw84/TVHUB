@@ -1045,7 +1045,7 @@ private fun GamesHome(vm: GamesViewModel, onGame: (Game) -> Unit) {
                     item {
                         Column(Modifier.width(220.dp).focusRing(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
                             .background(androidx.compose.ui.graphics.Color(0xFF3C8527))
-                            .clickable { OnlineRooms.openMinecraft(ctx)?.let { m -> android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_LONG).show() } }.padding(14.dp)) {
+                            .clickable { OnlineRooms.openMinecraft(ctx)?.let { m -> android.widget.Toast.makeText(ctx, Ui.tr(m), android.widget.Toast.LENGTH_LONG).show() } }.padding(14.dp)) {
                             Text("⛏ Minecraft: TV Hub Realm", style = MaterialTheme.typography.titleSmall, color = androidx.compose.ui.graphics.Color.White)
                             Text("Survival · hard · PvP on. Needs Minecraft (Bedrock).", style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.White)
                         }

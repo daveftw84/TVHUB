@@ -70,7 +70,7 @@ private fun HomeSports(live: LiveViewModel, tv: Boolean, onWatch: (Channel) -> U
             chs.size == 1 -> onWatch(chs.first())
             chs.size > 1 -> pick = m to chs
             else -> {
-                Toast.makeText(ctx, "Not found on your channels" + (m.channels.firstOrNull()?.let { " ($it)" } ?: ""), Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, Ui.tr("Not found on your channels" + (m.channels.firstOrNull()?.let { " ($it)" } ?: "")), Toast.LENGTH_SHORT).show()
                 m.channels.firstOrNull()?.let(onSearch)
             }
         }

@@ -499,11 +499,11 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadDynamicRows(key: String) {
         val out = ArrayList<Pair<String, List<HubTitle>>>()
         // Spanish mode: "En Español" on top: the Spanish libraries' newest, and titles with a Spanish audio track (server catalog).
-        if (SpanishMode.on) {
+        if (LangMode.on) {
             val es = ArrayList<HubTitle>()
-            for (lib in spanishLibraries.filter { it.type == "movie" || it.type == "show" }) es += plexCards("/library/sections/${lib.id}/recentlyAdded", 20)
-            es += HubServer.spanishNewest.filter { !Profiles.kids || Kids.ratingOk(it.contentRating) }.map { HubTitle(it.displayTitle, it.year.takeIf { y -> y > 0 }?.toString().orEmpty(), poster(it), it, 0f, it.summary) }
-            es.distinctBy { it.item?.ratingKey }.takeIf { it.isNotEmpty() }?.let { out += "🇪🇸 En Español" to it.take(40); hubDynamic = out.toList() }
+            for (lib in libraries.filter { (it.type == "movie" || it.type == "show") && LangMode.isModeLibrary(it.title) }) es += plexCards("/library/sections/${lib.id}/recentlyAdded", 20)
+            es += HubServer.newest.filter { (_, l) -> l.any { LangMode.matches(it) } }.take(60).map { it.first }.filter { !Profiles.kids || Kids.ratingOk(it.contentRating) }.map { HubTitle(it.displayTitle, it.year.takeIf { y -> y > 0 }?.toString().orEmpty(), poster(it), it, 0f, it.summary) }
+            es.distinctBy { it.item?.ratingKey }.takeIf { it.isNotEmpty() }?.let { out += (LangMode.mode?.row ?: "") to it.take(40); hubDynamic = out.toList() }
         }
         suspend fun row(kind: String, p: DynamicRows.Pick): Pair<String, List<HubTitle>>? {
             val acc = ArrayList<HubTitle>()
@@ -655,7 +655,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             }
             PlexIndex.kidsKeys = (movies + shows).mapNotNull { it.ratingKey }.toSet()
             // Spanish mode: Spanish titles first for the kids too.
-            if (SpanishMode.on) { movies.sortBy { if (SpanishMode.hasSpanishAudio(this@PlexViewModel, it)) 0 else 1 }; shows.sortBy { if (SpanishMode.hasSpanishAudio(this@PlexViewModel, it)) 0 else 1 } }
+            if (LangMode.on) { movies.sortBy { if (LangMode.hasModeAudio(this@PlexViewModel, it)) 0 else 1 }; shows.sortBy { if (LangMode.hasModeAudio(this@PlexViewModel, it)) 0 else 1 } }
             kidsMovies = movies; kidsShows = shows
         }
     }
@@ -1097,6 +1097,12 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             lines += "$title: ${eps.size} episodes on Plex, $n new downloads"
         }
         return if (lines.isEmpty()) "No shows set to download automatically." else lines.joinToString("\n")
+    }
+
+    /** In a library for the active language mode (e.g. "Hindi Movies", "K-Drama", "Películas Latino"). */
+    fun isModeLib(item: PlexItem): Boolean {
+        val lib = item.sectionId ?: return false
+        return libraries.any { it.id == lib && LangMode.isModeLibrary(it.title) }
     }
 
     fun isSpanish(item: PlexItem): Boolean {
@@ -1695,8 +1701,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             index.clear(); index.setMeta("server", s.name)
             items.groupBy { it.lib }.forEach { (lib, l) -> index.upsert(lib, l.map { it.item }, stamp); index.setMeta("synced_$lib", stamp.toString()) }
         }
-        HubServer.spanishAudio = items.filter { "es" in it.langs }.mapNotNull { it.item.ratingKey }.toSet()
-        HubServer.spanishNewest = items.filter { "es" in it.langs }.sortedByDescending { it.added }.take(60).map { it.item }
+        HubServer.langsByKey = items.filter { it.langs.isNotEmpty() }.associate { (it.item.ratingKey ?: "") to it.langs }
+        HubServer.newest = items.filter { it.langs.isNotEmpty() }.sortedByDescending { it.added }.take(3000).map { it.item to it.langs }
         catalogStudios = items.associate { (it.item.ratingKey ?: "") to (it.studio ?: "") }
         indexReady = true
         indexStatus = "Library ready · %,d titles from your TV Hub server".format(items.size)
@@ -2051,7 +2057,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val hidden = Opt.set("plex_hidden_libs")
         val order = Opt.str("plex_lib_order", "").split(",").filter { it.isNotEmpty() }
         libraries = allLibraries.filter { it.id !in hidden }.sortedBy { l -> order.indexOf(l.id).let { if (it < 0) Int.MAX_VALUE else it } }
-            .let { l -> if (SpanishMode.on) l.sortedBy { if (isSpanishLib(it)) 0 else 1 } else l }   // Spanish mode: Spanish libraries first
+            .let { l -> if (LangMode.on) l.sortedBy { if (LangMode.isModeLibrary(it.title)) 0 else 1 } else l }   // Spanish mode: Spanish libraries first
     }
 
     fun libraryHidden(l: PlexLibrary) = l.id in Opt.set("plex_hidden_libs")

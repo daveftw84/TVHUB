@@ -273,7 +273,7 @@ private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, 
                             if (android.os.Build.VERSION.SDK_INT >= 33) notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                             Reminders.set(ctx, m.id, m.title, "Starting now" + (m.channels.firstOrNull()?.let { " on $it" } ?: ""), m.start)
                             reminder = true
-                            Toast.makeText(ctx, "You'll be reminded when it starts.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, Ui.tr("You'll be reminded when it starts."), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }

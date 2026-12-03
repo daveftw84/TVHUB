@@ -1423,7 +1423,8 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
     val togetherOn = Together.hosting?.ratingKey == media.ratingKey || Together.joined != null
     val prefs = remember { AppPrefs(context) }
     // Spanish libraries, and every title in Spanish mode, play in Spanish (subtitles in Spanish when there's no Spanish audio).
-    val spanish = remember(media.ratingKey) { vm.isSpanish(media) || SpanishMode.on }
+    val spanish = remember(media.ratingKey) { vm.isSpanish(media) && !LangMode.on }
+    val modeLang = if (LangMode.on) LangMode.lang else null
     val player = remember {
         // Subtitle files stored beside the video on the server.
         val subs = media.subtitles.mapNotNull { sub ->
@@ -1445,8 +1446,8 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
             // Subtitle and audio language from Settings; Spanish libraries always play in Spanish.
             // AI translation needs subtitles to translate: pick a track even if subtitles are normally off.
             val mode = if (LiveTranslate.on && prefs.subtitleMode != "always") "always" else prefs.subtitleMode
-            val subLang = if (spanish) "es" else prefs.subtitleLang.ifBlank { "en" }
-            val audio = if (spanish) "es" else prefs.audioLang.ifBlank { null }
+            val subLang = modeLang ?: if (spanish) "es" else prefs.subtitleLang.ifBlank { "en" }
+            val audio = modeLang ?: if (spanish) "es" else prefs.audioLang.ifBlank { null }
             trackSelectionParameters = trackSelectionParameters.buildUpon().apply {
                 setPreferredAudioLanguage(audio)
                 when (mode) {
@@ -1462,7 +1463,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                     }
                 }
             }.build()
-            addListener(SpanishMode.listener(this, live = false))
+            addListener(LangMode.listener(this, live = false))
             PlaybackDoctor.attach(this)
             // Resume (Settings > V.O.D): automatically, after asking, or never.
             val resumable = media.viewOffset > 0 && (media.duration == 0L || media.viewOffset < media.duration * 0.95)

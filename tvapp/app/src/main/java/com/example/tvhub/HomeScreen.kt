@@ -274,10 +274,10 @@ fun HomeScreen(
         // Netflix, Hulu, Prime Video, Crunchyroll...: one press away.
         if (show(HomeCategory.STREAMING) && !Profiles.kids) item {
             HubRow("Streaming Apps") {
-                items(StreamingApps.all, key = { "sa:" + it.name }) { a ->
+                items(StreamingApps.forMode, key = { "sa:" + it.name }) { a ->
                     val have = remember(a.name) { StreamingApps.installed(ctx, a) != null }
                     Box(Modifier.width(if (tv) 170.dp else 130.dp).aspectRatio(16f / 9f).focusRing(CardShape, 1.06f).clip(CardShape)
-                        .background(Color(a.color)).clickable { StreamingApps.open(ctx, a)?.let { m -> android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_SHORT).show() } },
+                        .background(Color(a.color)).clickable { StreamingApps.open(ctx, a)?.let { m -> android.widget.Toast.makeText(ctx, Ui.tr(m), android.widget.Toast.LENGTH_SHORT).show() } },
                         contentAlignment = Alignment.Center) {
                         Text(a.name, color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
                         if (!have) Text("Get", color = Color.White, style = MaterialTheme.typography.labelSmall,
@@ -724,7 +724,7 @@ private fun UniversalSearch(
                             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                             .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Search TV Hub"))
                         } catch (_: Exception) {
-                            android.widget.Toast.makeText(ctx, "Voice search isn't available on this device.", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(ctx, Ui.tr("Voice search isn't available on this device."), android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }.padding(8.dp))
             }
@@ -1011,7 +1011,7 @@ fun CloudGamingRow(modifier: Modifier) {
                 Box(
                     Modifier.width(w).height(w * 9 / 16).focusRing(CardShape, 1.06f).clip(CardShape)
                         .background(Color(s.color)).clickable {
-                            CloudGaming.open(ctx, s)?.let { msg -> android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show() }
+                            CloudGaming.open(ctx, s)?.let { msg -> android.widget.Toast.makeText(ctx, Ui.tr(msg), android.widget.Toast.LENGTH_SHORT).show() }
                         }.padding(12.dp),
                     contentAlignment = Alignment.BottomStart,
                 ) {
@@ -1077,7 +1077,7 @@ private fun TitleInfoDialog(t: HubTitle, plex: PlexViewModel, onOpen: (PlexItem)
                     StreamingApps.all.firstOrNull { it.name == t.subtitle }?.let { app ->
                         val c4 = androidx.compose.ui.platform.LocalContext.current
                         Spacer(Modifier.height(10.dp))
-                        Button(onClick = { StreamingApps.search(c4, app, t.title)?.let { m -> android.widget.Toast.makeText(c4, m, android.widget.Toast.LENGTH_LONG).show() }; onClose() },
+                        Button(onClick = { StreamingApps.search(c4, app, t.title)?.let { m -> android.widget.Toast.makeText(c4, Ui.tr(m), android.widget.Toast.LENGTH_LONG).show() }; onClose() },
                             modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("▶  Watch on ${app.name}") }
                     }
                     if (tid != null && TraktAccount.signedIn) {

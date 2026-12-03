@@ -286,7 +286,7 @@ fun App() {
                                 when {
                                     vm.playCatchup(ch, p) -> { phonePlayer = true; tab = Tab.LIVE }
                                     (source == "auto" || source == "plex") && plex.playProgramme(p) -> tab = Tab.LIBRARY
-                                    else -> android.widget.Toast.makeText(ctx, "\"${p.title}\" isn't in the archive or your Plex library.", android.widget.Toast.LENGTH_SHORT).show()
+                                    else -> android.widget.Toast.makeText(ctx, Ui.tr("\"${p.title}\" isn't in the archive or your Plex library."), android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }) { ch -> vm.play(ch); phonePlayer = true; tab = Tab.LIVE }   // Guide: watch the channel

@@ -58,7 +58,7 @@ fun PlaylistsManager(live: LiveViewModel) {
         val ok = runCatching { ctx.contentResolver.openInputStream(uri)!!.use { i -> file.outputStream().use { i.copyTo(it) } } }.isSuccess
         if (ok) {
             added(Playlist(id, uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "Local playlist", "file", url = file.path))
-        } else Toast.makeText(ctx, "Couldn't read that file.", Toast.LENGTH_SHORT).show()
+        } else Toast.makeText(ctx, Ui.tr("Couldn't read that file."), Toast.LENGTH_SHORT).show()
     }
 
     Spacer(Modifier.height(8.dp))
@@ -127,14 +127,14 @@ fun PlaylistsManager(live: LiveViewModel) {
                     SheetItem("🔗", "M3U & EPG  ·  Playlist URL & optional EPG") { adding = false; editing = Playlist(Playlists.newId(), "", "m3u") }
                     SheetItem("📄", "Local M3U file  ·  Choose a file from your device") {
                         adding = false
-                        try { pickFile.launch("*/*") } catch (_: Exception) { Toast.makeText(ctx, "No file picker on this device.", Toast.LENGTH_SHORT).show() }
+                        try { pickFile.launch("*/*") } catch (_: Exception) { Toast.makeText(ctx, Ui.tr("No file picker on this device."), Toast.LENGTH_SHORT).show() }
                     }
                 }
                 SettingsHeader("Movies & TV shows")
                 SheetGroup {
                     SheetItem("▷", "Plex  ·  Connect your Plex account on the Library tab") {
                         adding = false
-                        Toast.makeText(ctx, "Open the Library tab to sign in to Plex.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(ctx, Ui.tr("Open the Library tab to sign in to Plex."), Toast.LENGTH_LONG).show()
                     }
                 }
             }

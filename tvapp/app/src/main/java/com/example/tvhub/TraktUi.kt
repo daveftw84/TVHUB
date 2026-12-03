@@ -76,7 +76,7 @@ fun TraktHub(vm: PlexViewModel, onBack: () -> Unit, onSearchPlex: () -> Unit) {
             Spacer(Modifier.width(6.dp))
             if (pinnable) TextButton(onClick = { vm.pinCurrentTraktView() }, modifier = Modifier.focusRing(ButtonShape)) { Text("📌 Pin to Home", color = Color.White) }
             TextButton(onClick = onSearchPlex, modifier = Modifier.focusRing(ButtonShape)) { Text("🔍", color = Color.White) }
-            TextButton(onClick = { android.widget.Toast.makeText(ctx, Shortcuts.pin(ctx, "trakt", "Trakt"), android.widget.Toast.LENGTH_LONG).show() },
+            TextButton(onClick = { android.widget.Toast.makeText(ctx, Ui.tr(Shortcuts.pin(ctx, "trakt", "Trakt")), android.widget.Toast.LENGTH_LONG).show() },
                 modifier = Modifier.focusRing(ButtonShape)) { Text("⌂", color = Color.White) }
         }
         // Tabs
@@ -264,7 +264,7 @@ fun TraktTitleSheet(vm: PlexViewModel, e: TraktEntry, item: PlexItem?, onClose: 
                     if (item == null) {
                         val c2 = LocalContext.current
                         StreamingApps.all.filter { StreamingApps.installed(c2, it) != null }.forEach { app ->
-                            Action("▶  Watch on ${app.name}") { StreamingApps.search(c2, app, e.title)?.let { m -> android.widget.Toast.makeText(c2, m, android.widget.Toast.LENGTH_LONG).show() } }
+                            Action("▶  Watch on ${app.name}") { StreamingApps.search(c2, app, e.title)?.let { m -> android.widget.Toast.makeText(c2, Ui.tr(m), android.widget.Toast.LENGTH_LONG).show() } }
                         }
                         Action("🔎  Where to watch (streaming & stores)") {
                             val q = java.net.URLEncoder.encode(e.title, "UTF-8")

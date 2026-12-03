@@ -48,7 +48,7 @@ object Ui {
     val spanish: Boolean get() = when (runCatching { Opt.str(KEY, "auto") }.getOrDefault("auto")) {
         "es" -> true
         "en" -> false
-        else -> SpanishMode.on || java.util.Locale.getDefault().language == "es"
+        else -> LangMode.spanish || java.util.Locale.getDefault().language == "es"
     }
 
     private lateinit var app: Context
@@ -65,7 +65,18 @@ object Ui {
 
     fun load(ctx: Context) {
         app = ctx.applicationContext
-        scope.launch {
+        scope.launch { loadNow() }
+    }
+
+    /** For alarms, services and other places that may run before the app's screen: loads the texts now (blocking). */
+    fun ensure(ctx: Context) {
+        if (::app.isInitialized && known.isNotEmpty()) return
+        app = ctx.applicationContext
+        runCatching { loadNow() }
+    }
+
+    @Synchronized private fun loadNow() {
+        run {
             val list = runCatching { JSONArray(app.assets.open("ui_strings.json").bufferedReader().use { it.readText() }) }.getOrNull()
             val all = list?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
             fun merge(o: JSONObject) = o.keys().forEach { k -> dict[k] = o.getString(k) }

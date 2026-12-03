@@ -32,7 +32,7 @@ import kotlinx.coroutines.withContext
  */
 object OnlineSubs {
     /** The language wanted now: Spanish in Spanish mode, else your subtitle language. */
-    fun wanted(prefs: AppPrefs): String = if (SpanishMode.on) "es" else prefs.subtitleLang.ifBlank { "en" }.take(2)
+    fun wanted(prefs: AppPrefs): String = if (LangMode.on) LangMode.lang else prefs.subtitleLang.ifBlank { "en" }.take(2)
 
     suspend fun search(vm: PlexViewModel, media: PlexItem, lang: String): List<HubServer.Sub> {
         val token = vm.plexAccountToken() ?: throw IllegalStateException("Sign in to Plex first.")
@@ -67,11 +67,11 @@ object OnlineSubs {
     suspend fun auto(ctx: android.content.Context, vm: PlexViewModel, player: ExoPlayer, media: PlexItem, prefs: AppPrefs) {
         if (!HubServer.configured || media.type !in setOf("movie", "episode")) return
         val lang = wanted(prefs)
-        val needed = (SpanishMode.on && !SpanishMode.audioIsSpanish) || prefs.subtitleMode == "always"
+        val needed = (LangMode.on && !LangMode.audioInMode) || prefs.subtitleMode == "always"
         if (!needed) return
         repeat(20) { if (player.currentTracks.groups.isNotEmpty()) return@repeat; delay(500) }
         delay(1500)
-        if (SpanishMode.on && SpanishMode.audioIsSpanish) return
+        if (LangMode.on && LangMode.audioInMode) return
         if (hasText(player, lang)) return
         val best = runCatching { search(vm, media, lang) }.getOrNull()?.firstOrNull { !it.hearingImpaired } ?: return
         runCatching { add(ctx, vm, player, best) }
@@ -96,7 +96,7 @@ fun OnlineSubsDialog(vm: PlexViewModel, media: PlexItem, player: ExoPlayer, onCl
         Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF1C1C1E)).padding(18.dp).widthIn(max = 560.dp)) {
             Text("Subtitles online", color = Color.White, fontWeight = FontWeight.Bold)
             Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("es" to "Español", "en" to "English", "fr" to "Français", "pt" to "Português").forEach { (c, l) ->
+                (listOfNotNull(LangMode.lang.takeIf { LangMode.on && it != "es" }?.let { it to it.uppercase() }) + listOf("es" to "Español", "en" to "English", "fr" to "Français", "pt" to "Português")).forEach { (c, l) ->
                     Text(l, color = Color.White, modifier = Modifier.focusRing(RoundedCornerShape(50)).clip(RoundedCornerShape(50))
                         .background(if (c == lang) Color(0xFFE50914) else Color(0x33FFFFFF)).clickable { lang = c }.padding(horizontal = 12.dp, vertical = 6.dp))
                 }

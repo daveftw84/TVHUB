@@ -106,7 +106,7 @@ class CloudWebActivity : Activity() {
         setContentView(web, FrameLayout.LayoutParams(-1, -1))
 
         if (xcloud && Opt.bool("better_xcloud", true)) {
-            Toast.makeText(this, "Loading Xbox Cloud Gaming with Better xCloud…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, Ui.tr("Loading Xbox Cloud Gaming with Better xCloud…"), Toast.LENGTH_SHORT).show()
             thread {
                 val script = betterXcloud(this)
                 runOnUiThread {
@@ -120,7 +120,7 @@ class CloudWebActivity : Activity() {
                                 }
                             }
                         }
-                    } else Toast.makeText(this, "Couldn't get Better xCloud; playing without it.", Toast.LENGTH_LONG).show()
+                    } else Toast.makeText(this, Ui.tr("Couldn't get Better xCloud; playing without it."), Toast.LENGTH_LONG).show()
                     web.loadUrl(url)
                 }
             }
@@ -135,7 +135,7 @@ class CloudWebActivity : Activity() {
         val now = System.currentTimeMillis()
         if (now - backAt < 2_000) { @Suppress("DEPRECATION") super.onBackPressed(); return }
         backAt = now
-        Toast.makeText(this, "Press Back again to leave", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, Ui.tr("Press Back again to leave"), Toast.LENGTH_SHORT).show()
     }
 
     override fun onPause() { super.onPause(); web.onPause() }

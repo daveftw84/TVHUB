@@ -130,7 +130,7 @@ class RecorderService : Service() {
             )
         }
         val n = NotificationCompat.Builder(this, CHANNEL)
-            .setContentTitle("TV Hub is recording")
+            .setContentTitle(Ui.run { ensure(this@RecorderService); tr("TV Hub is recording") })
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setOngoing(true)
             .build()

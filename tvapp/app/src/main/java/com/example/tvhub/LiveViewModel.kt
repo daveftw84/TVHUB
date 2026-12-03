@@ -65,7 +65,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 trackSelectionParameters = trackSelectionParameters.buildUpon().setSelectUndeterminedTextLanguage(true)
                     .setPreferredTextLanguage(java.util.Locale.getDefault().language).build()
             }
-            addListener(SpanishMode.listener(this, live = true))
+            addListener(LangMode.listener(this, live = true))
             PlaybackDoctor.attach(this)
             addListener(object : androidx.media3.common.Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) { onState(state) }
@@ -77,6 +77,19 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                         player.setMediaItem(MediaItem.fromUri(XtreamApi.httpVersion(cur.url)))
                         player.prepare()
                         player.playWhenReady = playbackAllowed
+                        return
+                    }
+                    // Down? Try the same channel from the free public list (iptv-org) before giving up.
+                    if (cur != null && !triedFree && Opt.bool(LangMode.FREE, true) && !cur.group.startsWith(FreeChannels.GROUP_PREFIX)) {
+                        triedFree = true
+                        viewModelScope.launch {
+                            val alt = withContext(Dispatchers.IO) { runCatching { FreeChannels.standIn(cur.name) }.getOrNull() }
+                            if (alt != null && current == cur) {
+                                playError = null
+                                player.setMediaItem(MediaItem.fromUri(alt.url)); player.prepare(); player.playWhenReady = playbackAllowed
+                                android.widget.Toast.makeText(getApplication(), Ui.tr("Playing a free backup of " + cur.name), android.widget.Toast.LENGTH_SHORT).show()
+                            } else { playError = describe(error); if (Opt.bool(Opt.LIVE_RECONNECT, false)) reconnect() }
+                        }
                         return
                     }
                     playError = describe(error)
@@ -197,7 +210,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         allChannels.withIndex()
             .filter { it.value.group !in hiddenGroups && it.value.key !in hiddenChannels && (!Profiles.kids || Kids.isKidsChannel(it.value)) }
             // Spanish mode: Spanish channels first (in their own order), then everything else.
-            .sortedWith(compareBy({ SpanishMode.rank(it.value) }, { gpos[it.value.group] ?: 0 }, { pos[it.value.key] ?: (100_000 + it.index) }))
+            .sortedWith(compareBy({ LangMode.rank(it.value) }, { gpos[it.value.group] ?: 0 }, { pos[it.value.key] ?: (100_000 + it.index) }))
             .map { it.value }
     }
     var current by mutableStateOf<Channel?>(null)
@@ -233,7 +246,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     val groups: List<String> by derivedStateOf {
         listOf("All", "Favorites", "Sports") + allGroups.filter { it !in hiddenGroups }.let { g ->
-            if (SpanishMode.on) g.sortedBy { if (SpanishMode.isSpanishGroup(it)) 0 else 1 } else g }
+            if (LangMode.on) g.sortedBy { if (LangMode.isModeGroup(it)) 0 else 1 } else g }
     }
     val groupName: String by derivedStateOf { groups.getOrElse(groupIndex) { "All" } }
     val visibleChannels: List<Channel> by derivedStateOf {
@@ -277,6 +290,12 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                     if (pl.type == "xc") XtreamApi.liveChannels(xc, Opt.bool(Opt.FORCE_HLS, false)) else M3uParser.fetch(pl.url.trim())
                 }
                 groupIndex = if (Opt.bool("live_favorites_default", false) && favorites.isNotEmpty()) 1 else 0   // 1 = Favorites
+                // Free public channels in the language mode's language (iptv-org), after the playlist's own.
+                if (LangMode.on && Opt.bool(LangMode.FREE, true)) {
+                    log("Adding free public channels…")
+                    val own = allChannels.map { it.url }.toHashSet()
+                    allChannels = allChannels + withContext(Dispatchers.IO) { FreeChannels.forMode() }.filter { it.url !in own }
+                }
                 migrateKeys(allChannels)
                 log("Found ${allChannels.size} channels in ${allChannels.map { it.group }.distinct().size} groups")
                 Playlists.touched(app, pl.id)
@@ -703,6 +722,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The one fallback: an https stream that fails is tried once over http. */
     private var triedHttp = false
+    private var triedFree = false
 
     /** True while a channel is loading (shown as "Connecting…"). */
     var connecting by mutableStateOf(false)
@@ -711,12 +731,12 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     fun play(ch: Channel, remember: Boolean = true) {
         playError = null
         Kids.logWatch("Live TV: " + nameOf(ch))
-        triedHttp = false
+        triedHttp = false; triedFree = false
         updateCornerChoices()
         catchupOf = null
         if (current?.url != ch.url) last = current
         current = ch
-        SpanishMode.liveChannelSpanish = SpanishMode.isSpanishChannel(ch)
+        LangMode.liveChannelInMode = LangMode.isModeChannel(ch)
         PlaybackDoctor.newStream()
         player.setMediaItem(MediaItem.fromUri(ch.url))
         player.prepare()
@@ -868,6 +888,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     // Last, so every property above is ready before the first load (it uses several of them).
     init {
+        FreeChannels.onChange = { reload() }
         reload()
         // Series recordings: look for new airings every hour (the guide grows as days pass).
         viewModelScope.launch { while (true) { delay(HOUR); runCatching { SeriesRecordings.apply(getApplication(), this@LiveViewModel) } } }

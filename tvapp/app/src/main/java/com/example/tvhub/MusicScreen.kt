@@ -199,8 +199,8 @@ private fun SongRow(s: Song, list: List<Song>, i: Int, vm: MusicViewModel, showA
         if (menu) {
             LazyRow(contentPadding = PaddingValues(start = 72.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item { MChip("Start radio") { menu = false; MusicPlayer.startRadio(ctx, s) } }
-                item { MChip("Play next") { menu = false; MusicPlayer.playNext(s); Toast.makeText(ctx, "Plays next", Toast.LENGTH_SHORT).show() } }
-                item { MChip("Add to queue") { menu = false; MusicPlayer.addToQueue(s); Toast.makeText(ctx, "Added to queue", Toast.LENGTH_SHORT).show() } }
+                item { MChip("Play next") { menu = false; MusicPlayer.playNext(s); Toast.makeText(ctx, Ui.tr("Plays next"), Toast.LENGTH_SHORT).show() } }
+                item { MChip("Add to queue") { menu = false; MusicPlayer.addToQueue(s); Toast.makeText(ctx, Ui.tr("Added to queue"), Toast.LENGTH_SHORT).show() } }
                 if (s.artistUrl != null) item { MChip("Go to artist") { menu = false; vm.openArtist(s) } }
             }
         }
@@ -485,7 +485,7 @@ private fun MusicAppsPage() {
                     val installed = remember(a.name) { MusicApps.installed(ctx, a) != null }
                     Column(Modifier.width(170.dp)) {
                         Box(Modifier.width(170.dp).height(96.dp).focusRing(MShape, 1.05f).clip(MShape).background(Color(a.color))
-                            .clickable { MusicApps.open(ctx, a)?.let { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() } }.padding(12.dp),
+                            .clickable { MusicApps.open(ctx, a)?.let { Toast.makeText(ctx, Ui.tr(it), Toast.LENGTH_SHORT).show() } }.padding(12.dp),
                             contentAlignment = Alignment.BottomStart) {
                             Text(a.name, style = MaterialTheme.typography.titleMedium, color = Color.White)
                         }
@@ -500,8 +500,8 @@ private fun MusicAppsPage() {
                 Text("To show and control what those apps are playing, allow TV Hub notification access.", style = MaterialTheme.typography.bodySmall)
                 MChip("Allow notification access") {
                     if (!MusicApps.openAccessSettings(ctx)) {
-                        Toast.makeText(ctx, "This device hides that setting. On a Shield: adb shell cmd notification allow_listener " +
-                            "${ctx.packageName}/${MediaListener::class.java.name}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(ctx, Ui.tr("This device hides that setting. On a Shield: adb shell cmd notification allow_listener " +
+                            "${ctx.packageName}/${MediaListener::class.java.name}"), Toast.LENGTH_LONG).show()
                     }
                 }
                 MChip("I've allowed it") { access = MusicApps.hasAccess(ctx); MusicApps.refresh(ctx) }

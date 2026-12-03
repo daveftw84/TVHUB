@@ -501,7 +501,7 @@ private fun YouTubePlayer(vm: YouTubeViewModel, v: TubeVideo) {
             val pos = player.currentPosition
             segments.firstOrNull { pos >= it.startMs && pos < it.endMs - 500 }?.let { seg ->
                 player.seekTo(seg.endMs)
-                Toast.makeText(ctx, "Skipped ${seg.category.replace('_', ' ')}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, Ui.tr("Skipped ${seg.category.replace('_', ' ')}"), Toast.LENGTH_SHORT).show()
             }
             if (++tick % 20 == 0 && player.duration > 0) vm.savePosition(v, pos, player.duration)
         }

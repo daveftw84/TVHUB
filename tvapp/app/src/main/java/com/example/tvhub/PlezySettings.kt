@@ -107,7 +107,7 @@ fun ProfilesPage(plex: PlexViewModel) {
             if (i > 0) SettingsDivider()
             val active = u.title == plex.activeProfile || (plex.activeProfile == null && u.admin)
             Row(Modifier.fillMaxWidth().focusRing().clickable {
-                if (u.protected && !active) pinFor = u else if (!active) { busy = u.title; plex.switchProfile(u, null) { e -> busy = null; e?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() } } }
+                if (u.protected && !active) pinFor = u else if (!active) { busy = u.title; plex.switchProfile(u, null) { e -> busy = null; e?.let { Toast.makeText(ctx, Ui.tr(it), Toast.LENGTH_LONG).show() } } }
             }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(56.dp).clip(RoundedCornerShape(50)).background(Color(0xFFE8A0A0)), contentAlignment = Alignment.Center) {
                     if (u.thumb != null) AsyncImage(model = u.thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -308,13 +308,13 @@ fun AdvancedSettings() {
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         val ok = runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(Opt.exportJson().toByteArray()) } }.isSuccess
-        Toast.makeText(ctx, if (ok) "Settings saved." else "Couldn't save the file.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, Ui.tr(if (ok) "Settings saved." else "Couldn't save the file."), Toast.LENGTH_SHORT).show()
     }
     val importFile = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         val n = runCatching { Opt.importJson(ctx.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }) }.getOrNull()
-        Toast.makeText(ctx, if (n != null) "Restored $n settings. Restart the app to apply everything." else "That isn't a TV Hub settings file.", Toast.LENGTH_LONG).show()
+        Toast.makeText(ctx, Ui.tr(if (n != null) "Restored $n settings. Restart the app to apply everything." else "That isn't a TV Hub settings file."), Toast.LENGTH_LONG).show()
     }
     SettingsHeader("Advanced")
     SettingsCard {
@@ -324,7 +324,7 @@ fun AdvancedSettings() {
             val loader = coil.Coil.imageLoader(ctx)
             loader.memoryCache?.clear()
             loader.diskCache?.clear()
-            Toast.makeText(ctx, "Image cache cleared.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, Ui.tr("Image cache cleared."), Toast.LENGTH_SHORT).show()
         }
         SettingsDivider()
         ServiceRow("↺", "Reset Settings", "Every option back to default (playlists and logins stay)") { confirmReset = true }
@@ -332,11 +332,11 @@ fun AdvancedSettings() {
     SettingsHeader("Backup")
     SettingsCard {
         ServiceRow("⤴", "Export Settings", "Save your preferences to a file (no logins or passwords)") {
-            try { exportFile.launch("tvhub-settings.json") } catch (_: Exception) { Toast.makeText(ctx, "No file app on this device.", Toast.LENGTH_SHORT).show() }
+            try { exportFile.launch("tvhub-settings.json") } catch (_: Exception) { Toast.makeText(ctx, Ui.tr("No file app on this device."), Toast.LENGTH_SHORT).show() }
         }
         SettingsDivider()
         ServiceRow("⤵", "Import Settings", "Restore preferences from a file") {
-            try { importFile.launch(arrayOf("application/json", "text/plain", "*/*")) } catch (_: Exception) { Toast.makeText(ctx, "No file app on this device.", Toast.LENGTH_SHORT).show() }
+            try { importFile.launch(arrayOf("application/json", "text/plain", "*/*")) } catch (_: Exception) { Toast.makeText(ctx, Ui.tr("No file app on this device."), Toast.LENGTH_SHORT).show() }
         }
     }
     logs?.let { text ->
@@ -346,7 +346,7 @@ fun AdvancedSettings() {
     }
     if (confirmReset) AlertDialog(onDismissRequest = { confirmReset = false }, title = { Text("Reset settings?") },
         text = { Text("All options go back to their defaults. Your playlists, Plex and Trakt sign-ins and favorites stay. This can't be undone.") },
-        confirmButton = { TextButton(onClick = { Opt.resetAll(); confirmReset = false; Toast.makeText(ctx, "Settings reset.", Toast.LENGTH_SHORT).show() }) { Text("Reset") } },
+        confirmButton = { TextButton(onClick = { Opt.resetAll(); confirmReset = false; Toast.makeText(ctx, Ui.tr("Settings reset."), Toast.LENGTH_SHORT).show() }) { Text("Reset") } },
         dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } })
 }
 

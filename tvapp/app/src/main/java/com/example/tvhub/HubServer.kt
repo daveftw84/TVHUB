@@ -51,9 +51,11 @@ object HubServer {
     }.getOrNull()
 
     /** Titles with Spanish audio (from the last catalog), by rating key. */
-    @Volatile var spanishAudio: Set<String> = emptySet()
+    /** Audio languages per title (from the last catalog). */
+    @Volatile var langsByKey: Map<String, List<String>> = emptyMap()
+    fun langsOf(rk: String?): List<String> = rk?.let { langsByKey[it] }.orEmpty()
     /** Newest titles with Spanish audio first (for the "En Español" row). */
-    @Volatile var spanishNewest: List<PlexItem> = emptyList()
+    @Volatile var newest: List<Pair<PlexItem, List<String>>> = emptyList()
 
     data class Sub(val provider: String, val name: String, val lang: String, val id: String, val hearingImpaired: Boolean)
 

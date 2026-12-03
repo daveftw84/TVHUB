@@ -99,7 +99,7 @@ class DownloadService : Service() {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Game downloads", NotificationManager.IMPORTANCE_LOW))
         }
         val n = NotificationCompat.Builder(this, CHANNEL)
-            .setContentTitle("Downloading ${GameDownloads.label()}")
+            .setContentTitle(Ui.run { ensure(this@DownloadService); tr("Downloading ${GameDownloads.label()}") })
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
             .setProgress(0, 0, true)

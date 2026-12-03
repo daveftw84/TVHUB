@@ -190,7 +190,7 @@ fun CastDialog(request: CastRequest, onDismiss: () -> Unit, onCast: ((CastSend.T
             val r = withContext(Dispatchers.IO) { runCatching { CastSend.cast(tv, request) } }
             if (r.isSuccess) {
                 CastSend.saveAddress(ctx, tv.base)
-                Toast.makeText(ctx, "Sent to ${tv.name}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, Ui.tr("Sent to ${tv.name}"), Toast.LENGTH_SHORT).show()
                 onCast?.invoke(tv)
                 onDismiss()
             } else status = "Couldn't send: ${r.exceptionOrNull()?.message}"

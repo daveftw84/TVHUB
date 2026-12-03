@@ -133,7 +133,7 @@ fun WatchTogetherDialog(vm: PlexViewModel, item: PlexItem, onClose: () -> Unit) 
                 sessions.orEmpty().forEach { (tv, st) ->
                     androidx.compose.material3.OutlinedButton(onClick = {
                         Together.join(tv.base, st.title); onClose()
-                        scope.launch { if (!vm.playByKey(st.ratingKey, st.posMs)) android.widget.Toast.makeText(ctx, "This title isn't on your Plex server.", android.widget.Toast.LENGTH_LONG).show() }
+                        scope.launch { if (!vm.playByKey(st.ratingKey, st.posMs)) android.widget.Toast.makeText(ctx, Ui.tr("This title isn't on your Plex server."), android.widget.Toast.LENGTH_LONG).show() }
                     }, modifier = androidx.compose.ui.Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("Join ${st.host}: ${st.title}") }
                 }
                 if (Together.hosting != null || Together.joined != null) androidx.compose.material3.TextButton(onClick = { Together.stop(); onClose() },

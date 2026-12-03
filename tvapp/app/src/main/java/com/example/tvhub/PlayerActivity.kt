@@ -83,7 +83,7 @@ class PlayerActivity : ComponentActivity() {
         val core = intent.getStringExtra(EXTRA_CORE)
         val rom = intent.getStringExtra(EXTRA_ROM)
         if (core == null || rom == null || !File(rom).exists()) {
-            Toast.makeText(this, "The game file is missing. Download it again.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, Ui.tr("The game file is missing. Download it again."), Toast.LENGTH_LONG).show()
             finish()
             return
         }
@@ -170,7 +170,7 @@ class PlayerActivity : ComponentActivity() {
                     GLRetroView.ERROR_GL_NOT_COMPATIBLE -> "This device's graphics aren't supported by the emulator."
                     else -> "The emulator stopped with an error."
                 }
-                Toast.makeText(this@PlayerActivity, msg, Toast.LENGTH_LONG).show()
+                Toast.makeText(this@PlayerActivity, Ui.tr(msg), Toast.LENGTH_LONG).show()
                 finish()
             }
         }
@@ -332,7 +332,7 @@ class PlayerActivity : ComponentActivity() {
                 AlertDialog.Builder(this@PlayerActivity).setTitle("Open \"$title\" online").setMessage("It shows in the online lobby for everyone with TV Hub. Add a password to keep it private.")
                     .setView(pw).setPositiveButton("Open") { _, _ ->
                         OnlineRooms.open(this@PlayerActivity, title, "", pw.text.toString(), gamepadCount().coerceAtLeast(1))
-                        Toast.makeText(this@PlayerActivity, "Opening the online room…", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@PlayerActivity, Ui.tr("Opening the online room…"), Toast.LENGTH_SHORT).show()
                     }.setNegativeButton("Cancel", null).show()
             }
         })
@@ -360,13 +360,13 @@ class PlayerActivity : ComponentActivity() {
     private fun pickCornerChannel() {
         val list = Corners.channelChoices.take(200)
         if (list.isEmpty()) {
-            Toast.makeText(this, "Open Live TV once so your channels are loaded.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, Ui.tr("Open Live TV once so your channels are loaded."), Toast.LENGTH_LONG).show()
             return
         }
         menu = AlertDialog.Builder(this)
             .setTitle("Channel for a corner window")
             .setItems(list.map { it.name }.toTypedArray()) { _, i ->
-                Corners.addChannel(this, list[i])?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+                Corners.addChannel(this, list[i])?.let { Toast.makeText(this, Ui.tr(it), Toast.LENGTH_LONG).show() }
             }
             .show()
     }
@@ -610,5 +610,5 @@ class PlayerActivity : ComponentActivity() {
     }
 
 
-    private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
+    private fun toast(m: String) = Toast.makeText(this, Ui.tr(m), Toast.LENGTH_SHORT).show()
 }

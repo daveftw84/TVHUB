@@ -230,11 +230,11 @@ private fun ChannelDetails(vm: LiveViewModel, ch: Channel) {
                 .clickable {
                     when {
                         live -> vm.play(ch)
-                        past -> if (!vm.playCatchup(ch, p)) android.widget.Toast.makeText(ctx, "No catch-up for this programme.", android.widget.Toast.LENGTH_SHORT).show()
+                        past -> if (!vm.playCatchup(ch, p)) android.widget.Toast.makeText(ctx, Ui.tr("No catch-up for this programme."), android.widget.Toast.LENGTH_SHORT).show()
                         reminded -> { Reminders.cancel(ctx, reminderId); reminded = false }
                         else -> {
                             Reminders.set(ctx, reminderId, p.title, "Starting now on ${vm.nameOf(ch)}", p.start); reminded = true
-                            android.widget.Toast.makeText(ctx, "Reminder set", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(ctx, Ui.tr("Reminder set"), android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
                 }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -322,10 +322,10 @@ private fun FullControls(vm: LiveViewModel, resize: Int, onResize: () -> Unit, o
                 val recording = cur.url in Recorder.active
                 Glyph(if (recording) "⏺" else "⤓", 26, if (recording) Red else Color.White) {
                     if (recording) Recorder.stop(ctx, cur.url)
-                    else if (cur.url.substringBefore('?').endsWith(".m3u8")) android.widget.Toast.makeText(ctx, "This channel can't be recorded (HLS).", android.widget.Toast.LENGTH_SHORT).show()
+                    else if (cur.url.substringBefore('?').endsWith(".m3u8")) android.widget.Toast.makeText(ctx, Ui.tr("This channel can't be recorded (HLS)."), android.widget.Toast.LENGTH_SHORT).show()
                     else {
                         Recorder.start(ctx, cur.url, cur.name, (now?.end ?: (System.currentTimeMillis() + LiveViewModel.HOUR)) + Opt.int(Opt.REC_END, 2) * 60_000L)
-                        android.widget.Toast.makeText(ctx, "Recording until the programme ends", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(ctx, Ui.tr("Recording until the programme ends"), android.widget.Toast.LENGTH_SHORT).show()
                     }
                     touch++
                 }

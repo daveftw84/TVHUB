@@ -234,7 +234,7 @@ private fun ChannelMenu(vm: LiveViewModel, ch: Channel, onClose: () -> Unit, onP
                         onClose()
                         if (vm.current == null || vm.current?.url == ch.url) onPlay()
                         else {
-                            Corners.addChannel(ctx, ch)?.let { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() }
+                            Corners.addChannel(ctx, ch)?.let { Toast.makeText(ctx, Ui.tr(it), Toast.LENGTH_SHORT).show() }
                             onOpenOnly()
                         }
                     }
@@ -246,7 +246,7 @@ private fun ChannelMenu(vm: LiveViewModel, ch: Channel, onClose: () -> Unit, onP
                     if (canRecord) SheetItem("⏺", if (now != null) "Record \"${now.title}\"" else "Record (1 hour)") {
                         val end = now?.end ?: (System.currentTimeMillis() + LiveViewModel.HOUR)
                         Recorder.start(ctx, ch.url, vm.nameOf(ch), end + Opt.int(Opt.REC_END, 2) * 60_000L)
-                        Toast.makeText(ctx, "Recording…", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, Ui.tr("Recording…"), Toast.LENGTH_SHORT).show()
                         onClose()
                     }
                     SheetItem("▶", "Play in external player") {
@@ -267,7 +267,7 @@ private fun ChannelMenu(vm: LiveViewModel, ch: Channel, onClose: () -> Unit, onP
                     SheetItem("♡", "Customize group favorites") { groupEdit = "fav" }
                     SheetItem("🚫", "Customize group hidden channels") { groupEdit = "hide" }
                     val sctx = androidx.compose.ui.platform.LocalContext.current
-                    SheetItem("⌂", "Add \"${ch.group}\" to home screen") { android.widget.Toast.makeText(sctx, Shortcuts.pin(sctx, "group:${ch.group}", ch.group), android.widget.Toast.LENGTH_LONG).show(); onClose() }
+                    SheetItem("⌂", "Add \"${ch.group}\" to home screen") { android.widget.Toast.makeText(sctx, Ui.tr(Shortcuts.pin(sctx, "group:${ch.group}", ch.group)), android.widget.Toast.LENGTH_LONG).show(); onClose() }
                 }
             }
         }
