@@ -11,6 +11,8 @@ const dub = require('./dub');
 const media = require('./media');
 const services = require('./services');
 const devices = require('./devices');
+const steam = require('./steam');
+const cores = require('./cores');
 
 const PORT = () => +store.get('port', 8793);
 let UI_DIR = path.join(__dirname, '..', 'ui');
@@ -35,6 +37,7 @@ function readBody(req, limit = 50e6) {
   });
 }
 const json = async (req) => { const b = await readBody(req); return b.length ? JSON.parse(b.toString('utf8')) : {}; };
+const privateIp = (req) => /^(::ffff:)?(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)|^::1$|^f[cd]/i.test(req.socket.remoteAddress || '');
 const local = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 
 function serveFile(res, dir, rel) {
@@ -53,6 +56,11 @@ const TOOLS = [
   { name: 'device_settings', description: 'Read a TV\'s settings (prefs files with keys and values).', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'change_device_setting', description: 'Change a TV\'s setting; applied when it next checks in (within a minute while TV Hub is open). t: s string, b boolean, i int, l long, f float.', input_schema: { type: 'object', properties: { id: { type: 'string' }, file: { type: 'string', description: 'prefs file, usually tvhub' }, key: { type: 'string' }, t: { type: 'string', enum: ['s', 'b', 'i', 'l', 'f'] }, v: {} }, required: ['id', 'key', 't', 'v'] } },
   { name: 'dubbing', description: 'AI dubbing jobs running on this PC.', input_schema: { type: 'object', properties: {} } },
+  { name: 'steam_games', description: 'Steam games on this PC (installed, downloading with progress, recently played) plus owned games if a Steam Web API key is set.', input_schema: { type: 'object', properties: {} } },
+  { name: 'steam', description: 'Do something in Steam on this PC: run, install, uninstall or open the store page of a game (appid), or open bigpicture, downloads or friends.', input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['run', 'install', 'uninstall', 'store', 'bigpicture', 'downloads', 'friends'] }, appid: { type: 'integer' } }, required: ['action'] } },
+  { name: 'steam_store', description: 'Search the Steam store, or (no query) get featured, specials and top sellers.', input_schema: { type: 'object', properties: { query: { type: 'string' } } } },
+  { name: 'steam_friends', description: 'Steam friends and what they are playing (needs a Steam Web API key).', input_schema: { type: 'object', properties: {} } },
+  { name: 'vpn', description: 'VPN apps that can be installed here and VPN addresses this PC has (e.g. a Tailscale 100.x address TVs can pair with from outside).', input_schema: { type: 'object', properties: {} } },
   { name: 'pc_info', description: 'This PC: CPU, memory, graphics hints, IP address.', input_schema: { type: 'object', properties: {} } },
 ];
 async function runTool(name, i) {
@@ -65,6 +73,11 @@ async function runTool(name, i) {
     case 'device_settings': return devices.state(i.id);
     case 'change_device_setting': return devices.change(i.id, { [i.file || 'tvhub']: { [i.key]: { t: i.t, v: i.v } } });
     case 'dubbing': return dub.list();
+    case 'steam_games': return (await steam.installed()).slice(0, 80).map(({ library, ...g }) => g);
+    case 'steam': await steam.act(i.action, i.appid); return { ok: true };
+    case 'steam_store': return i.query ? steam.search(i.query) : steam.featured();
+    case 'steam_friends': return steam.friends();
+    case 'vpn': return services.vpn();
     case 'pc_info': return { cpu: os.cpus()[0] && os.cpus()[0].model, cores: os.cpus().length, memoryGb: Math.round(os.totalmem() / 1e9), ip: services.lanIp(), gpu: store.get('gpu', 'unknown') };
   }
   throw new Error('Unknown tool');
@@ -80,6 +93,8 @@ async function handle(req, res) {
   if (u.pathname === '/health' || u.pathname === '/hello') return send(res, 200, { app: 'TV Hub for Windows', name: store.get('hubName', os.hostname()), version: store.get('version', ''), pair: true });
   if (u.pathname === '/pair' && req.method === 'POST') { try { return send(res, 200, devices.pair(await json(req))); } catch (e) { return send(res, e.code || 400, { error: e.message }); } }
   if (parts[0] === 'ui' || u.pathname === '/') { if (!local(req)) return send(res, 403, { error: 'Open TV Hub for Windows on the PC.' }); return serveFile(res, UI_DIR, parts.slice(1).join('/') || 'index.html'); }
+  // Libretro core mirror: any app on your home network (or Tailscale) can use it without pairing.
+  if (parts[0] === 'buildbot') { if (!privateIp(req)) return send(res, 403, { error: 'Home network only' }); return cores.serve(req, res, parts, send); }
   if (parts[0] === 'web') return serveFile(res, WEB_DIR, parts.slice(1).join('/') || 'index.html');
 
   // ---- the PC window
@@ -120,6 +135,19 @@ async function handle(req, res) {
   if (u.pathname === '/services') return send(res, 200, await services.forDevices());
   if (u.pathname === '/request' && req.method === 'POST') { try { return send(res, 200, await services.request(await json(req))); } catch (e) { return send(res, 500, { error: e.message }); } }
   if (u.pathname === '/requests/queue') return send(res, 200, await services.queue());
+  if (u.pathname === '/romm/invite' && req.method === 'POST') { try { return send(res, 200, await services.rommInvite()); } catch (e) { return send(res, 500, { error: e.message }); } }
+  if (parts[0] === 'steam') {
+    try {
+      if (parts[1] === 'library') {
+        const inst = await steam.installed();
+        let own = []; try { own = await steam.owned(); } catch (_) {}
+        const have = new Set(inst.map((g) => g.appid));
+        return send(res, 200, [...inst, ...own.filter((g) => !have.has(g.appid)).map((g) => ({ ...g, installed: false }))].map((g) => ({ ...g, ...steam.art(g.appid) })));
+      }
+      if (parts[1] === 'launch' && req.method === 'POST') { const o = await json(req); await steam.act(o.action || 'run', o.appid); return send(res, 200, { ok: true }); }
+      if (parts[1] === 'bigpicture' && req.method === 'POST') { await steam.act('bigpicture'); return send(res, 200, { ok: true }); }
+    } catch (e) { return send(res, 500, { error: e.message }); }
+  }
   if (u.pathname === '/playlists') return send(res, 200, devices.playlists());
   if (parts[0] === 'playlist' && parts[1]) { const p = devices.playlist(parts[1].replace(/\.m3u8?$/, '')); return p ? send(res, 200, devices.toM3u(p), 'audio/x-mpegurl') : send(res, 404, { error: 'No such playlist' }); }
   return send(res, 404, { error: 'Not found' });
@@ -163,6 +191,25 @@ async function admin(req, res, p, u, q) {
     if (a === 'playlists' && req.method === 'GET') return ok(devices.playlist(b));
     if (a === 'playlists' && req.method === 'PUT') return ok({ id: devices.savePlaylist(b, await json(req)) });
     if (a === 'playlists' && req.method === 'DELETE') { fs.rmSync(path.join(store.root, 'playlists', b + '.json'), { force: true }); return ok(); }
+    if (a === 'steam') {
+      if (b === 'user') return send(res, 200, (await steam.user()) || { none: true });
+      if (b === 'installed') return ok((await steam.installed()).map((g) => ({ ...g, ...steam.art(g.appid) })));
+      if (b === 'owned') return ok((await steam.owned()).map((g) => ({ ...g, ...steam.art(g.appid) })));
+      if (b === 'friends') return ok(await steam.friends());
+      if (b === 'featured') return ok(await steam.featured());
+      if (b === 'search') return ok(await steam.search(q('q') || ''));
+      if (b === 'app') return ok(await steam.details(c));
+      if (b === 'act') { const o = await json(req); await steam.act(o.action, o.appid); return ok(); }
+    }
+    if (a === 'cores') {
+      if (!b) return ok({ custom: cores.customAll(), job: cores.job, retroarch: await cores.retroarchDir(), url: `http://${services.lanIp()}:${PORT()}/buildbot`, platforms: cores.PLATFORMS });
+      if (b === 'custom' && req.method === 'POST') { const o = await json(req); return ok({ file: await cores.addCustom(o.os, o.arch, o.path) }); }
+      if (b === 'custom' && req.method === 'DELETE') { cores.removeCustom(q('os'), q('arch'), q('name')); return ok(); }
+      if (b === 'all') return ok(await cores.installAll((await json(req)).arch));
+    }
+    if (a === 'vpn') return ok(services.vpn());
+    if (a === 'qr') return send(res, 200, await require('qrcode').toString(q('text') || '', { type: 'svg', margin: 1, width: +(q('size') || 220) }), 'image/svg+xml');
+    if (a === 'romm-invite') return ok(await services.rommInvite());
     if (a === 'assistant') { const o = await json(req); return ok(await ai.assistant(o.messages || [], TOOLS, runTool)); }
     if (a === 'translate') { const o = await json(req); return ok({ text: await ai.translateSubtitles(o.text, o.to) }); }
     return send(res, 404, { error: 'Not found' });

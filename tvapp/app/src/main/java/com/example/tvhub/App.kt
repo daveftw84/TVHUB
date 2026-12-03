@@ -152,6 +152,15 @@ fun App() {
                 Assistant.actions = assistantActions(ctx, vm, plex, tube,
                     go = { screen -> Tab.values().firstOrNull { it.name.equals(screen, true) }?.let { if (it == Tab.LIVE) phonePlayer = !tv; tab = it } },
                     onParty = { Assistant.open = false; partyScreen = true })
+                // Watch party: what's playing here, and how to play what a friend put on.
+                Party.whatsOn = {
+                    plex.playing?.let { it0 ->
+                        org.json.JSONObject().put("type", "plex").put("title", it0.displayTitle).put("rk", it0.ratingKey).put("server", plex.server?.name)
+                            .put("guid", it0.guid).put("year", it0.year).put("itemType", it0.type).put("show", it0.showTitle).put("season", it0.season).put("episode", it0.index)
+                    } ?: tube.playing?.let { v -> org.json.JSONObject().put("type", "youtube").put("title", v.title).put("url", v.url).put("channel", v.channel).put("thumb", v.thumb) }
+                    ?: vm.current?.let { c -> org.json.JSONObject().put("type", "live").put("title", vm.nameOf(c)).put("name", c.name).put("tvgId", c.tvgId) }
+                }
+                Party.opener = { md -> partyOpen(md, ctx, vm, plex, tube) { screen -> Tab.values().firstOrNull { it.name.equals(screen, true) }?.let { if (it == Tab.LIVE) phonePlayer = !tv; tab = it } } }
             }
 
             // Said on a watch: a channel, something on Plex, a show on TV now, or a YouTube video.
@@ -318,7 +327,8 @@ fun App() {
                 // TV: side menu, driven by the remote's arrow keys.
                 Row(Modifier.fillMaxSize()) {
                     TvSideMenu(
-                        (if (Profiles.kids) emptyList() else listOf(SideItem("Ask", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFB388FF), Assistant.open) { Assistant.open = true })) +
+                        (if (Profiles.kids) emptyList() else listOf(SideItem("Ask", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFB388FF), Assistant.open) { Assistant.open = true },
+                            SideItem(if (Party.active) "Party ${Party.members.size}/${Party.MAX}" else "Party", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFF80AB), Party.panel) { Party.panel = true })) +
                         Tab.values().filter { !Profiles.blocks(it.name) }.map { t -> SideItem(t.label, t.icon, tabColor(t.name), tab == t) { tab = t } })
                     body(Modifier.weight(1f).fillMaxHeight())
                 }
@@ -340,6 +350,8 @@ fun App() {
                             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 96.dp)) { Text("📺") }
                         if (!Profiles.kids) androidx.compose.material3.SmallFloatingActionButton(onClick = { Assistant.open = true },
                             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 152.dp)) { Text("✨") }
+                        if (!Profiles.kids) androidx.compose.material3.SmallFloatingActionButton(onClick = { Party.panel = true },
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 208.dp)) { Text("👥") }
                     }
                     if (tvControl) {
                         androidx.activity.compose.BackHandler { tvControl = false }
@@ -378,6 +390,9 @@ fun App() {
             if (kidSwitch) ProfilePicker { kidSwitch = false }
             if (partyScreen) PartyScreen { partyScreen = false }
             if (Assistant.open && !Profiles.kids) AssistantPanel()
+            PartyPanel()
+            InviteDialog()
+            Box(Modifier.fillMaxSize()) { PartyBadge() }
             var picking by remember { mutableStateOf(Profiles.askAtStart && !Profiles.chosen) }
             if (picking) ProfilePicker { picking = false; Profiles.chosen = true }
 

@@ -37,6 +37,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -649,11 +651,31 @@ private fun SettingsTab(vm: GamesViewModel) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // --- RomM ---
+        if (PcHub.paired) item {
+            var pcGames by remember { mutableStateOf(false) }
+            Button(onClick = { pcGames = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("🖥 PC games (Steam)") }
+            if (pcGames) PcGamesDialog { pcGames = false }
+        }
         item { Text("RomM server", style = MaterialTheme.typography.titleMedium) }
         if (vm.rommConnected) {
             item {
                 Text("Connected to ${vm.rommUrl} · ${vm.rommPlatforms.size} consoles, " +
                     "${vm.rommPlatforms.sumOf { it.romCount }} games.")
+            }
+            item {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val scope = rememberCoroutineScope()
+                var err by remember { mutableStateOf<String?>(null) }
+                Button(onClick = {
+                    scope.launch {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { vm.rommInvite() } }
+                            .onSuccess { url ->
+                                Invite.showing = Invite.Pending("Invite to my game library", "Join my RomM game library (TV Hub): make your account with this link within a week, then connect TV Hub's Games to ${vm.rommUrl}.",
+                                    Invite.link(ctx, "romm", mapOf("url" to url, "server" to vm.rommUrl)))
+                            }.onFailure { err = it.message }
+                    }
+                }, modifier = Modifier.focusRing(ButtonShape)) { Text("📨 Invite a friend to my RomM") }
+                err?.let { Text(it, color = androidx.compose.ui.graphics.Color(0xFFFFB74D)) }
             }
             item {
                 FilterChip(

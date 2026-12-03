@@ -18,7 +18,48 @@ const APPS = {
   docker: { name: 'Docker Desktop', winget: 'Docker.DockerDesktop' },
   apollo: { name: 'Apollo (Moonlight game streaming)', github: ['ClassicOldSong/Apollo', /\.exe$/i], port: 47990, web: 'https://localhost:47990' },
   moonlight: { name: 'Moonlight (to play from this PC on another)', winget: 'MoonlightGameStreamingProject.Moonlight' },
+  steam: { name: 'Steam', winget: 'Valve.Steam' },
+  retroarch: { name: 'RetroArch', winget: 'Libretro.RetroArch' },
+  // VPNs: reach the PC hub, Plex and game streaming from anywhere, or change where you appear to be.
+  tailscale: { name: 'Tailscale', winget: 'Tailscale.Tailscale', vpn: true, note: 'Easiest way to use this PC from outside the house: install Tailscale on the TV too and pair with the 100.x address.' },
+  zerotier: { name: 'ZeroTier', winget: 'ZeroTier.ZeroTierOne', vpn: true },
+  wireguard: { name: 'WireGuard', winget: 'WireGuard.WireGuard', vpn: true },
+  proton: { name: 'Proton VPN', winget: 'Proton.ProtonVPN', vpn: true },
+  mullvad: { name: 'Mullvad VPN', winget: 'MullvadVPN.MullvadVPN', vpn: true },
+  nord: { name: 'NordVPN', winget: 'NordSecurity.NordVPN', vpn: true },
+  surfshark: { name: 'Surfshark', winget: 'Surfshark.Surfshark', vpn: true },
+  warp: { name: 'Cloudflare WARP', winget: 'Cloudflare.Warp', vpn: true },
+  openvpn: { name: 'OpenVPN Connect', winget: 'OpenVPNTechnologies.OpenVPNConnect', vpn: true },
 };
+
+/** VPN-looking network adapters on this PC and their addresses (Tailscale 100.x, ZeroTier, WireGuard…). */
+function vpn() {
+  const out = [];
+  for (const [name, list] of Object.entries(require('os').networkInterfaces())) {
+    const v4 = (list || []).find((i) => i.family === 'IPv4' && !i.internal);
+    if (!v4) continue;
+    const isVpn = /tailscale|zerotier|wireguard|wg\d|proton|mullvad|nord|surfshark|warp|cloudflare|openvpn|tap|tun|vpn/i.test(name) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(v4.address);
+    if (isVpn) out.push({ adapter: name, ip: v4.address, tailscale: /^100\./.test(v4.address) });
+  }
+  const port = +store.get('port', 8793);
+  return { adapters: out, apps: Object.entries(APPS).filter(([, a]) => a.vpn).map(([k, a]) => ({ key: k, name: a.name, note: a.note || '', status: (installs[k] || {}).status || '' })),
+    pairUrls: out.map((a) => `http://${a.ip}:${port}`) };
+}
+
+/** A sign-up link for your RomM, made with the PC's admin sign-in. */
+async function rommInvite(role = 'user') {
+  const base = store.get('rommUrl'); if (!base) throw new Error('Set up RomM on this PC first (Servers › RomM).');
+  const auth = 'Basic ' + Buffer.from(`${store.get('rommUser', 'admin')}:${store.get('rommPass', '')}`).toString('base64');
+  const local = base.replace(lanIp(), '127.0.0.1');
+  for (const r of [role, 'viewer']) {
+    const res = await fetch(`${local}/api/users/invite-link?role=${r}&expiration=604800`, { method: 'POST', headers: { Authorization: auth } });
+    if (res.status === 422 || res.status === 400) continue;
+    if (!res.ok) throw new Error(`RomM said ${res.status}${res.status === 401 || res.status === 403 ? ' — put RomM\'s admin name and password in Servers › RomM' : ''}`);
+    const o = await res.json();
+    return { url: o.url || `${base}/register?token=${o.token}`, days: 7 };
+  }
+  throw new Error('This RomM version can\'t make invite links; update RomM.');
+}
 
 // --------------------------------------------------------------------------------------------- install
 async function wingetId(app) {
@@ -271,4 +312,4 @@ async function forDevices() {
   };
 }
 
-module.exports = { APPS, install, installs, status, connectAll, request, queue, setupRomm, setupSeerr, startBuiltins, stopChild, children, logs, lanIp, forDevices, arrCall };
+module.exports = { APPS, install, installs, status, connectAll, request, queue, setupRomm, setupSeerr, startBuiltins, stopChild, children, logs, lanIp, forDevices, arrCall, vpn, rommInvite };

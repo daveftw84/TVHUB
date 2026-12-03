@@ -32,6 +32,13 @@ object BuiltinCores {
         if (f.exists() && f.length() > 0) return f.absolutePath
         val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
         val url = "https://github.com/Swordfish90/LemuroidCores/raw/$VERSION/lemuroid_core_$core/src/main/jniLibs/$abi/${libName(core)}"
+        // Your PC (TV Hub for Windows) first: it hands out your own custom cores, and keeps every libretro core it has fetched.
+        if (PcHub.paired && Opt.bool("cores_from_pc", true)) runCatching {
+            val zip = File(dir, libName(core) + ".pc.zip")
+            download("${PcHub.base}/buildbot/android/$abi/${libName(core)}.zip", null, zip)
+            unzip(zip, dir); zip.delete()
+        }
+        if (f.exists() && f.length() > 0) return f.absolutePath.also { fetchSystem(ctx, core) }
         try {
             if (core in BUILDBOT) throw IOException("not a Lemuroid core")
             download(url, null, f)
@@ -43,6 +50,11 @@ object BuiltinCores {
             zip.delete()
             if (!f.exists()) throw IOException("Couldn't get the ${core} core")
         }
+        fetchSystem(ctx, core)
+        return f.absolutePath
+    }
+
+    private fun fetchSystem(ctx: Context, core: String) {
         systemFiles[core]?.let { name ->
             // Some cores need their data files in the system folder (Dolphin's Sys, PPSSPP's assets).
             val marker = File(systemDir(ctx), ".$name.done")
@@ -52,7 +64,6 @@ object BuiltinCores {
                 unzip(zip, systemDir(ctx)); zip.delete(); marker.createNewFile()
             }
         }
-        return f.absolutePath
     }
 
     /** Cores taken from libretro's build server (not in Lemuroid's set). */

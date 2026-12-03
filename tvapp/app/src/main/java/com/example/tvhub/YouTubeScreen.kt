@@ -470,7 +470,8 @@ private fun YouTubePlayer(vm: YouTubeViewModel, v: TubeVideo) {
         return
     }
     var quality by remember { mutableStateOf(vm.maxQuality) }
-    val player = remember { ExoPlayer.Builder(ctx).build() }
+    val player = remember { ExoPlayer.Builder(ctx).build().also { Party.bind(it) } }
+    DisposableEffect(player) { onDispose { Party.unbind(player) } }
     var showTools by remember { mutableStateOf(false) }
     var speed by remember { mutableStateOf(1f) }
     var segments by remember { mutableStateOf<List<YouTube.Segment>>(emptyList()) }

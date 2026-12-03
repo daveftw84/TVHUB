@@ -68,8 +68,8 @@ function menuOrder() {
   return [...saved, ...Object.keys(PAGES).filter((k) => !saved.includes(k))].filter((k) => !(cfg.menuHidden || []).includes(k) || k === "settings");
 }
 function nav() {
-  $("#nav").innerHTML = menuOrder().map((k) => `<a data-p="${k}">${PAGES[k][0]} <span>${esc(PAGES[k][1])}</span></a>`).join("");
-  $("#nav").querySelectorAll("a").forEach((a) => (a.onclick = () => go(a.dataset.p)));
+  $("#nav").innerHTML = menuOrder().map((k) => `<a data-p="${k}" tabindex="0">${PAGES[k][0]} <span>${esc(PAGES[k][1])}</span></a>`).join("");
+  $("#nav").querySelectorAll("a").forEach((a) => (a.onclick = () => go(a.dataset.p), a.onkeydown = (e) => e.key === "Enter" && go(a.dataset.p)));
 }
 let current = null, timer = null;
 async function go(p) {
@@ -366,10 +366,12 @@ async function servers() {
     <div class="card" style="margin-top:12px;max-width:760px"><h3>Connect them all</h3><p class="meta">Adds NZBGet to Sonarr and Radarr, links them to Prowlarr (add your indexers in Prowlarr once), and sets the library folders Plex reads. TVs can then request straight from TV Hub.</p>
       <div class="row"><input id="tvf" placeholder="TV shows folder, e.g. D:\\Media\\TV" value="${esc(cfg.tvFolder || "")}" style="flex:1"><input id="mvf" placeholder="Movies folder" value="${esc(cfg.movieFolder || "")}" style="flex:1"></div>
       <div class="row" style="margin-top:6px"><input id="nzu" placeholder="NZBGet user" value="${esc(cfg.nzbUser || "nzbget")}"><input id="nzp" type="password" placeholder="NZBGet password (default tegbzn6789)"><button class="btn primary" id="conn">Connect</button></div><pre id="clog" class="meta"></pre></div>
-    <h2>Games</h2><div class="grid">${card("romm", st.romm, `<button class="btn small" id="rommSet">Set up (Docker)</button>`)}
-      ${card("apollo", st.apollo, `<button class="btn small" id="apolloHelp">How to set it up</button>`)}${card("moonlight", st.moonlight)}${card("docker", st.docker)}</div><div id="apollo"></div>`;
+    <h2>Games</h2><div class="grid">${card("romm", st.romm, `<button class="btn small" id="rommSet">Set up (Docker)</button>${st.romm.url ? `<button class="btn small" id="rommInv">📨 Invite a friend</button>` : ""}`)}
+      ${card("apollo", st.apollo, `<button class="btn small" id="apolloHelp">How to set it up</button>`)}${card("moonlight", st.moonlight)}${card("steam", st.steam, `<button class="btn small" data-go="steam">Open Steam page</button>`)}${card("retroarch", st.retroarch, `<button class="btn small" data-go="cores">Cores</button>`)}${card("docker", st.docker)}</div><div id="apollo"></div>`;
   view.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => window.desktop ? desktop.openExternal(b.dataset.open) : window.open(b.dataset.open)));
   view.querySelectorAll("[data-inst]").forEach((b) => (b.onclick = async () => { await post(`/servers/${b.dataset.inst}/install`); toast("Installing… (watch this page)"); setTimeout(servers, 4000); }));
+  view.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => go(b.dataset.go)));
+  if ($("#rommInv")) $("#rommInv").onclick = () => rommInvite();
   $("#bsave").onclick = async () => { await saveFields(view); const r = await post("/servers/builtins"); toast("Running: " + (r.running.join(", ") || "nothing")); };
   $("#conn").onclick = async () => { $("#clog").textContent = "Connecting…"; try { const log = await post("/servers/connect", { tvFolder: $("#tvf").value, movieFolder: $("#mvf").value, nzbUser: $("#nzu").value, nzbPass: $("#nzp").value || undefined }); $("#clog").textContent = log.join("\n"); } catch (e) { $("#clog").textContent = e.message; } };
   $("#seerrSet").onclick = async () => { try { const r = await post("/servers/seerr"); toast(r.note); servers(); } catch (e) { toast("Needs Docker Desktop running: " + e.message); } };
@@ -413,7 +415,7 @@ async function aiPage() {
 async function settingsPage() {
   const order = menuOrder().concat(Object.keys(PAGES).filter((k) => !menuOrder().includes(k)));
   view.innerHTML = `<h1>Settings</h1><div class="grid" style="margin-top:12px"><div class="card"><h3>This hub</h3>${field("hubName", "Name TVs see")}${field("port", "Port (restart after changing)", "number")}
-      ${field("keepBackups", "Backups kept per TV", "number")}<div>${check("startWithWindows", "Start with Windows", true)}</div><div>${check("keepRunning", "Keep running when the window is closed", true)}</div>
+      ${field("keepBackups", "Backups kept per TV", "number")}${field("partyServer", "Watch party / invite server (public lobby address)", "text", "http://your-server:8790")}<div>${check("startWithWindows", "Start with Windows", true)}</div><div>${check("keepRunning", "Keep running when the window is closed", true)}</div>
       <button class="btn primary" id="ssave" style="margin-top:8px">Save</button></div>
     <div class="card"><h3>Menu</h3><p class="meta">Order and hide pages.</p>${order.map((k, i) => `<div class="row between"><span>${PAGES[k][0]} ${esc(PAGES[k][1])}</span><span><button class="btn small" data-mu="${i}">↑</button><button class="btn small" data-md="${i}">↓</button>${k !== "settings" ? `<label class="tog"><input type="checkbox" data-mv="${k}" ${(cfg.menuHidden || []).includes(k) ? "" : "checked"}></label>` : ""}</span></div>`).join("")}</div></div>`;
   $("#ssave").onclick = () => saveFields(view.querySelector(".card"));

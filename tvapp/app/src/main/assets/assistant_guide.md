@@ -127,6 +127,29 @@ everything to that brand. Leaving needs the exit PIN. Parents can see what kids 
   Prowlarr, NZBGet, Jellyseerr, RomM and Apollo (Moonlight with a virtual display), and edit playlists.
 - Video on the PC: FSR 1, NVIDIA RTX Video Super Resolution / AMD Video Upscale, and AI enhanced copies (Real-ESRGAN
   upscaling, RIFE frame generation). DLSS / FSR 4 / frame generation for games: in the PC game, streamed with Moonlight.
+- Steam on the PC (like the Xbox app): the PC's Steam page has Library (installed, owned with a Steam Web API key),
+  Downloads with progress, Store (featured, specials, search, details) and Friends (who's playing what); Play,
+  Install, Uninstall and chat open in the Steam app itself, and it works with a controller (D-pad, A, B, Start =
+  full screen) or "Steam Big Picture". On the TV: Games > PC games (Steam) lists them; picking one starts it on the PC
+  and opens Moonlight to stream it.
+- Cores: the PC serves every libretro core to the house at http://<pc>:8793/buildbot (also a RetroArch "Buildbot
+  Cores URL"), with your own custom cores replacing official ones. Paired TVs get cores from the PC first (setting
+  cores_from_pc). The PC can download all Windows cores into RetroArch.
+- VPN: the PC can install Tailscale, ZeroTier, WireGuard, Proton, Mullvad, Nord, Surfshark, WARP or OpenVPN and shows
+  its VPN address (pair with the Tailscale 100.x address from outside). On the TV: Settings > VPN lists VPN apps to
+  open or install.
+
+## Watch party and invites
+- Watch party (up to 3 people, including you): Party in the side menu (TV) or the 👥 button (phone); Start, then
+  Invite. Everyone plays it from their own source (shared Plex, their channel list, YouTube, a link) and TV Hub keeps
+  play/pause/position in step, with chat and reactions. Needs the lobby server (Online rooms server, or the PC hub's).
+  The assistant can start, invite, share what's on, join a code, or leave (watch_party tool).
+- Invites go through WhatsApp, Telegram, Discord, Messenger, Signal, Messages, Instagram, Snapchat, X, Viber, LINE,
+  WeChat, Slack, Teams and more: TV Hub opens the app with the message ready (you press send) or shows a QR code for
+  your phone. It can't send messages for you. The link opens TV Hub on their device (or the APK download).
+- Game invites: when hosting a game room, "Invite friends to play" sends a link that joins the room with the right
+  game; friends stream it from you, so they don't need the ROM. RomM: Games > RomM > "Invite a friend to my RomM"
+  makes a sign-up link (needs a RomM admin account, or the PC hub's RomM).
 
 ## TV Hub server bundle (server folder, docker compose)
 lobby :8790 (online game rooms), web :8080 (TV Hub for browsers), translate :5000 (LibreTranslate), dubber :8791

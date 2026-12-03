@@ -488,6 +488,7 @@ private fun VpnSection() {
         if (Vpn.state == Vpn.State.ON) Text("Reconnect after changing these settings.", style = MaterialTheme.typography.bodySmall)
     }
     (note ?: Vpn.message)?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
+    VpnApps()
 }
 
 /** Casting: this TV receives casts (TV Hub on phones, and DLNA apps) and hosts game rooms. */

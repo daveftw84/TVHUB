@@ -47,3 +47,32 @@ tr.click:hover { background:var(--panel2); cursor:pointer; }
 .score { display:grid; grid-template-columns:28px 1fr auto; gap:4px 8px; align-items:center; }
 .score img { width:24px; height:24px; object-fit:contain; }
 .drag { cursor:grab; }
+/* Steam: Big Picture style */
+body.bp #side { width:74px; } body.bp #side .brand, body.bp #nav a span, body.bp #hubinfo { display:none; }
+body.bp main { padding:18px 30px 60px; background:radial-gradient(ellipse at top, #1b2540 0%, var(--bg) 60%); }
+body.bp h2 { font-size:20px; margin-top:26px; }
+.bp-top { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; position:sticky; top:-18px; z-index:5; padding:10px 0; background:#0b0d12e6; backdrop-filter:blur(8px); }
+.bp-tabs { display:flex; gap:6px; } .bp-tab { background:none; border:0; color:var(--dim); font:600 17px "Segoe UI"; padding:8px 16px; border-radius:22px; cursor:pointer; }
+.bp-tab.on { background:#fff; color:#111; } .bp-tab:focus { outline:3px solid var(--accent); }
+.bp-row { display:flex; gap:16px; overflow-x:auto; padding:8px 4px 14px; scroll-snap-type:x proximity; }
+.bp-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:16px; padding:6px 4px; }
+.bp-tile { position:relative; flex:none; width:160px; cursor:pointer; border-radius:10px; transition:transform .12s; scroll-snap-align:start; outline:none; }
+.bp-grid .bp-tile { width:auto; }
+.bp-tile img { width:100%; aspect-ratio:2/3; object-fit:cover; border-radius:10px; background:var(--panel2); display:block; box-shadow:0 6px 18px #0008; }
+.bp-tile img.wide { object-fit:contain; }
+.bp-tile span { display:block; font-size:13px; margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .bp-tile small { color:var(--dim); font-size:12px; }
+.bp-tile:hover, .bp-tile:focus { transform:scale(1.07); z-index:2; } .bp-tile:focus img { outline:3px solid #fff; outline-offset:2px; }
+.bp-list { display:flex; flex-direction:column; gap:10px; max-width:900px; margin-top:12px; }
+.bp-dl { display:flex; gap:14px; align-items:center; background:var(--panel); border-radius:12px; padding:10px; outline:none; } .bp-dl:focus { outline:3px solid #fff; }
+.bp-dl img { width:180px; border-radius:8px; }
+.bp-friends { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:10px; margin-top:12px; }
+.bp-friend { display:flex; gap:12px; align-items:center; background:var(--panel); border-radius:12px; padding:10px; cursor:pointer; opacity:.6; outline:none; }
+.bp-friend.on { opacity:1; } .bp-friend.ingame { opacity:1; border-left:4px solid #90ba3c; } .bp-friend:focus { outline:3px solid #fff; }
+.bp-friend img { width:46px; height:46px; border-radius:8px; }
+.bp-detail { position:fixed; inset:0; z-index:40; background:var(--bg); overflow:auto; }
+.bp-hero { height:46vh; background-size:cover; background-position:center; mask-image:linear-gradient(#000 60%, transparent); }
+.bp-info { padding:0 48px 48px; margin-top:-90px; position:relative; } .bp-info h1 { font-size:40px; } .bp-info p { max-width:900px; font-size:15px; }
+.btn.big { font-size:16px; padding:11px 22px; } .btn:focus, button:focus-visible { outline:3px solid #fff; outline-offset:1px; }
+.bp-shots { display:flex; gap:12px; overflow-x:auto; margin-top:22px; } .bp-shots img { height:200px; border-radius:10px; }
+.modal { position:fixed; inset:0; background:#000a; z-index:70; display:flex; align-items:center; justify-content:center; padding:20px; }
+.modal > .card { max-width:820px; width:100%; } .qr { width:220px; height:220px; background:#fff; border-radius:10px; padding:6px; }

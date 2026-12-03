@@ -234,6 +234,17 @@ fun assistantActions(
 
         "scene" -> SceneContext.describe(live, plex, tube, input.optInt("minutes", 4).coerceIn(1, 30))
 
+        "watch_party" -> {
+            when (input.optString("action")) {
+                "start" -> { Party.start(ctx); Party.panel = true; "Starting a watch party with what's playing; the invite options are in the party panel." }
+                "invite" -> { if (!Party.active) "Start a party first." else { Party.invite(ctx); "Showing the invite (messaging apps and a QR code)." } }
+                "join" -> { Party.join(ctx, input.optString("code")); Party.panel = true; "Joining party ${input.optString("code")}." }
+                "share" -> if (Party.shareNow()) "Shared what's playing with the party." else "Nothing is playing to share."
+                "leave" -> { Party.leave(); "Left the party." }
+                else -> j("active" to Party.active, "code" to Party.code, "members" to Party.members.joinToString { it.name }, "watching" to Party.media?.optString("title"))
+            }
+        }
+
         "network_check" -> withContext(Dispatchers.IO) {
             val url = live.current?.url ?: plex.playing?.let { plex.streamUrl(it) }
             NetDoctor.check(ctx, plex, input.optString("host").ifBlank { null }, url)

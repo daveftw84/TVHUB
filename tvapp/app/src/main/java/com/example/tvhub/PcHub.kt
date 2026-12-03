@@ -279,3 +279,44 @@ fun PcHubSettings() {
         }
     }
 }
+
+/** Games > PC games: the PC's Steam library. Starts the game on the PC, then opens Moonlight (Apollo) or Steam Link here. */
+@Composable
+fun PcGamesDialog(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var games by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        games = withContext(Dispatchers.IO) { runCatching { JSONArray(PcHub.get("/steam/library")).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } } }
+            .getOrElse { msg = it.message; emptyList() }
+    }
+    fun stream() {
+        val pm = ctx.packageManager
+        val app = listOf("com.limelight", "com.limelight.noir", "com.valvesoftware.steamlink").firstNotNullOfOrNull { pm.getLeanbackLaunchIntentForPackage(it) ?: pm.getLaunchIntentForPackage(it) }
+        if (app != null) ctx.startActivity(app.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        else msg = "Install Moonlight (with Apollo on the PC) or Steam Link to play here."
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("PC games (Steam)") },
+        text = {
+            Column(Modifier.heightIn(max = 440.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text("Starts on your PC, then plays here through Moonlight (Apollo) or Steam Link. DLSS / FSR / frame generation run on the PC.", style = MaterialTheme.typography.bodySmall)
+                msg?.let { Text(Ui.tr(it), color = Color(0xFFFFB74D)) }
+                if (games == null) Text("Loading…")
+                games.orEmpty().filter { it.optBoolean("installed") }.forEach { g ->
+                    TextButton(onClick = {
+                        scope.launch {
+                            withContext(Dispatchers.IO) { runCatching { PcHub.post("/steam/launch", JSONObject().put("appid", g.optInt("appid")).toString()) } }
+                                .onSuccess { stream() }.onFailure { msg = it.message }
+                        }
+                    }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("🎮  " + g.optString("name")) }
+                }
+                TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { runCatching { PcHub.post("/steam/bigpicture", "{}") } }; stream() } },
+                    modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("Open Steam Big Picture on the PC") }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose, modifier = Modifier.focusRing(ButtonShape)) { Text("Close") } },
+    )
+}

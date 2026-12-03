@@ -731,6 +731,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     fun play(ch: Channel, remember: Boolean = true) {
+        Party.bind(player)
         // Another player for Live TV (only when picked, not on start-up).
         if (remember && ExternalPlayer.forLive) {
             ExternalPlayer.toastIf(getApplication(), ExternalPlayer.play(getApplication(), android.net.Uri.parse(ch.url), nameOf(ch)))

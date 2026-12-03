@@ -54,6 +54,15 @@ data class RommPage(val games: List<Game>, val total: Int, val filterValues: Map
 object RommApi {
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
+    /** A one-week invite link for a friend to make their own account on this RomM (needs the "Modify users" permission). */
+    fun inviteLink(base: String, token: String): String {
+        val week = 7 * 86_400
+        val text = try { request(base, token, "/api/users/invite-link?role=user&expiration=$week", "POST") }
+            catch (e: IOException) { if (e.message?.contains("400") == true || e.message?.contains("HTTP 4") == true) request(base, token, "/api/users/invite-link?role=viewer&expiration=$week", "POST") else throw e }
+        val o = org.json.JSONObject(text)
+        return o.optString("url").takeIf { it.isNotEmpty() && it != "null" } ?: (base.trimEnd('/') + "/register?token=" + o.getString("token"))
+    }
+
     private fun request(
         base: String, token: String?, path: String, method: String = "GET",
         body: String? = null, contentType: String = "application/json",

@@ -339,6 +339,16 @@ class PlayerActivity : ComponentActivity() {
             }
         })
         OnlineRooms.status?.let { st -> side.addView(TextView(this).apply { text = st; setTextColor(Color.LTGRAY); textSize = 13f }) }
+        OnlineRooms.hostedId?.let { room ->
+            side.addView(android.widget.Button(this).apply {
+                text = "📨 Invite friends to play (WhatsApp, Telegram, Discord…)"
+                isAllCaps = false
+                setOnClickListener {
+                    val link = Invite.link(this@PlayerActivity, "game", mapOf("room" to room, "server" to OnlineRooms.server(this@PlayerActivity), "t" to title))
+                    Invite.dialog(this@PlayerActivity, Invite.Pending("Invite to $title", "Play $title with me on TV Hub: open the link on a TV, phone or computer (room $room).", link, room))
+                }
+            })
+        }
         side.addView(android.widget.Button(this).apply {
             text = "💬 Text an invite"
             isAllCaps = false

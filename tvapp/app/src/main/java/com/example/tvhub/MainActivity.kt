@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
         if (getSharedPreferences("tvhub", MODE_PRIVATE).getBoolean("cast_receive", true)) CastHub.start(this)
         Vpn.autoStart(this)
         Shortcuts.handle(intent)
+        Party.handle(this, intent?.data)
         Shortcuts.setDefaults(this)
         setContent { App() }
         lifecycleScope.launch { PcHub.loop(this@MainActivity) }
@@ -33,6 +34,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         Shortcuts.handle(intent)
+        Party.handle(this, intent.data)
     }
 
     override fun onResume() {

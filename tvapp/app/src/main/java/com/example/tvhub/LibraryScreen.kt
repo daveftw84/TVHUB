@@ -1465,7 +1465,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
             }.build()
             addListener(LangMode.listener(this, live = false))
             PlaybackDoctor.attach(this)
-            SceneContext.attach(this); SceneContext.plexPlayer = this
+            SceneContext.attach(this); SceneContext.plexPlayer = this; Party.bind(this)
             Upscale.attach(context, this)
             // Resume (Settings > V.O.D): automatically, after asking, or never.
             val resumable = media.viewOffset > 0 && (media.duration == 0L || media.viewOffset < media.duration * 0.95)
@@ -1509,7 +1509,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
         onDispose {
             player.removeListener(listener)
             vm.report(media, "stopped", player.currentPosition, duration())
-            player.release()
+            Party.unbind(player); player.release()
         }
     }
     LaunchedEffect(Unit) {
