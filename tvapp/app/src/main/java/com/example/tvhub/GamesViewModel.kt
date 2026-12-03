@@ -55,6 +55,7 @@ class GamesViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var rommToken: String? = prefs.getString("romm_token", null)
     var rommConnected by mutableStateOf(rommToken != null)
+        private set
 
     /** An invite to this RomM: from this device's sign-in, else through the PC hub (which has the admin sign-in). */
     fun rommInvite(): String {
@@ -64,7 +65,6 @@ class GamesViewModel(app: Application) : AndroidViewModel(app) {
         if (PcHub.paired) return org.json.JSONObject(PcHub.post("/romm/invite", "{}")).getString("url")
         throw IllegalStateException("This RomM sign-in can't invite people. In RomM, give it the \"Modify users\" permission, or pair TV Hub for Windows.")
     }
-        private set
     var rommPlatforms by mutableStateOf<List<RommPlatform>>(emptyList())
         private set
     var rommBusy by mutableStateOf(false)
