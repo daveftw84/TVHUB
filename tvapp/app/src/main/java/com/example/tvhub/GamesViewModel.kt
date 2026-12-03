@@ -26,7 +26,7 @@ import java.net.URL
 
 enum class GamesTab(val label: String) {
     HOME("Home"), CONSOLES("Consoles"), RECENT("Recently played"), FAVORITES("Favorites"), COLLECTIONS("Collections"),
-    DOWNLOADED("Downloaded"), ANDROID("Android games"), CLOUD("Cloud gaming"), MANAGE("Settings"),
+    DOWNLOADED("Downloaded"), PORTS("Native ports"), ANDROID("Android games"), CLOUD("Cloud gaming"), MANAGE("Settings"),
 }
 
 /** What a game grid shows: a console, a collection, favourites or recently played. */
@@ -723,6 +723,9 @@ class GamesViewModel(app: Application) : AndroidViewModel(app) {
             playOrDownload(g, true)
         }
     }
+
+    /** RomM's address and sign-in, for the native ports (null when RomM isn't connected). */
+    fun rommAuth(): Pair<String, String>? = rommToken?.let { rommUrl to it }
 
     /** Searches every game on your RomM server (used by Home's search). */
     suspend fun searchAll(q: String): List<Game> {

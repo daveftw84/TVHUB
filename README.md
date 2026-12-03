@@ -1,0 +1,293 @@
+# TV Hub
+
+**One app for everything you watch and play on a TV.** Live TV, your Plex library, YouTube, music, sports,
+retro and PC games, watch parties with friends, an AI assistant that knows all of it. It runs on Android TV,
+Google TV, Fire TV, Nvidia Shield, Android phones and tablets, Windows PCs, any web browser, Roku (as a cast
+receiver) and Wear OS.
+
+[**Download for Android / Fire TV**](https://github.com/daveftw84/TVHUB/releases/latest/download/tvhub.apk) ·
+[**Download for Windows**](https://github.com/daveftw84/TVHUB/releases/latest/download/tvhub-windows-setup.exe) ·
+[Roku receiver](roku/README.md) · [Server bundle](server/README.md)
+
+---
+
+## What TV Hub was designed for
+
+Most living rooms end up with a pile of apps: one for IPTV, one for Plex, one for YouTube, a guide app, an
+emulator front-end, a launcher, a sports app, a chat app to organise movie night, a remote app on the phone.
+Each has its own menus, its own search, its own idea of what you've watched. TV Hub was built to replace the pile
+with **one consistent, remote-friendly app** that:
+
+- plays **your own sources** (your IPTV playlist, your Plex server, your RomM game library, your PC) and
+  ties them together;
+- knows what you like across all of them (through **Trakt**) and recommends from everything at once;
+- makes **watching and playing together** with friends take seconds, not a setup session;
+- lets an **AI assistant** do the fiddly parts: finding where a game is on tonight, fixing buffering,
+  changing settings, translating, explaining what you missed.
+
+TV Hub doesn't sell or provide channels, movies or games. It plays what you already have access to.
+
+## What it replaces
+
+| Instead of… | TV Hub has |
+|---|---|
+| TiviMate, IPTV Smarters, Perfect Player | Live TV with a cable-box style player, a full guide, catch-up, multiview (up to 9 screens), PiP, reminders and recordings (including series recordings) |
+| Plex app, Plexamp-style extras | A Netflix-style Plex library mixing Plex with Trakt, IMDb and TVDB data, downloads, trailers, Watch Together |
+| Trakt apps, Letterboxd-style list browsing | Full Trakt: sign-in by code, recommendations, calendar, watchlist, history, lists, scrobbling, collection, two-way watched sync with Plex |
+| NostalgiaVision / Pseudo TV | **My Channels**: your own always-on TV channels built from Plex, Trakt, MDBList, IMDb lists, Cinemeta, YouTube and live TV |
+| Stremio | Stremio add-ons (Cinemeta built in), catalogs, and streams for titles you don't have on Plex (direct links) |
+| SmartTube / YouTube for TV, YouTube Music | YouTube with sign-in (subscriptions, history) and a music player that keeps playing across the app |
+| ESPN / sports apps | Sports with live scores, team colours, prediction-market odds and **"where to watch" picked from your own channels** |
+| RetroArch front-ends, Lemuroid, Daijishō | Games from your RomM server on built-in emulators, save sync with RomM, online rooms, and a **Native ports** store for decompiled/recompiled classics |
+| A launcher (Projectivy, FLauncher) | Every installed app with favourites, hiding, game detection; can be the TV's home screen |
+| Discord + "press play… now" for movie night | **Watch party** that keeps everyone's video in sync, with chat and reactions |
+| Separate subtitle / translation apps | Online subtitles, AI-translated subtitles and AI **dubbing** into your language |
+| Remote apps | The phone app is a remote, a keyboard and a cast sender for every TV Hub in the house |
+
+## Why it's the ultimate media centre for TV devices
+
+- **Built for a remote first.** Every screen works with the D-pad: focus rings, a side menu that scrolls, a
+  full-screen player with nothing in the way, long-press menus. Phones get touch layouts of the same screens.
+- **Everything talks to everything.** A Trakt list can become a TV channel that plays from Plex. A sports game
+  finds the channel in your IPTV playlist. A friend's watch party opens the same movie from *your* Plex. A
+  RomM game can be streamed to a friend's phone. Cinemeta fills in missing posters for any list.
+- **Fast on cheap hardware.** It keeps a small database on the device of everything it looks up (Trakt, scores,
+  artwork, add-on catalogs) so screens open instantly and keep working when a service is down. Buffer sizes,
+  decoders and tunnelling adapt to the device (Fire TV Stick vs Shield).
+- **Language-aware.** Spanish, Indian (Hindi, Tamil, Telugu, Malayalam, Kannada, Bengali, Punjabi, Marathi, Gujarati)
+  and Asian (Korean, Chinese, Thai, Japanese) modes put that language first everywhere: channels, Plex titles with that
+  audio (played in it), subtitles, free public channels as a backup, the region's streaming apps. The interface
+  itself can be Spanish.
+- **Kid Mode** profiles with age ratings, approved YouTube channels, a focus word (e.g. "PBS"), an exit PIN and a
+  watch log for parents.
+- **It updates itself.** TV Hub checks GitHub for new versions and installs them over itself, keeping your settings.
+
+---
+
+## Where TV Hub gets its sources
+
+TV Hub plays from services **you** have accounts with or run yourself:
+
+| Source | What it gives | How you connect |
+|---|---|---|
+| IPTV provider | Live channels and their guide (Xtream Codes or M3U + XMLTV) | Settings > Manage > Playlists |
+| **Plex** (yours or shared with you) | Movies, shows, music, trailers, downloads | Sign in with a 4-letter code at plex.tv/link |
+| **Trakt** | What you watch, lists, recommendations, calendar, trending | Sign in with a code at trakt.tv/activate |
+| **Cinemeta** (Stremio's free catalog) | Popular / featured / genre catalogs, posters, runtimes | Built in, no account |
+| Stremio add-ons | Extra catalogs and direct-link streams | Paste an add-on link |
+| **MDBList** | Thousands of curated public lists | Free API key (Settings > Services) |
+| IMDb lists and charts | Any public list or chart, by link | Paste the link |
+| **Fanart.tv** | High-quality logos and backgrounds (used first when you add a key) | Free personal key (Settings > Services) |
+| YouTube / YouTube Music | Videos, subscriptions, music | Google sign-in (optional) |
+| iptv-org free channels | Free-to-air channels per language, as a backup | Switch in Language mode |
+| ESPN data, Kalshi | Live scores, play-by-play, odds | Built in |
+| AniList | Anime trending, seasons, search | Built in |
+| Twitch | Who's live | Your Twitch app credentials |
+| OpenSubtitles, SubDL, YIFY, Addic7ed | Subtitles | Through the TV Hub server / PC |
+| **RomM** | Your game library, BIOS files, saves | Your RomM server address and sign-in |
+| GitHub releases | Native game ports, emulator cores, TV Hub updates | Built in |
+| Overseerr / Jellyseerr, Radarr / Sonarr | Requests for things you don't have yet | Settings > Services or the PC hub |
+
+Artwork priority: **Fanart.tv** (when you have a key) → Plex → Cinemeta.
+
+## Why everyone should use Trakt
+
+Trakt is the memory that ties TV Hub together. Without it each source only knows its own history; with it:
+
+- **Home becomes personal**: "Up next", new episodes of your shows, upcoming premieres, recommendations, and rows
+  from your lists, whether the title is on your Plex or not (it's marked and offers *Watch on…* or *Request*).
+- **Everything you watch is scrobbled**, from Plex, add-ons or recordings, and Plex's watched marks sync both ways.
+- **Lists become channels.** Your lists, liked lists, trending and popular lists, or any list you find online, can
+  feed My Channels.
+- **It works everywhere**: phone, TV, PC and the web app show the same history and progress.
+- **Your collection grows by itself**: downloads and recordings are added, and titles you watch a lot can be too.
+
+It's free, and signing in takes ten seconds with the code on screen.
+
+## The phone app (and why it's worth having)
+
+The same APK runs on phones and tablets with touch layouts, and it does things a TV can't:
+
+- **Remote and keyboard** for any TV Hub in the house (no more typing passwords with a D-pad).
+- **Cast** what's playing on the phone to a TV Hub, a Roku running the TV Hub receiver, or any DLNA TV, and send
+  links from any app with Share > TV Hub.
+- **Sign-ins by QR**: scan the TV's code to sign in to Plex, Trakt, RomM or the PC.
+- **Watch and play anywhere**: downloads for offline viewing, live TV on the go, and joining friends' game rooms with
+  the phone as a controller (or watching their stream).
+- **Friends and parties in your pocket**: get invites, send invites through WhatsApp/Telegram/Discord/Messenger,
+  join a watch party from the bus.
+- **Wear OS** companion: control playback from your watch.
+- The phone can also **host the web app** for the Wi-Fi (see below).
+
+---
+
+## Live TV
+
+Xtream Codes or M3U playlists with automatic guides. A full-screen player like a cable box (◀ opens the channel
+list, OK shows info), a guide grid, favourites, hidden and reordered groups, catch-up from the provider's archive,
+reminders, recordings (now, scheduled, or every airing of a series, with padding), multiview up to 9 screens,
+picture-in-picture, auto frame rate, Cloudflare DNS and a network doctor that tells you whether DNS, a VPN or your
+Wi-Fi is the problem. FSR 1 upscaling on the GPU, and the Shield's AI upscaler one click away.
+
+## Library (Plex), Trakt and My Channels
+
+- **Netflix-style Plex**: billboard with logos, rows mixing Plex with Trakt, IMDb and TVDB (new episodes, coming soon,
+  trending, seasonal picks, per-service rows, AI picks). Titles you don't have still show, marked **Not on Plex**.
+- **Detail pages**: resume, trailers, seasons, cast, ratings, links to IMDb/TVDB/TMDB/Trakt, *On Live TV*, Watch
+  Together, Download (or "download every episode, new ones too"), rate, add to lists.
+- **My Channels**: build your own TV channels from Plex libraries, genres, studios/networks, collections, a language,
+  your Trakt watchlist/collection/lists, **Trakt trending and popular lists**, **MDBList top lists**, **Cinemeta
+  catalogs** (popular / featured / by genre), **any list you find online** (search every public Trakt list by words,
+  or paste a trakt.tv, mdblist.com or imdb.com list/chart link), YouTube channels/playlists/searches and live
+  channels. They run on a schedule like real TV, so tuning in lands mid-show; ▲▼ changes channel. Titles on Plex play
+  from Plex; with a Stremio add-on that gives direct links, movies that aren't on Plex play from it.
+- **Anime** (AniList), **Add-ons** (Stremio), **Requests** (Overseerr/Jellyseerr or straight to Radarr/Sonarr).
+
+## Subtitles, translation and AI dubbing
+
+Online subtitles are added automatically when a video has none in your language. Subtitles and live captions can
+be translated on the device, by the PC, or by Claude. **AI dub** speaks a movie in another language: free voices
+through the server/PC, or **ElevenLabs** on the PC for voices that sound like the original actors. Dubbed parts are
+kept, so rewatching is instant.
+
+## Sports
+
+Live games first, sports ordered by what's on now, team colours, scores refreshing every 30 seconds, Kalshi odds
+(hidden for kids), and **Where to watch**: Claude reads your playlist and guide and picks the right channels. Ask
+"how did they score?" and it answers from the play-by-play.
+
+## The AI assistant
+
+**Ask** (side menu, or ✨ on phones) is Claude with tools for the whole app. It can:
+
+- find and play things ("put on the Lakers game", "play the next episode of Severance");
+- answer questions about what's on screen (who's that actor, what did I miss, what's this song);
+- fix problems: run playback diagnostics, change buffer/decoder/DNS settings, restart the player;
+- change any setting by name, build a channel, start a watch party, invite a friend, open an app;
+- help in games: send a picture of the game and ask "where do I go now?", or ask about controllers, cores and graphics.
+
+Use your own Anthropic key, or pair with **TV Hub for Windows** and every TV uses the PC's key (no key on the TVs).
+
+---
+
+## Games
+
+- **Your RomM library** on built-in emulators (NES through GameCube/Wii, PlayStation, PSP, Dreamcast, Saturn, DS,
+  arcade), BIOS from RomM, **save sync** with RomM before and after playing, achievements, collections, random pick.
+- **Graphics that fit the device**: power tiers, FSR-style upscaling, CRT/LCD filters.
+- **Any controller**: Xbox, PlayStation, Switch Pro, Shield, 8BitDo, with remapping; touch controls on phones.
+- **Native ports** (Games > Native ports): classics rebuilt from decompilations and recompilations so they run as
+  real Android apps with widescreen, high frame rates and mods, sorted by Nintendo 64, Sega, PC classics, and
+  Strategy & sim: Super Mario 64 Co-op Deluxe, Ship of Harkinian (Ocarina of Time), 2 Ship 2 Harkinian (Majora's
+  Mask), Starship (Star Fox 64), Goemon 64, Perfect Dark, Sonic 1 & 2 / CD / Mania, DevilutionX (Diablo), Xash3D
+  (Half-Life), OpenLara (Tomb Raider), VCMI (Heroes III), fheroes2, Augustus (Caesar III), OpenRCT2. Pick a game:
+  **Install app** fetches the newest APK from the project's GitHub releases, **Get my game from RomM** downloads your
+  own ROM or data files, and each game lists optional mods and texture packs (co-op ones marked 👥).
+- **Android games and apps** on the device appear in Games automatically.
+- **PC games (Steam)**: launch them on your PC from the TV and stream them with Moonlight.
+
+### Playing with friends, made as easy as we could
+
+1. **Open a room.** Any game you start can be opened as an online room in TV Hub's lobby, with an optional password.
+2. **Friends see it.** Your friends list shows "playing *game*" with a **Join** button. Anyone else finds it in
+   *Online games*.
+3. **Join from anything.** A friend on a TV, phone or plain web browser joins with one tap or a link. For emulated
+   games they **don't need the ROM**: they get the picture from you and their buttons come back to your game (split
+   screen supported).
+4. **Native ports with real netcode** (Super Mario 64 Co-op Deluxe for up to 16, DevilutionX, Xash3D, VCMI, OpenRCT2)
+   open a room in the same lobby; joining hands you the address to type in the game (the right one for the same
+   Wi-Fi, a Tailscale VPN, or the internet).
+5. **Invite with whatever you use**: WhatsApp, Telegram, Discord, Messenger, Signal, SMS, a QR code. The link opens
+   TV Hub (or downloads it) and drops them into your room.
+6. **People you meet become friends** in one tap: hosts and players from online rooms can be added right there.
+7. **Share your RomM**: one button makes a sign-up link for a friend.
+8. **Minecraft Bedrock** server included in the server bundle, added to Minecraft's server list in one tap.
+
+## Watch party
+
+Start a party (side menu on TV, 👥 on phones), invite up to two people, and TV Hub keeps **play, pause and position
+in sync** while everyone plays from their own source (shared Plex, their own channel list, YouTube or a link). Chat
+and reactions float over the video. Friends see your party and can join it from their list.
+
+## Friends
+
+One friends list across TVs, phones, the Windows app and the web, kept by the lobby server. Add people by **friend
+code**, **QR code**, an **invite link** sent through any messenger, **TV Hubs on the same Wi-Fi**, or **players you met
+in online games**. Friends see what you're watching, playing or partying in, with a Join button, and you can invite
+them to a party or a game with a pop-up on their screen. (TV Hub can't read contacts from other apps: "add from
+social apps" means sending your link through them.)
+
+---
+
+## TV Hub for Windows
+
+A full TV Hub on the PC, and a **hub for every TV in the house**:
+
+- **AI for every TV**: Claude, translation and dubbing run on the PC with the PC's keys; ElevenLabs voices.
+- **Steam support**, like the Xbox app: your library (installed and owned), downloads with progress, the store
+  (featured, specials, search), friends and what they're playing, and a controller-friendly **Big Picture**-style
+  view. From a TV, Games > PC games starts a Steam game on the PC and opens Moonlight to stream it.
+- **Media server helpers**: installs and connects Plex, Sonarr, Radarr, Prowlarr, NZBGet, Jellyseerr, RomM and Apollo
+  (Moonlight streaming with a virtual display).
+- **Emulator cores for the house**: serves every libretro core to all TVs (and RetroArch) on your network, including
+  your own custom builds.
+- **Shared folders**, **daily encrypted backups** of every TV's settings, and **settings/menus edited from the PC**.
+- **VPN**: installs Tailscale, ZeroTier, WireGuard and others, for playing with friends and reaching home from outside.
+- **Video upscaling** on the PC (FSR 1, RTX Video Super Resolution, AMD upscaling, Real-ESRGAN, RIFE).
+- **Runs as a Windows service**: the hub starts with the PC before anyone signs in and restarts itself.
+
+## The web app (TV Hub for your Wi-Fi)
+
+Turn on the web app on the PC, or on any Android TV/phone (Settings > Network > Web app), and **anyone on your Wi-Fi
+can watch in a browser** at `http://<device>/app` (a QR code is shown):
+
+- **No installs, no accounts for guests**: it uses the host's Plex, live TV and requests. Great for visitors,
+  laptops, iPads, game consoles' browsers and smart TVs that can't run Android apps.
+- **Your passwords stay home**: the Plex token never leaves the host; streams pass through it. An optional PIN
+  keeps it to your household.
+- **Live TV in any browser**, with channels re-packaged so browsers can play them.
+- The **server bundle** also has a web version for outside your home, where each viewer signs in with their own Plex.
+
+## Server bundle
+
+`server/docker-compose.yml` runs the online pieces on any Linux box: the game/party/friends **lobby** (8790), the
+**web app** (8080), the **Plex catalog** with IDs, audio languages and subtitles (8792), **Minecraft Bedrock**
+(19132/udp) and, optionally, LibreTranslate and the AI dubber. See [server/README.md](server/README.md).
+
+## Apps and launcher
+
+Every installed Android app in one place, with search, favourites, hiding, "this is a game", app info and uninstall.
+TV Hub can be the TV's home screen (on Fire TV, through an accessibility shortcut on the Home button).
+
+## Updates
+
+TV Hub checks GitHub when it opens and every 6 hours, downloads the new version, checks its SHA-256, and Android asks
+once to install it over the old one (settings, sign-ins and downloads are kept). Settings > Updates has **Check for
+updates** and **Update automatically**. Allow "Install unknown apps" for TV Hub the first time. Versions before
+4.24 had no updater: install 4.24 once by hand.
+
+---
+
+## Privacy and keys
+
+Everything is your own accounts and keys: Plex, Trakt, Anthropic, ElevenLabs, MDBList, Fanart.tv, Twitch. Keys
+stay on your devices (encrypted on the PC). The lobby server only knows room names, friend codes and presence.
+
+## Honest limits
+
+- TV Hub provides no content: channels, movies and games come from your own sources.
+- Add-on streams play only from direct links (no torrents).
+- Native ports are community projects; TV Hub installs them from their GitHub releases and can't promise every one
+  has an Android build at every moment (it opens the project page when there isn't). Their mod folders are private to
+  each port on modern Android, so mods are downloaded for you to add from the port's own menu.
+- Online play for native ports uses the games' own netcode: over the internet the host forwards the game's port, or
+  everyone uses a VPN like Tailscale.
+- DLSS / FSR 4 don't exist on Android TV hardware; TV Hub uses FSR 1-style upscaling, or streams PC games that use them.
+
+## Building
+
+- Android: `cd tvapp && gradle assembleDebug` (JDK 17). GitHub Actions builds every push to `main` and publishes
+  `tvhub.apk`, `version.json`, the Wear and Roku packages and the Windows installer to the
+  [latest release](https://github.com/daveftw84/TVHUB/releases/tag/latest).
+- Windows: `cd desktop && npm install && npx electron-builder --win nsis`.
+- Server: `cd server && docker compose up -d`.

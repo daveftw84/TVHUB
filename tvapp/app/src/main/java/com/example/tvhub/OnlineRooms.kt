@@ -19,7 +19,9 @@ import org.json.JSONObject
 object OnlineRooms {
     /** people: (name, friend id or null) of everyone playing; hostFid: the host's friend id (null for older TV Hubs). */
     data class Room(val id: String, val game: String, val console: String, val host: String, val players: Int, val max: Int, val locked: Boolean,
-                    val hostFid: String? = null, val people: List<Pair<String, String?>> = emptyList())
+                    val hostFid: String? = null, val people: List<Pair<String, String?>> = emptyList(),
+                    /** A native port's id (sm64coopdx…) when the game runs in its own app with its own netcode. */
+                    val native: String? = null)
 
     /** The server's address: Settings > App Behavior > Game server, else the built-in default (assets/game_server.txt). */
     fun server(ctx: Context): String {
@@ -39,7 +41,8 @@ object OnlineRooms {
             val ppl = it.optJSONArray("people")
             Room(it.getString("id"), it.optString("game"), it.optString("console"), it.optString("host"), it.optInt("players"), it.optInt("max"), it.optBoolean("locked"),
                 it.optString("hostFid").takeIf { f -> f.isNotEmpty() && f != "null" },
-                (0 until (ppl?.length() ?: 0)).map { i -> ppl!!.getJSONObject(i).let { p -> p.optString("name") to p.optString("fid").takeIf { f -> f.isNotEmpty() && f != "null" } } })
+                (0 until (ppl?.length() ?: 0)).map { i -> ppl!!.getJSONObject(i).let { p -> p.optString("name") to p.optString("fid").takeIf { f -> f.isNotEmpty() && f != "null" } } },
+                it.optString("native").takeIf { n -> n.isNotEmpty() && n != "null" })
         }
     }
 

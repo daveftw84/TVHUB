@@ -1005,13 +1005,16 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
         item {
             // Backdrop, the title's logo (or name), facts, ratings and genres.
             Box(Modifier.fillMaxWidth().height(if (rememberIsTv()) 340.dp else 430.dp)) {
-                vm.backdrop(full)?.let { art ->
+                // Fanart.tv first (when you have a key), Plex's art otherwise.
+                var fan by remember(full.ratingKey) { mutableStateOf<Fanart.Art?>(null) }
+                if (Fanart.configured) LaunchedEffect(full.ratingKey) { fan = Fanart.forItem(full) }
+                (fan?.background ?: vm.backdrop(full))?.let { art ->
                     AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x22000000), Color(0x66000000), background))))
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val logo = full.clearLogo?.let { vm.image(it, 600, 240) }
+                    val logo = fan?.logo ?: full.clearLogo?.let { vm.image(it, 600, 240) }
                     if (logo != null) AsyncImage(model = logo, contentDescription = full.displayTitle, contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxWidth(0.8f).height(110.dp))
                     else Text(full.displayTitle, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,

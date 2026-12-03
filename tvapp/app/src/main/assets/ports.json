@@ -1,0 +1,138 @@
+{
+  "_about": "Native Android ports of retro games (decompilations, static recompilations and source ports). TV Hub finds each one's newest APK on GitHub releases (repo); when a project has no APK there, it opens the page instead. The game data always comes from your own copy (RomM). mp.native ports have their own netcode: TV Hub's lobby lists the room and gives joiners the address.",
+  "categories": ["Nintendo 64", "Sega", "PC classics", "Strategy & sim"],
+  "ports": [
+    {
+      "id": "sm64coopdx", "title": "Super Mario 64 Co-op Deluxe", "category": "Nintendo 64", "label": "coop ?dx|sm64",
+      "about": "Super Mario 64 rebuilt from its decompilation, with online co-op for up to 16 players, Lua mods, custom characters and 60 fps+.",
+      "repo": "coop-deluxe/sm64coopdx", "page": "https://sm64coopdx.com",
+      "needs": {"romm": "Super Mario 64", "console": "n64", "file": "Super Mario 64 (USA) .z64", "note": "Pick the ROM in the app on first start; it builds its data from it."},
+      "mp": {"type": "online", "native": "sm64coopdx", "gport": 7777, "max": 16, "how": "Host: Host > pick mods > Host. Join: Join > Direct connection > the address from the room."},
+      "mods": [
+        {"name": "Built-in game modes (Hide and Seek, Arena, Flood and more)", "kind": "builtin", "coop": true, "note": "Turn them on in Host > Mods."},
+        {"name": "Mod library (romhacks, characters, game modes)", "kind": "page", "url": "https://mods.sm64coopdx.com", "coop": true, "note": "Put .lua mods / folders in the app's mods folder (Options > Mod folder)."},
+        {"name": "Render96 HD textures and models", "kind": "page", "url": "https://github.com/Render96/RENDER96-HD-TEXTURE-PACK", "coop": false, "note": "A DynOS / texture pack; open the mods folder to add it."}
+      ]
+    },
+    {
+      "id": "soh", "title": "Ship of Harkinian (Ocarina of Time)", "category": "Nintendo 64", "label": "ship of harkinian|soh",
+      "about": "Zelda: Ocarina of Time as a native app: widescreen, high frame rate, randomizer, enhancements and texture packs.",
+      "repo": "Waterdish/Shipwright-Android", "page": "https://github.com/Waterdish/Shipwright-Android",
+      "needs": {"romm": "Ocarina of Time", "console": "n64", "file": "Ocarina of Time .z64 (NTSC 1.0/1.2 or PAL GC, see the port's list)", "note": "The app makes its oot.o2r data file from the ROM on first start."},
+      "mp": {"type": "none", "how": "Single player (the PC-only Anchor build adds online co-op; it isn't on Android)."},
+      "mods": [
+        {"name": "Randomizer (built in)", "kind": "builtin", "coop": false, "note": "Menu > Randomizer."},
+        {"name": "Texture packs and model mods (.o2r)", "kind": "page", "url": "https://gamebanana.com/games/16121", "coop": false, "note": "Put .o2r / .otr files in the app's mods folder."}
+      ]
+    },
+    {
+      "id": "2ship", "title": "2 Ship 2 Harkinian (Majora's Mask)", "category": "Nintendo 64", "label": "2 ?ship|harkinian",
+      "about": "Zelda: Majora's Mask as a native app with touch controls, higher frame rates and widescreen.",
+      "repo": "Waterdish/2ship2harkinian-Android", "page": "https://github.com/Waterdish/2ship2harkinian-Android",
+      "needs": {"romm": "Majora's Mask", "console": "n64", "file": "Majora's Mask (USA) .z64", "note": "The app makes mm.o2r from it on first start."},
+      "mp": {"type": "none", "how": "Single player."},
+      "mods": [{"name": "Texture packs and mods (.o2r)", "kind": "page", "url": "https://gamebanana.com/games/20371", "coop": false, "note": "Into the app's mods folder."}]
+    },
+    {
+      "id": "starship", "title": "Starship (Star Fox 64)", "category": "Nintendo 64", "label": "starship|star ?fox",
+      "about": "Star Fox 64 from its decompilation: widescreen, 60 fps, enhancements and mods. The newest Android build converts the ROM on the device.",
+      "repo": "izzy2lost/Starship", "page": "https://github.com/izzy2lost/Starship",
+      "needs": {"romm": "Star Fox 64", "console": "n64", "file": "Star Fox 64 (USA) .z64", "note": "Pick it when the app asks; the conversion runs once."},
+      "mp": {"type": "local", "max": 4, "how": "Versus mode with up to 4 controllers on one screen."},
+      "mods": [{"name": "Mods and texture packs (.o2r)", "kind": "page", "url": "https://gamebanana.com/games/21195", "coop": false, "note": "Into the app's mods folder."}]
+    },
+    {
+      "id": "goemon", "title": "Goemon 64 Recompiled (Mystical Ninja)", "category": "Nintendo 64", "label": "goemon",
+      "about": "Mystical Ninja Starring Goemon, statically recompiled to run natively.",
+      "repo": "ogdanimal/Goemon64Recomp-Android", "page": "https://github.com/ogdanimal/Goemon64Recomp-Android",
+      "needs": {"romm": "Goemon", "console": "n64", "file": "Mystical Ninja Starring Goemon (USA) .z64"},
+      "mp": {"type": "none", "how": "Single player."}, "mods": []
+    },
+    {
+      "id": "perfectdark", "title": "Perfect Dark", "category": "Nintendo 64", "label": "perfect ?dark",
+      "about": "Perfect Dark from its decompilation, with touch controls and mod support on Android.",
+      "repo": "xatornet/perfect_dark", "page": "https://github.com/xatornet/perfect_dark",
+      "needs": {"romm": "Perfect Dark", "console": "n64", "file": "Perfect Dark (USA) 1.1 .z64"},
+      "mp": {"type": "local", "max": 4, "how": "Combat Simulator and co-op missions with controllers on one screen."},
+      "mods": [{"name": "Mods (GoldenEye X, Kakariko and more)", "kind": "page", "url": "https://github.com/fgsfdsfgs/perfect_dark/wiki", "coop": true, "note": "Mod folders go next to the data folder; see the wiki."}]
+    },
+    {
+      "id": "sonic12", "title": "Sonic the Hedgehog 1 & 2", "category": "Sega", "label": "sonic (1|2|the hedgehog)",
+      "about": "The 2013 Retro Engine remasters of Sonic 1 and 2, decompiled: widescreen, mods, Sonic & Knuckles mode.",
+      "repo": "Rubberduckycooly/Sonic-1-2-2013-Decompilation", "page": "https://github.com/Rubberduckycooly/Sonic-1-2-2013-Decompilation",
+      "needs": {"romm": "Sonic", "console": "android", "file": "Data.rsdk from the official mobile/Origins release", "note": "Not a cartridge ROM: keep Data.rsdk in RomM (e.g. an 'Android data' platform) or copy it yourself."},
+      "mp": {"type": "local", "max": 2, "how": "Sonic 2's 2-player VS on one screen."},
+      "mods": [{"name": "Retro Engine mods", "kind": "page", "url": "https://gamebanana.com/games/6670", "coop": false, "note": "Into the mods folder next to Data.rsdk."}]
+    },
+    {
+      "id": "soniccd", "title": "Sonic CD", "category": "Sega", "label": "sonic ?cd",
+      "about": "The 2011 Sonic CD remaster, decompiled.",
+      "repo": "Rubberduckycooly/Sonic-CD-11-Decompilation", "page": "https://github.com/Rubberduckycooly/Sonic-CD-11-Decompilation",
+      "needs": {"romm": "Sonic CD", "console": "android", "file": "Data.rsdk from the official release"},
+      "mp": {"type": "none", "how": "Single player."}, "mods": []
+    },
+    {
+      "id": "sonicmania", "title": "Sonic Mania", "category": "Sega", "label": "mania",
+      "about": "Sonic Mania (Plus) on its decompiled RSDKv5 engine, with mod support.",
+      "repo": "RSDKModding/Sonic-Mania-Decompilation", "page": "https://github.com/RSDKModding/Sonic-Mania-Decompilation",
+      "needs": {"romm": "Sonic Mania", "console": "pc", "file": "Data.rsdk from your Steam copy"},
+      "mp": {"type": "local", "max": 4, "how": "Competition mode with controllers on one screen."},
+      "mods": [{"name": "Mania mods", "kind": "page", "url": "https://gamebanana.com/games/5943", "coop": true, "note": "Some mods add co-op characters (e.g. Tails/Knuckles co-op)."}]
+    },
+    {
+      "id": "devilutionx", "title": "DevilutionX (Diablo & Hellfire)", "category": "PC classics", "label": "devilution|diablo",
+      "about": "Diablo and Hellfire rebuilt from source: modern resolutions, controller support, quality-of-life fixes and online co-op.",
+      "repo": "diasurgical/devilutionX", "page": "https://github.com/diasurgical/devilutionX",
+      "needs": {"romm": "Diablo", "console": "dos", "file": "DIABDAT.MPQ (and hellfire.mpq for Hellfire), or spawn.mpq for the free demo"},
+      "mp": {"type": "online", "native": "devilutionx", "gport": 6112, "max": 4, "how": "Multi Player > Client-Server (TCP) > Create / Join with the address. 'Online' games also work through DevilutionX's own public lobby."},
+      "mods": [{"name": "Hellfire expansion", "kind": "builtin", "coop": true, "note": "Add hellfire.mpq and the other Hellfire files next to DIABDAT.MPQ."}]
+    },
+    {
+      "id": "xash3d", "title": "Xash3D FWGS (Half-Life)", "category": "PC classics", "label": "xash",
+      "about": "A Half-Life engine that runs Half-Life, its expansions and thousands of mods natively, with multiplayer.",
+      "repo": "FWGS/xash3d-fwgs", "page": "https://github.com/FWGS/xash3d-fwgs",
+      "needs": {"romm": "Half-Life", "console": "win", "file": "The 'valve' folder from your Steam copy of Half-Life"},
+      "mp": {"type": "online", "native": "xash3d", "gport": 27015, "max": 16, "how": "Create server, or Find servers > Add the address. Deathmatch, and co-op with co-op mods."},
+      "mods": [
+        {"name": "Half-Life co-op maps and mods", "kind": "page", "url": "https://www.moddb.com/games/half-life/mods", "coop": true, "note": "Each mod is a folder beside 'valve'."}
+      ]
+    },
+    {
+      "id": "openlara", "title": "OpenLara (Tomb Raider)", "category": "PC classics", "label": "openlara",
+      "about": "Classic Tomb Raider (1-3) on a new open engine, with split-screen co-op.",
+      "repo": "XProger/OpenLara", "page": "https://github.com/XProger/OpenLara",
+      "needs": {"romm": "Tomb Raider", "console": "psx", "file": "Game data from your PC or PlayStation copy"},
+      "mp": {"type": "local", "max": 2, "how": "Split-screen co-op with two controllers."}, "mods": []
+    },
+    {
+      "id": "vcmi", "title": "VCMI (Heroes of Might and Magic III)", "category": "Strategy & sim", "label": "vcmi",
+      "about": "An open engine for Heroes III with mods, bigger maps and online play.",
+      "repo": "vcmi/vcmi", "page": "https://vcmi.eu",
+      "needs": {"romm": "Heroes of Might and Magic III", "console": "win", "file": "Heroes III data (Data, Maps, Mp3 folders)"},
+      "mp": {"type": "online", "native": "vcmi", "gport": 3030, "max": 8, "how": "Multiplayer > Host new game, or Join with the address (also VCMI's own online lobby)."},
+      "mods": [{"name": "Horn of the Abyss and other VCMI mods", "kind": "builtin", "coop": true, "note": "Install from the app's built-in mod manager."}]
+    },
+    {
+      "id": "fheroes2", "title": "fheroes2 (Heroes of Might and Magic II)", "category": "Strategy & sim", "label": "fheroes",
+      "about": "Heroes II recreated: high resolutions, quality-of-life fixes, hot-seat multiplayer.",
+      "repo": "ihhub/fheroes2", "page": "https://github.com/ihhub/fheroes2",
+      "needs": {"romm": "Heroes of Might and Magic II", "console": "dos", "file": "Heroes II data (DATA, MAPS folders)"},
+      "mp": {"type": "local", "max": 6, "how": "Hot seat: players take turns on one TV."}, "mods": []
+    },
+    {
+      "id": "augustus", "title": "Augustus (Caesar III)", "category": "Strategy & sim", "label": "augustus|julius",
+      "about": "Caesar III on a new engine, with gameplay improvements.",
+      "repo": "Keriew/augustus", "page": "https://github.com/Keriew/augustus",
+      "needs": {"romm": "Caesar III", "console": "win", "file": "Caesar III game folder"},
+      "mp": {"type": "none", "how": "Single player."}, "mods": []
+    },
+    {
+      "id": "openrct2", "title": "OpenRCT2 (RollerCoaster Tycoon 2)", "category": "Strategy & sim", "label": "openrct",
+      "about": "RollerCoaster Tycoon 2 re-implemented, with online multiplayer parks and plug-ins.",
+      "repo": "OpenRCT2/OpenRCT2", "page": "https://openrct2.io/download",
+      "needs": {"romm": "RollerCoaster Tycoon 2", "console": "win", "file": "RCT2 game folder (RCT1 optional)"},
+      "mp": {"type": "online", "native": "openrct2", "gport": 11753, "max": 16, "how": "Multiplayer > Start server, or Join game with the address."},
+      "mods": [{"name": "Plug-ins and objects", "kind": "page", "url": "https://openrct2plugins.org", "coop": true, "note": "Into the app's plugin folder."}]
+    }
+  ]
+}

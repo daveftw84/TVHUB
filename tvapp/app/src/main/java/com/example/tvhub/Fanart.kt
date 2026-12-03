@@ -7,7 +7,8 @@ import org.json.JSONObject
 
 /**
  * Fanart.tv artwork (title logos and backgrounds) with the user's own personal API key (Settings > Services).
- * Used where Plex has no logo or backdrop; the logo in the app's language (or the language mode's) is preferred.
+ * With a key, Fanart.tv comes first for logos and backgrounds (Plex, then Cinemeta, fill in); the logo in the app's language
+ * (or the language mode's) is preferred.
  */
 object Fanart {
     const val KEY = "fanart_key"

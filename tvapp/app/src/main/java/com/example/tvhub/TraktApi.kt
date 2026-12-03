@@ -204,6 +204,9 @@ object TraktApi {
         val playbackId: Long = 0,    // Trakt's id for a paused item (to remove it from Continue Watching)
     )
 
+    /** Trakt has no picture: Cinemeta's poster for the IMDb id (free, no key). */
+    private fun cinemetaPoster(id: TraktId): String? = id.imdb?.takeIf { it.startsWith("tt") }?.let { Cinemeta.poster(it) }
+
     /** Trakt image paths come without "https://"; first poster (or other kind) of an object. */
     private fun image(obj: JSONObject?, kind: String = "poster"): String? {
         val arr = obj?.optJSONObject("images")?.optJSONArray(kind) ?: return null
@@ -214,7 +217,7 @@ object TraktApi {
     private fun titles(clientId: String, path: String, kind: String, token: String? = null): List<Title> =
         parseItems(JSONArray(get(clientId, path, token)), kind).map { (el, id) ->
             val obj = el.optJSONObject(if (id.isShow) "show" else "movie") ?: el
-            Title(id, obj.optInt("year"), obj.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, image(obj))
+            Title(id, obj.optInt("year"), obj.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, image(obj) ?: cinemetaPoster(id))
         }
 
     /** What people are watching on Trakt right now. kind: movies or shows. */
@@ -394,7 +397,7 @@ object TraktApi {
             .sortedByDescending { it.first.optInt("rating") }
             .map { (el, id) ->
                 val obj = el.optJSONObject(if (id.isShow) "show" else "movie") ?: el
-                Title(id, obj.optInt("year"), obj.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, image(obj))
+                Title(id, obj.optInt("year"), obj.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, image(obj) ?: cinemetaPoster(id))
             }
 
     data class UserList(val id: String, val name: String, val count: Int, val owner: String? = null)
@@ -421,6 +424,13 @@ object TraktApi {
     /** Movies and shows on a list (episodes and people are skipped). */
     fun listItems(clientId: String, token: String?, listId: String): List<Title> =
         titles(clientId, "/lists/$listId/items/movie,show?extended=full,images", "movies", token)
+
+    /** Someone's public list by username and slug (from a trakt.tv/users/NAME/lists/SLUG link); with [whole], their watchlist or collection. */
+    fun userListItems(clientId: String, token: String?, user: String, slug: String, whole: Boolean = false): List<Title> {
+        val u = java.net.URLEncoder.encode(user, "UTF-8")
+        return if (whole) listOf("movies", "shows").flatMap { k -> runCatching { titles(clientId, "/users/$u/$slug/$k?extended=full,images", k, token) }.getOrDefault(emptyList()) }
+        else titles(clientId, "/users/$u/lists/${java.net.URLEncoder.encode(slug, "UTF-8")}/items/movie,show?extended=full,images", "movies", token)
+    }
 
     /** Popular lists other people made (public). */
     fun popularLists(clientId: String, limit: Int = 20): List<UserList> {
@@ -550,7 +560,7 @@ object TraktApi {
         val o = obj(el, id)
         val year = o.optInt("year")
         return TraktEntry(id.title, subtitle ?: listOfNotNull(year.takeIf { it > 0 }?.toString(), if (id.isShow) "Show" else "Movie").joinToString(" · "),
-            id, image(o), o.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, year, badge)
+            id, image(o) ?: cinemetaPoster(id), o.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, year, badge)
     }
 
     private fun episodeEntries(path: String, token: String, clientId: String, past: Boolean): List<TraktEntry> =

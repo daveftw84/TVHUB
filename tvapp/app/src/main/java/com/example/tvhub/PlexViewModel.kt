@@ -2321,6 +2321,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     /** For custom channels: Trakt titles that are on this Plex server. */
     fun onPlex(ids: List<TraktId>): List<PlexItem> = index.matchExternal(ids)
+    /** One answer per id (null = not in your library). */
+    fun onPlexEach(ids: List<TraktId>): List<PlexItem?> = index.matchEach(ids)
 
     /** For custom channels: a Plex listing (blocking, up to [max] items). */
     fun listing(path: String, max: Int = 500): List<PlexItem> {

@@ -23,7 +23,9 @@ function hash(pw, salt) { return crypto.scryptSync(pw, salt, 32).toString("hex")
 function newId() { return crypto.randomBytes(4).toString("hex").toUpperCase(); }
 function publicRoom(r) {
   return { id: r.id, game: r.game, console: r.console, host: r.host, hostFid: r.fid || null, players: r.players.size, max: r.max,
-    locked: !!r.pwHash, split: r.split, since: r.since, people: [...r.players.values()].map(p => ({ name: p.name, fid: p.fid || null })) };
+    locked: !!r.pwHash, split: r.split, since: r.since, people: [...r.players.values()].map(p => ({ name: p.name, fid: p.fid || null })),
+    // Native rooms say which game app to use; the address is only given to people who join (and pass the password).
+    native: r.native ? r.native.port : null };
 }
 const fidOf = q => /^[a-f0-9]{16,40}$/.test(q.get("fid") || "") ? q.get("fid") : null;
 
@@ -45,10 +47,26 @@ server.on("upgrade", (req, socket, head) => {
   const url = new URL(req.url, "http://x");
   const route = { "/host": onHost, "/join": onJoin, "/party": onParty, "/me": onMe }[url.pathname];
   if (!route) return socket.destroy();
-  wss.handleUpgrade(req, socket, head, ws => route(ws, url.searchParams));
+  wss.handleUpgrade(req, socket, head, ws => route(ws, url.searchParams, req));
 });
 
-function onHost(ws, q) {
+// The address a client connects from (behind a reverse proxy: the first X-Forwarded-For entry).
+function clientIp(req) {
+  const fwd = (req && req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return (fwd || (req && req.socket.remoteAddress) || "").replace(/^::ffff:/, "");
+}
+
+// A native port's room (sm64coopdx, DevilutionX, Xash3D...): the game has its own netcode, so the lobby only lists it
+// and hands joiners the address to type in; no picture is streamed.
+function nativeInfo(q, req) {
+  const port = Number(q.get("gport") || 0);
+  if (!q.get("native") || !(port > 0 && port < 65536)) return null;
+  const lan = /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+(\.\d+)?$/.test(q.get("lan") || "") ? q.get("lan") : null;
+  const vpn = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/.test(q.get("vpn") || "") ? q.get("vpn") : null;   // Tailscale range
+  return { port: String(q.get("native")).slice(0, 40), gport: port, ip: clientIp(req), lan, vpn };
+}
+
+function onHost(ws, q, req) {
   if (rooms.size >= MAX_ROOMS) { ws.close(4000, "Too many rooms right now"); return; }
   const salt = crypto.randomBytes(8).toString("hex");
   const pw = q.get("password") || "";
@@ -57,7 +75,9 @@ function onHost(ws, q) {
     host: (q.get("name") || "TV Hub").slice(0, 40), max: Math.min(Number(q.get("max") || 4), 4),
     reserved: Math.min(Number(q.get("reserved") || 1), 3), split: q.get("split") || "full",
     salt, pwHash: pw ? hash(pw, salt) : null, players: new Map(), since: Date.now(), fid: fidOf(q),
+    native: nativeInfo(q, req),
   };
+  if (r.native) r.max = Math.min(Number(q.get("max") || 4), 16);
   rooms.set(r.id, r);
   ws.send(JSON.stringify({ type: "room", id: r.id }));
   ws.on("message", (data, binary) => {
@@ -70,19 +90,22 @@ function onHost(ws, q) {
   ws.on("close", () => { rooms.delete(r.id); for (const p of r.players.values()) p.ws.close(4001, "The host closed the room"); });
 }
 
-function onJoin(ws, q) {
+function onJoin(ws, q, req) {
   const r = rooms.get((q.get("room") || "").toUpperCase());
   if (!r) return ws.close(4004, "That room isn't open any more");
   if (r.pwHash && hash(q.get("password") || "", r.salt) !== r.pwHash) return ws.close(4003, "Wrong password");
   const taken = new Set([...r.players.values()].map(p => p.port));
   let port = -1;
   for (let i = r.reserved; i < r.max; i++) if (!taken.has(i)) { port = i; break; }
+  if (r.native) { port = r.players.size + 1; if (port >= r.max) return ws.close(4005, "The game is full"); }
   if (port < 0) return ws.close(4005, "The game is full");
   const id = crypto.randomBytes(6).toString("hex");
   const name = (q.get("name") || "Player").slice(0, 20);
   const fid = fidOf(q);
   r.players.set(id, { ws, port, name, fid });
-  ws.send(JSON.stringify({ type: "joined", player: port + 1, game: r.game, host: r.host, hostFid: r.fid || null, split: r.split }));
+  ws.send(JSON.stringify({ type: "joined", player: port + 1, game: r.game, host: r.host, hostFid: r.fid || null, split: r.split,
+    native: r.native ? { port: r.native.port, gport: r.native.gport, ip: r.native.ip, lan: r.native.lan, vpn: r.native.vpn,
+      sameNetwork: !!r.native.ip && r.native.ip === clientIp(req) } : null }));
   r.ws.send(JSON.stringify({ type: "join", id, port, name, fid }));
   ws.on("message", data => {
     try {

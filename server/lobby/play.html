@@ -20,7 +20,12 @@ fetch('/rooms').then(r=>r.json()).then(l=>{const r=l.find(x=>x.id===room);docume
 function join(){const proto=location.protocol==='https:'?'wss':'ws';
 ws=new WebSocket(proto+'://'+location.host+'/join?room='+room+'&name='+encodeURIComponent(document.getElementById('name').value||'Player')+'&password='+encodeURIComponent(document.getElementById('pw').value)+(new URLSearchParams(location.search).get('fid')?'&fid='+encodeURIComponent(new URLSearchParams(location.search).get('fid')):''));
 ws.binaryType='blob';
-ws.onmessage=async e=>{if(typeof e.data==='string'){const m=JSON.parse(e.data);if(m.type==='joined'){player=m.player;split=m.split;
+ws.onmessage=async e=>{if(typeof e.data==='string'){const m=JSON.parse(e.data);if(m.type==='joined'&&m.native){const n=m.native;document.getElementById('join').style.display='none';const d=document.getElementById('pad');d.style.display='block';
+const addr=(n.sameNetwork&&n.lan?n.lan:(n.vpn||n.ip))+':'+n.gport;
+document.getElementById('info').innerHTML='<h3>'+m.game+'</h3><p>This game runs in its own app ('+n.port+'). Open it, choose <b>Join</b> and type:</p><p style="font-size:28px"><b>'+addr+'</b></p>'+
+(n.vpn?'<p>That is the host\'s VPN address (Tailscale): you need to be on the same VPN.</p>':'')+(n.sameNetwork?'':'<p>Over the internet the host has to forward port '+n.gport+' on their router, or both of you use a VPN like Tailscale.</p>')+
+'<p>Keep this page open: the host sees you in the room.</p>';document.getElementById('v').style.display='none';return}
+if(m.type==='joined'){player=m.player;split=m.split;
 document.getElementById('join').style.display='none';document.getElementById('pad').style.display='block';
 document.getElementById('info').textContent='Player '+m.player+' · '+m.game;build()}if(m.type==='split')split=m.split;return}
 const bmp=await createImageBitmap(e.data);draw(bmp)};

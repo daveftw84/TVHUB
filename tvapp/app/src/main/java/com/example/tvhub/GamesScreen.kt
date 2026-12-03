@@ -147,7 +147,7 @@ fun GamesScreen(vm: GamesViewModel) {
         }
         when {
             vm.tab == GamesTab.HOME -> GamesHome(vm) { selected = it }
-            !vm.rommConnected && vm.tab != GamesTab.MANAGE && vm.tab != GamesTab.DOWNLOADED && vm.tab != GamesTab.CLOUD && vm.tab != GamesTab.ANDROID -> NotConnected(vm)
+            !vm.rommConnected && vm.tab != GamesTab.MANAGE && vm.tab != GamesTab.DOWNLOADED && vm.tab != GamesTab.CLOUD && vm.tab != GamesTab.ANDROID && vm.tab != GamesTab.PORTS -> NotConnected(vm)
             else -> when (vm.tab) {
                 GamesTab.HOME -> GamesHome(vm) { selected = it }
                 GamesTab.CONSOLES -> if (vm.list == null) ConsoleGrid(vm) else GameGridPage(vm, back = true) { selected = it }
@@ -156,6 +156,7 @@ fun GamesScreen(vm: GamesViewModel) {
                 GamesTab.DOWNLOADED -> DownloadedTab(vm) { selected = it }
                 GamesTab.CLOUD -> CloudGamingRow(Modifier.padding(16.dp))
                 GamesTab.ANDROID -> AllAppsScreen(gamesOnly = true) { vm.openTab(GamesTab.HOME) }
+                GamesTab.PORTS -> PortsScreen(vm) { vm.openTab(GamesTab.HOME) }
                 GamesTab.MANAGE -> SettingsTab(vm)
             }
         }

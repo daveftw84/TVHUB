@@ -47,7 +47,8 @@ import org.json.JSONObject
 
 /**
  * Your own TV channels (like NostalgiaVision): pick sources (Plex libraries, genres, studios, collections, a
- * language, Trakt watchlist/collection/lists, YouTube channels/playlists/searches, live channels) and TV Hub plays
+ * language, Trakt watchlist/collection/lists, popular and trending lists, pasted Trakt/MDBList/IMDb list links, Cinemeta
+ * catalogs, YouTube channels/playlists/searches, live channels) and TV Hub plays
  * them back to back on a schedule that keeps running whether or not you watch, so tuning in lands mid-show.
  */
 object MyChannels {
@@ -110,10 +111,30 @@ object MyChannels {
         }
     }.filter { it.key.isNotEmpty() }
 
+    /**
+     * Titles from any list: the ones in your Plex library play from Plex; with a Stremio add-on that gives direct links
+     * installed, movies that aren't on Plex play from it (runtimes from Cinemeta keep the schedule right).
+     */
+    private fun mixed(plex: PlexViewModel, s: Source, items: List<OnlineLists.Item>): List<Slot> {
+        val rnd = java.util.Random(s.value.hashCode().toLong())
+        val matched = plex.onPlexEach(items.map { it.id })
+        val out = plexSlots(plex, matched.filterNotNull().distinctBy { it.ratingKey }.shuffled(rnd).take(60)).toMutableList()
+        if (OnlineLists.canStreamOffPlex()) {
+            items.filterIndexed { i, _ -> matched.getOrNull(i) == null }.filter { !it.id.isShow && it.id.imdb != null }.shuffled(rnd).take(40).forEach { it ->
+                val imdb = it.id.imdb!!
+                val m = if (it.runtimeMin > 0 && it.id.title.isNotBlank()) null else Cinemeta.meta(imdb, false)
+                val mins = it.runtimeMin.takeIf { r -> r > 0 } ?: m?.runtimeMin ?: 0
+                if (mins > 0) out += Slot(it.id.title.ifBlank { m?.name ?: imdb }, listOfNotNull((it.year.takeIf { y -> y > 0 } ?: m?.year)?.toString(), "Add-on").joinToString(" · "),
+                    mins * 60_000L, "addon", imdb, it.poster ?: Cinemeta.poster(imdb), "a:$imdb")
+            }
+        }
+        return out
+    }
+
     private fun fill(ctx: Context, plex: PlexViewModel, live: List<Channel>, s: Source): List<Slot> {
         val tid = TraktAccount.clientId(ctx)
         fun token() = TraktAccount.token(ctx) ?: throw Exception("Sign in to Trakt")
-        fun trakt(titles: List<TraktApi.Title>) = plexSlots(plex, plex.onPlex(titles.map { it.id }).shuffled(java.util.Random(s.value.hashCode().toLong())).take(60))
+        fun trakt(titles: List<TraktApi.Title>) = mixed(plex, s, titles.map { OnlineLists.Item(it.id, it.year, poster = it.poster) })
         fun yt(v: List<TubeVideo>) = v.filter { !it.isShort && !it.isLive }.map { Slot(it.title, it.channel, it.durationSec * 1000, "yt", it.url, it.thumb, "y:" + it.url) }
         return when (s.kind) {
             "plex" -> plexSlots(plex, plex.listing(s.value, 400).let { l -> if (l.count { it.type == "show" } > 40) l.shuffled().take(40) else l })
@@ -124,6 +145,15 @@ object MyChannels {
             "trakt_watchlist" -> trakt(TraktApi.watchlistTitles(tid, token(), "movies") + TraktApi.watchlistTitles(tid, token(), "shows"))
             "trakt_collection" -> trakt(TraktApi.collection(tid, token(), "movies") + TraktApi.collection(tid, token(), "shows"))
             "trakt_list" -> trakt(TraktApi.listItems(tid, TraktAccount.token(ctx), s.value))
+            "trakt_ulist", "trakt_uwatch", "mdb_list", "imdb_list", "imdb_chart", "cinemeta" -> {
+                var items = OnlineLists.items(ctx, s)
+                // IMDb pages don't say movie or series, and have no names: Cinemeta fills that in.
+                if (s.kind.startsWith("imdb")) items = items.take(100).mapNotNull { i ->
+                    val id = i.id.imdb ?: return@mapNotNull null
+                    (Cinemeta.meta(id, false) ?: Cinemeta.meta(id, true))?.let { m -> OnlineLists.Item(TraktId(m.name, id, null, null, m.show), m.year, m.runtimeMin, m.poster) }
+                }
+                mixed(plex, s, items)
+            }
             "yt_channel" -> yt(YouTube.channel(s.value).videos)
             "yt_playlist" -> yt(YouTube.playlist(s.value))
             "yt_search" -> yt(YouTube.search(s.value).first)
@@ -241,7 +271,13 @@ private fun ChannelEditor(plex: PlexViewModel, start: MyChannels.Def, onDone: ()
                             "zh" to "Chinese", "th" to "Thai", "fr" to "French", "de" to "German", "it" to "Italian", "pt" to "Portuguese").map { (c, n) ->
                             MyChannels.Source("plex_lang", "${l.id}|$c", "${l.title} in $n") } }
                         "trakt" -> listOf(MyChannels.Source("trakt_watchlist", "", "Trakt watchlist"), MyChannels.Source("trakt_collection", "", "Trakt collection")) +
-                            (TraktAccount.token(ctx)?.let { tk -> TraktApi.myLists(TraktAccount.clientId(ctx), tk).map { MyChannels.Source("trakt_list", it.id, "Trakt list: ${it.name}") } }.orEmpty())
+                            (TraktAccount.token(ctx)?.let { tk -> TraktApi.myLists(TraktAccount.clientId(ctx), tk).map { MyChannels.Source("trakt_list", it.id, "Trakt list: ${it.name}") } }.orEmpty()) +
+                            runCatching { TraktApi.trendingLists(TraktAccount.clientId(ctx), 30).map { MyChannels.Source("trakt_list", it.id, "🔥 Trending: ${it.name} (${it.count})") } }.getOrDefault(emptyList()) +
+                            runCatching { TraktApi.popularLists(TraktAccount.clientId(ctx), 40).map { MyChannels.Source("trakt_list", it.id, "⭐ Popular: ${it.name} (${it.count})") } }.getOrDefault(emptyList())
+                        "mdblist" -> if (MdbList.key.isEmpty()) emptyList() else
+                            runCatching { MdbList.myLists().map { MyChannels.Source("mdb_list", it.id, "MDBList (mine): ${it.name}") } }.getOrDefault(emptyList()) +
+                            runCatching { MdbList.topLists().map { MyChannels.Source("mdb_list", it.id, "MDBList top: ${it.name} (${it.count})") } }.getOrDefault(emptyList())
+                        "cinemeta" -> OnlineLists.cinemetaSources()
                         else -> emptyList()
                     }
                 }.getOrDefault(emptyList())
@@ -271,13 +307,45 @@ private fun ChannelEditor(plex: PlexViewModel, start: MyChannels.Def, onDone: ()
             Text("Add", style = MaterialTheme.typography.titleMedium)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val opts = listOf("plex_lib" to "Plex library", "plex_genre" to "Genre", "plex_studio" to "Studio / network", "plex_collection" to "Collection",
-                    "plex_lang" to "Language", "trakt" to "Trakt lists", "yt_channel" to "YouTube channel", "yt_playlist" to "YouTube playlist",
+                    "plex_lang" to "Language", "trakt" to "Trakt lists", "online" to "🔎 Find or paste a list", "mdblist" to "MDBList", "cinemeta" to "Cinemeta (popular)",
+                    "yt_channel" to "YouTube channel", "yt_playlist" to "YouTube playlist",
                     "yt_search" to "YouTube search", "live" to "Live TV channels")
                 items(opts) { (k, l) -> OutlinedButton(onClick = { pick(k) }, modifier = Modifier.focusRing(ButtonShape)) { Text(l) } }
             }
         }
         adding?.let { k ->
-            if (k.startsWith("yt_") || k == "live") item {
+            if (k == "online") item {
+                // Paste a Trakt / MDBList / IMDb link, or search every public Trakt list (and Cinemeta) by words.
+                var note by remember { mutableStateOf<String?>(null) }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Paste a list link (trakt.tv, mdblist.com, imdb.com/list or IMDb charts) or type words to search lists people made (e.g. \"80s horror\", \"Christmas\", \"A24\").",
+                        style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("Link or search words") }, modifier = Modifier.weight(1f))
+                        Button(enabled = text.isNotBlank(), onClick = {
+                            val t = text.trim(); note = null
+                            val src = OnlineLists.fromLink(t)
+                            when {
+                                src != null -> { sources = sources + src; adding = null }
+                                OnlineLists.unsupportedHint(t) != null -> note = OnlineLists.unsupportedHint(t)
+                                t.contains("://") || t.contains(".com/") -> note = "TV Hub can't read that link. Trakt, MDBList and IMDb list links work."
+                                else -> scope.launch {
+                                    note = "Searching…"
+                                    choices = withContext(Dispatchers.IO) {
+                                        runCatching { TraktApi.searchLists(TraktAccount.clientId(ctx), t).map { MyChannels.Source("trakt_list", it.id, "Trakt: ${it.name} (${it.count})" + (it.owner?.let { o -> " · $o" } ?: "")) } }.getOrDefault(emptyList()) +
+                                            OnlineLists.cinemetaSources().filter { it.label.contains(t, true) }
+                                    }
+                                    note = if (choices.isEmpty()) "No lists found for \"$t\"." else null
+                                }
+                            }
+                        }, modifier = Modifier.focusRing(ButtonShape)) { Text("Go") }
+                    }
+                    note?.let { Text(it, color = Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+            if (k == "online") items(choices.filter { c -> sources.none { it.kind == c.kind && it.value == c.value } }.take(200), key = { "o" + it.kind + it.value }) { c ->
+                TextButton(onClick = { sources = sources + c }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("＋ " + c.label, modifier = Modifier.fillMaxWidth()) }
+            } else if (k.startsWith("yt_") || k == "live") item {
                 val hint = when (k) { "yt_channel" -> "Channel name or link"; "yt_playlist" -> "Playlist link"; "yt_search" -> "Search words (e.g. 90s cartoons)"; else -> "Channel or group name contains…" }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(text, { text = it }, singleLine = true, label = { Text(hint) }, modifier = Modifier.weight(1f))
@@ -292,7 +360,7 @@ private fun ChannelEditor(plex: PlexViewModel, start: MyChannels.Def, onDone: ()
                     }, modifier = Modifier.focusRing(ButtonShape)) { Text("Add") }
                 }
             } else {
-                if (choices.isEmpty()) item { Text("Loading…", color = Color(0xFF999999)) }
+                if (choices.isEmpty()) item { Text(if (k == "mdblist" && MdbList.key.isEmpty()) "Add your free MDBList key in Settings > Services first (or paste an MDBList link with 🔎 Find or paste a list)." else "Loading…", color = Color(0xFF999999)) }
                 items(choices.filter { c -> sources.none { it.kind == c.kind && it.value == c.value } }.take(300), key = { "c" + it.kind + it.value }) { c ->
                     TextButton(onClick = { sources = sources + c }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("＋ " + c.label, modifier = Modifier.fillMaxWidth()) }
                 }
@@ -327,6 +395,11 @@ private fun ChannelTv(plex: PlexViewModel, live: List<Channel>, d: MyChannels.De
                     val item = withContext(Dispatchers.IO) { plex.listing("/library/metadata/${s.key}", 1).firstOrNull() } ?: throw Exception("Not on Plex any more")
                     val url = plex.streamUrl(item) ?: throw Exception("Can't play this title")
                     player.setMediaItem(MediaItem.fromUri(url), off)
+                }
+                "addon" -> {
+                    // Not on Plex: the first direct link from your Stremio add-ons.
+                    val st = Stremio.streams("movie", s.key).first.firstOrNull { it.url != null } ?: throw Exception("No add-on has a playable link for this")
+                    player.setMediaItem(MediaItem.fromUri(st.url!!), off)
                 }
                 "yt" -> {
                     val info2 = withContext(Dispatchers.IO) { YouTube.stream(s.key) }

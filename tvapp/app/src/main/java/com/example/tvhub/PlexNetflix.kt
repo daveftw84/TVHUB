@@ -88,7 +88,8 @@ fun NetflixHome(vm: PlexViewModel) {
                     Box(Modifier.fillMaxSize()) {
                         var fan by remember(h) { mutableStateOf<Fanart.Art?>(null) }
                         if (Fanart.configured && h != null) LaunchedEffect(h) { fan = Fanart.forItem(h) }
-                        val img = h?.let { if (tv) vm.backdrop(it) ?: fan?.background else vm.poster(it, 600) }
+                        // Fanart.tv comes first when you have a key; Plex's own art fills in.
+                        val img = h?.let { if (tv) fan?.background ?: vm.backdrop(it) else vm.poster(it, 600) }
                         if (img != null) AsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
                 }
@@ -106,8 +107,8 @@ fun NetflixHome(vm: PlexViewModel) {
                 ) {
                     Text(if (hero.type == "show") "S E R I E S" else "F I L M", color = NfRed, fontWeight = FontWeight.Black, fontSize = 12.sp)
                     var fanLogo by remember(hero) { mutableStateOf<String?>(null) }
-                    if (hero.clearLogo == null && Fanart.configured) LaunchedEffect(hero) { fanLogo = Fanart.forItem(hero)?.logo }
-                    val logo = hero.clearLogo?.let { vm.image(it, 600, 240) } ?: fanLogo
+                    if (Fanart.configured) LaunchedEffect(hero) { fanLogo = Fanart.forItem(hero)?.logo }
+                    val logo = fanLogo ?: hero.clearLogo?.let { vm.image(it, 600, 240) }
                     if (logo != null) AsyncImage(model = logo, contentDescription = hero.displayTitle, contentScale = ContentScale.Fit,
                         alignment = if (tv) Alignment.CenterStart else Alignment.Center,
                         modifier = Modifier.padding(vertical = 6.dp).height(if (tv) 90.dp else 80.dp).fillMaxWidth())

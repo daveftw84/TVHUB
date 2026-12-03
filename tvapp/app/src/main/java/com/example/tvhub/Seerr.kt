@@ -110,7 +110,7 @@ object MdbList {
             val tvdb = s("tvdb_id") ?: ids?.optString("tvdb")?.takeIf { it.isNotEmpty() && it != "null" }
             val year = o.optInt("release_year", o.optInt("year"))
             TraktEntry(o.optString("title"), listOfNotNull(year.takeIf { it > 0 }?.toString(), if (show) "Show" else "Movie").joinToString(" · "),
-                TraktId(o.optString("title"), imdb, tmdb, tvdb, show), year = year)
+                TraktId(o.optString("title"), imdb, tmdb, tvdb, show), poster = imdb?.let { Cinemeta.poster(it) }, year = year)
         }
     }
 

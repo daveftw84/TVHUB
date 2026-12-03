@@ -75,10 +75,16 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
 - Twitch: Settings > Services > Twitch (Client ID + Secret from dev.twitch.tv/console). "Live on Twitch" row on Home;
   streams open in the Twitch app or twitch.tv.
 - Anime (Library > 🎌 Anime): AniList trending, this season, popular, top rated, search; Find on Plex, Crunchyroll.
-- Fanart.tv: Settings > Services, personal API key; title logos and backgrounds when Plex has none.
+- Fanart.tv: Settings > Services, personal API key; with a key its logos and backgrounds come FIRST (Plex's art, then
+  Cinemeta's, fill in).
+- Cinemeta (Stremio's free catalog, built in, no key): popular / featured / genre catalogs as My Channels sources,
+  posters for Trakt / MDBList titles that have none, runtimes for add-on streams.
 - My Channels (Library > 📺 My Channels, Home row): the user's own TV channels from Plex libraries, genres,
-  studios/networks, collections, a language, Trakt watchlist/collection/lists, YouTube channels/playlists/searches,
-  and live channels. They play on a schedule like real TV (tuning in lands mid-show); ▲▼ changes channel.
+  studios/networks, collections, a language, Trakt watchlist/collection/lists, Trakt trending and popular lists,
+  MDBList top lists and your lists (key in Settings > Services), Cinemeta catalogs, 🔎 Find or paste a list (search
+  every public Trakt list by words, or paste a trakt.tv / mdblist.com / imdb.com list or chart link; Letterboxd lists
+  must be imported into MDBList first), YouTube channels/playlists/searches, and live channels. Titles on Plex play
+  from Plex; with a Stremio add-on that gives direct links, movies not on Plex play from it. They play on a schedule like real TV (tuning in lands mid-show); ▲▼ changes channel.
 - Trakt collection (Settings > Trakt): "Collection first" puts collected titles first (and a From Your Collection
   row); "Add what I watch often" adds a movie watched twice or a show after 3 episodes; titles the user removes are
   never added again. Titles not on Plex still show, with add-to-watchlist/collection, Request and Watch on….
@@ -104,6 +110,15 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
 - Controllers: any Bluetooth/USB gamepad works (Xbox, PlayStation, Switch Pro, Shield controller, 8BitDo). Settings >
   Buttons remaps game buttons and the remote; touch controls on phones. Game menu: Back/Select+Start or the
   controller's menu button. Multiplayer: the game menu's invite (phones join with a code), online rooms.
+- Native ports (Games > Native ports): classic games rebuilt as real Android apps (no emulator): Super Mario 64 Co-op
+  Deluxe, Ship of Harkinian (Ocarina of Time), 2 Ship 2 Harkinian (Majora's Mask), Starship (Star Fox 64), Goemon 64,
+  Perfect Dark, Sonic 1 & 2 / CD / Mania, DevilutionX (Diablo), Xash3D (Half-Life), OpenLara, VCMI (Heroes III),
+  fheroes2, Augustus, OpenRCT2. 1 · Install app downloads the newest APK from the project's GitHub releases; 2 · Get my
+  game from RomM saves the user's own ROM / data into Download/TVHub/Ports/<game> (pick it in the game). Mods and
+  texture packs are listed per game (👥 = co-op); they open in the browser. Games with their own online play
+  (sm64coopdx 7777, DevilutionX 6112, Xash3D 27015, VCMI 3030, OpenRCT2 11753) can open a room in TV Hub's lobby:
+  friends see it and Join gives them the address to type in the game (same Wi-Fi works; over the internet the host
+  forwards the port or both use Tailscale). Local multiplayer ones need controllers on one screen.
 - Game menu > 💡 Stuck? Ask AI: sends a picture of the game with the question ("where do I go from here?").
 - Drivers: the GPU driver is part of the device's system update; custom drivers (Turnip) only apply to Snapdragon
   phones with standalone emulators. DLSS and FSR 4 don't exist on Android TV hardware; FSR 1-style upscaling and the
@@ -206,11 +221,21 @@ Settings > App Behavior > Game server sets the address; the others default to th
 - Tunneled playback: smoother on Shield/Fire TV; turn off if no picture or subtitles break.
 - Most player settings apply after the player restarts (the assistant can restart it on the same channel).
 
+## Updates
+TV Hub checks GitHub for a new version when it opens and every 6 hours (Settings > Updates: Check for updates,
+"Update automatically"). It downloads the new APK, checks it, and Android asks to install it (allow "Install unknown
+apps" for TV Hub once). Settings, sign-ins and downloads are kept. Versions before 4.24 had no updater: install 4.24
+once by hand from the releases page.
+
 ## Troubleshooting
 - Buffering: run diagnose_playback. If the connection speed is under ~1.5× the stream's bitrate, the connection is
   the limit: wired Ethernet or 5 GHz Wi-Fi, the provider's other server/region, or a VPN if the ISP throttles; a
   bigger buffer only smooths short dips. If speed is fine but it stalls, try Cloudflare DNS, Force HLS, auto
   reconnect. Dropped frames with good speed: decoder (switch hardware/software), tunneling, AFR.
+- Video not full screen / side menu showing: the TV side menu hides while a video plays (4.24+); Back shows it again.
+- Wrong audio language in a language mode: TV Hub picks the mode's track by language tag or track name (Latino,
+  Castellano); if the file's only Spanish track can't be decoded by the device (often DTS), it plays another and turns
+  on Spanish subtitles: use an external player (VLC) or ask the Plex server to convert it.
 - Channel won't play: check the playlist login hasn't expired, try another channel; "HTTP 403/401" means the
   provider refused (max connections reached or login expired).
 - No guide: Settings > Manage > EPG (the provider's link, or set an EPG offset if times are shifted).
