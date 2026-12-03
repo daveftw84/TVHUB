@@ -26,7 +26,7 @@ private enum class SPage(val title: String) {
     SPORTS("Sports"), VPN("VPN"), CASTING("Casting"), MODS("Playlists Modifications"), CONFIG("App Configuration"),
     GENERAL("General"), PLAYBACK("Playback"), VOD("V.O.D"), BEHAVIOR("App Behavior"), OFFSETS("Recordings and Reminders"),
     MULTIVIEW("MultiView settings"), BUTTONS("Button Mapper"), ABOUT("About"),
-    REMOTE("Companion Remote"), PROFILES("Switch Profile"), APPEARANCE("Appearance"), LIBRARIES("Manage Libraries"), SERVER("Plex Server"), SERVICES("Services"), ADVANCED("Advanced & Backup"),
+    REMOTE("Companion Remote"), LANGUAGE("Language · Idioma"), NETWORK("Network & PC hub"), UPDATES("App updates"), KIDS("Kids"), PROFILES("Switch Profile"), APPEARANCE("Appearance"), LIBRARIES("Manage Libraries"), SERVER("Plex Server"), SERVICES("Services"), ADVANCED("Advanced & Backup"),
 }
 
 /** Settings, laid out like iMPlayer's App menu: grouped cards that open pages. */
@@ -52,31 +52,48 @@ fun SettingsScreen(live: LiveViewModel) {
             Text(page.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp))
             when (page) {
                 SPage.MENU -> {
-                    SettingsHeader("Manage")
+                    // The language switch is the first thing here: one tap, no expert needed.
+                    SettingsCard { MenuRow("🌐", "Language · Idioma", LangQuick.current() + " · Español, हिन्दी, 한국어…") { LangQuick.open = true } }
+                    SettingsHeader("Live TV")
                     SettingsCard {
                         MenuRow("📋", "Manage Playlists", Playlists.active?.let { "Live TV: ${it.name}" }) { go(SPage.PLAYLISTS) }
-                        SettingsDivider(); MenuRow("⏺", "Recordings, Reminders and Downloads") { go(SPage.RECORDINGS) }
-                        SettingsDivider(); MenuRow("✔", "Trakt integration", if (TraktAccount.signedIn) "Signed in" + (TraktAccount.username?.let { " as $it" } ?: "") else "Not signed in") { go(SPage.TRAKT) }
+                        SettingsDivider(); MenuRow("🗂", "Playlists Modifications", "Groups, hidden channels, hidden leagues") { go(SPage.MODS) }
+                        SettingsDivider(); MenuRow("⏺", "Recordings, Reminders and Downloads", "Recordings, reminders and their offsets") { go(SPage.RECORDINGS) }
                         SettingsDivider(); MenuRow("⚽", "Sports", "Listings, your teams") { go(SPage.SPORTS) }
+                        SettingsDivider(); MenuRow("⚙", "Playlist updates and guide") { go(SPage.GENERAL) }
+                    }
+                    SettingsHeader("Watching")
+                    SettingsCard {
+                        MenuRow("▷", "Playback", "Player, buffering, upscaling, audio and subtitles") { go(SPage.PLAYBACK) }
+                        SettingsDivider(); MenuRow("🎞", "V.O.D", "Resume progress, intros and Plex / YouTube playback") { go(SPage.VOD) }
+                        SettingsDivider(); MenuRow("🌐", "Language modes", "Español, Indian and Asian modes in detail") { go(SPage.LANGUAGE) }
+                        SettingsDivider(); MenuRow("▦", "MultiView settings", "Screens, audio and gestures") { go(SPage.MULTIVIEW) }
+                    }
+                    SettingsHeader("Accounts")
+                    SettingsCard {
+                        MenuRow("👥", "Profiles", "${Profiles.all.size} profile${if (Profiles.all.size == 1) "" else "s"} · active: ${Profiles.active?.name ?: "Me"}" +
+                            (plex.activeProfile?.let { " (Plex: $it)" } ?: "")) { go(SPage.PROFILES) }
+                        SettingsDivider(); MenuRow("🧒", "Kids", "Kid mode and what kids can open") { go(SPage.KIDS) }
+                        SettingsDivider(); MenuRow("🖥", "Plex Server", plex.server?.name ?: "Not connected") { go(SPage.SERVER) }
+                        SettingsDivider(); MenuRow("📚", "Manage Libraries", "Reorder and hide libraries") { go(SPage.LIBRARIES) }
+                        SettingsDivider(); MenuRow("✔", "Trakt integration", if (TraktAccount.signedIn) "Signed in" + (TraktAccount.username?.let { " as $it" } ?: "") else "Not signed in") { go(SPage.TRAKT) }
+                        SettingsDivider(); MenuRow("⇄", "Services", "Seerr requests, MDBList ratings, keys") { go(SPage.SERVICES) }
+                    }
+                    SettingsHeader("Connections")
+                    SettingsCard {
+                        MenuRow("📶", "Network & PC hub", "DNS, your PC hub, the web app") { go(SPage.NETWORK) }
                         SettingsDivider(); MenuRow("🔒", "VPN", when (Vpn.state) { Vpn.State.ON -> "Connected"; else -> "WireGuard" }) { go(SPage.VPN) }
                         SettingsDivider(); MenuRow("📺", "Casting", "Receive casts, game rooms") { go(SPage.CASTING) }
                         SettingsDivider(); MenuRow("📱", "Companion Remote", "Control TV Hub on your TV from this phone") { go(SPage.REMOTE) }
                     }
-                    SettingsHeader("Plex")
+                    SettingsHeader("App")
                     SettingsCard {
-                        MenuRow("👥", "Profiles", "${Profiles.all.size} profile${if (Profiles.all.size == 1) "" else "s"} · active: ${Profiles.active?.name ?: "Me"}" +
-                            (plex.activeProfile?.let { " (Plex: $it)" } ?: "")) { go(SPage.PROFILES) }
-                        SettingsDivider(); MenuRow("🖥", "Plex Server", plex.server?.name ?: "Not connected") { go(SPage.SERVER) }
-                        SettingsDivider(); MenuRow("📚", "Manage Libraries", "Reorder and hide libraries") { go(SPage.LIBRARIES) }
-                        SettingsDivider(); MenuRow("⇄", "Services", "Trakt, Seerr requests, MDBList ratings") { go(SPage.SERVICES) }
-                    }
-                    SettingsHeader("Preferences & help")
-                    SettingsCard {
-                        MenuRow("🗂", "Playlists Modifications", "Groups, hidden channels, hidden leagues") { go(SPage.MODS) }
-                        SettingsDivider(); MenuRow("⚙", "App Configuration") { go(SPage.CONFIG) }
+                        MenuRow("🧭", "App Behavior", "Startup, navigation and tip bubbles") { go(SPage.BEHAVIOR) }
                         SettingsDivider(); MenuRow("🎨", "Appearance", if (Opt.str("theme", "dark") == "oled") "OLED" else "Dark") { go(SPage.APPEARANCE) }
-                        SettingsDivider(); MenuRow("🛠", "Advanced & Backup", "Logs, image cache, reset, export and import") { go(SPage.ADVANCED) }
-                        SettingsDivider(); MenuRow("ℹ", "About") { go(SPage.ABOUT) }
+                        SettingsDivider(); MenuRow("🎮", "Button Mapper", "Remote, controller and touch buttons") { go(SPage.BUTTONS) }
+                        SettingsDivider(); MenuRow("⬇", "App updates", "Automatic updates") { go(SPage.UPDATES) }
+                        SettingsDivider(); MenuRow("🛠", "Advanced & Backup", "Backups, logs, image cache, reset, export and import") { go(SPage.ADVANCED) }
+                        SettingsDivider(); MenuRow("ℹ", "About", "Version, support") { go(SPage.ABOUT) }
                     }
                 }
                 SPage.CONFIG -> {
@@ -92,7 +109,7 @@ fun SettingsScreen(live: LiveViewModel) {
                     }
                 }
                 SPage.PLAYLISTS -> PlaylistsManager(live)
-                SPage.RECORDINGS -> RecordingsRemindersPage()
+                SPage.RECORDINGS -> { RecordingsRemindersPage(); RecordingsRemindersSettings() }
                 SPage.TRAKT -> {
                     TraktAccountSection(scope)
                     Spacer(Modifier.height(12.dp))
@@ -143,14 +160,19 @@ fun SettingsScreen(live: LiveViewModel) {
                         MenuRow("▦", "MultiView settings") { go(SPage.MULTIVIEW) }
                     }
                     PlayerBehaviorSettings()
-                    LangModeSettings()
-                    NetworkSettings()
                     SettingsHeader("Languages and auto-play")
                     PlaybackSection()
                 }
                 SPage.VOD -> VodPlaybackSettings()
-                SPage.BEHAVIOR -> { AppBehaviorSettings(); LibraryLookSettings(); KidModeSettings(); BackupSettings(); SupportCard() }
+                SPage.BEHAVIOR -> { AppBehaviorSettings(); TipsSettings() }
                 SPage.OFFSETS -> RecordingsRemindersSettings()
+                SPage.LANGUAGE -> {
+                    SettingsCard { MenuRow("🌐", "Quick switch", LangQuick.current()) { LangQuick.open = true } }
+                    LangModeSettings()
+                }
+                SPage.NETWORK -> NetworkSettings()
+                SPage.UPDATES -> UpdateSettings()
+                SPage.KIDS -> KidModeSettings()
                 SPage.MULTIVIEW -> {
                     SettingsHeader("Screens")
                     SettingsCard {
@@ -168,11 +190,11 @@ fun SettingsScreen(live: LiveViewModel) {
                     SettingsHeader("Plex Home users")
                     ProfilesPage(plex)
                 }
-                SPage.APPEARANCE -> AppearanceSettings()
+                SPage.APPEARANCE -> { AppearanceSettings(); LibraryLookSettings() }
                 SPage.LIBRARIES -> ManageLibrariesPage(plex)
                 SPage.SERVER -> ServerPage(plex)
                 SPage.SERVICES -> ServicesPage { go(SPage.TRAKT) }
-                SPage.ADVANCED -> AdvancedSettings()
+                SPage.ADVANCED -> { BackupSettings(); AdvancedSettings() }
                 SPage.ABOUT -> {
                     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
                     val deviceId = remember {
@@ -209,6 +231,7 @@ fun SettingsScreen(live: LiveViewModel) {
                         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 6.dp))
                     Spacer(Modifier.height(12.dp))
                     androidx.compose.material3.TextButton(onClick = { Opt.set("onboarded", false) }) { Text("Show the welcome tips again (next start)") }
+                    SupportCard()
                 }
             }
         }

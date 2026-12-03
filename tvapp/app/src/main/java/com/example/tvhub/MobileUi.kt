@@ -370,6 +370,7 @@ private fun MobileLiveSearch(vm: LiveViewModel, initial: String, onPick: (Channe
 fun Onboarding(tv: Boolean, onDone: () -> Unit) {
     val pages = listOf(
         Triple("📺", "Welcome", "Welcome to TV Hub: Live TV, Plex, Trakt, YouTube, Music, Sports and Games in one app.\n\nThis quick guide shows a few things worth knowing. You can skip it at any moment."),
+        Triple("🌐", "Language · Idioma", "What language do you watch in? Pick it once: channels, movies, audio and subtitles in your language come first.\n¿Prefieres español? Elige Español y todo se cambia.\n\nYou can change it any time with the 🌐 button at the top of Home."),
         Triple("☰", "Groups Access", if (tv) "In Live TV, press Left to open your channel groups, Favorites and Sports." else
             "In Live TV, tap the group name at the top to jump between your playlist groups, Favorites and Sports."),
         Triple("👆", "Long Pressing", "Long press is the way! Long press a channel, group or title for its menu: favorites, hide, rename, record, picture-in-picture and more."),
@@ -390,7 +391,14 @@ fun Onboarding(tv: Boolean, onDone: () -> Unit) {
             }
             Spacer(Modifier.height(40.dp))
             Text(text, style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (icon == "🌐") {
+                Spacer(Modifier.height(20.dp))
+                androidx.compose.material3.Button(onClick = { LangQuick.open = true }, modifier = Modifier.focusRing(ButtonShape)) {
+                    Text("🌐  " + LangQuick.current() + "  ⌄")
+                }
+            }
         }
+        LangQuickDialog()
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.TextButton(onClick = onDone, modifier = Modifier.focusRing(ButtonShape)) { Text("SKIP", color = Color(0xFFAAAAAA)) }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {

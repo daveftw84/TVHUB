@@ -7,7 +7,17 @@ Music and their games. It doesn't provide channels, movies or games itself.
 ## Menus
 Home (rows mixed from Plex, Trakt, Live TV, apps), Live TV (full-screen like a cable box: ◀ opens the channel list,
 OK shows info), Guide (TV guide grid), Library (Plex, Netflix style; the Trakt page), YouTube, Music, Sports, Games,
-Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can be hidden in Settings > App preferences.
+Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can be hidden in Settings > App Behavior.
+- On a TV, Back opens the side menu from anywhere (Back again on the menu at Home leaves the app as usual).
+- Language: the 🌐 button at the top of Home (also in the side menu, first-start pages and the top of Settings)
+  switches to English, Español, Hindi, Tamil, Telugu, Malayalam, Bengali, Punjabi, Korean, Chinese, Japanese or Thai
+  in one tap. Español also changes the menus.
+- Tip bubbles: the first time a screen opens a bubble explains its features (Next / Got it / Hide tips).
+  Settings > App Behavior > Tips turns them on or off and "Show all tips again" replays them.
+- Settings groups: Live TV (playlists, modifications, recordings and reminders, sports, playlist updates and guide),
+  Watching (playback, V.O.D, language modes, MultiView), Accounts (profiles, kids, Plex server, libraries, Trakt,
+  services), Connections (network & PC hub, VPN, casting, companion remote), App (behavior and tips, appearance,
+  button mapper, app updates, advanced & backup, about).
 
 ## Sign-ins
 - Plex: Library > Sign in shows a 4-letter code and a QR code: open plex.tv/link on a phone, enter the code. Plex Home

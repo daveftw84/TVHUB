@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -35,9 +36,10 @@ data class SideItem(val label: String, val icon: ImageVector, val color: Color, 
 
 /** TV side menu: a glass panel; each section has its colour, the focused one glows, the open one has a bar. */
 @Composable
-fun TvSideMenu(items: List<SideItem>) {
+fun TvSideMenu(items: List<SideItem>, focus: androidx.compose.ui.focus.FocusRequester? = null, onFocused: (Boolean) -> Unit = {}) {
     Column(
         Modifier.fillMaxHeight().width(108.dp)
+            .onFocusChanged { onFocused(it.hasFocus) }
             .background(Brush.horizontalGradient(listOf(Color(0xF0080B16), Color(0xC0080B16))))
             // Scrolls with the remote, so every section (Settings at the bottom too) can be reached on any screen size.
             .verticalScroll(rememberScrollState())
@@ -48,18 +50,21 @@ fun TvSideMenu(items: List<SideItem>) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF3D7BFF), Color(0xFF8E2DE2)))),
             contentAlignment = Alignment.Center) { Text("▶", color = Color.White, fontSize = 18.sp) }
         Spacer(Modifier.height(10.dp))
-        for (it in items) SideMenuItem(it)
+        // Back on the remote lands on the section that's open (or the first one).
+        val target = items.indexOfFirst { it.selected }.let { if (it < 0) 0 else it }
+        items.forEachIndexed { i, it -> SideMenuItem(it, if (i == target) focus else null) }
     }
 }
 
 @Composable
-private fun SideMenuItem(item: SideItem) {
+private fun SideMenuItem(item: SideItem, focus: androidx.compose.ui.focus.FocusRequester? = null) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
     Box(Modifier.width(96.dp)) {
         if (item.selected) Box(Modifier.align(Alignment.CenterStart).width(4.dp).height(34.dp).clip(RoundedCornerShape(2.dp)).background(item.color))
         Column(
             Modifier.align(Alignment.Center).width(84.dp).scale(if (focused) 1.06f else 1f)
+                .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .clip(shape)
                 .background(if (focused) Brush.verticalGradient(listOf(item.color.copy(alpha = 0.55f), item.color.copy(alpha = 0.25f)))

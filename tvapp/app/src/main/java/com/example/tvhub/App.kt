@@ -338,16 +338,30 @@ fun App() {
                 }
             }
 
+            // Back: on a TV it goes to the side menu (the section you're in), then Home, then out of the app.
+            // On a phone it goes Home first. Screens with their own Back (players, pages, dialogs) come first.
+            val menuFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+            var menuFocused by remember { mutableStateOf(false) }
+            androidx.activity.compose.BackHandler(enabled = if (tv) !tvFullVideo && !(menuFocused && tab == Tab.HOME) else tab != Tab.HOME) {
+                when {
+                    tv && !menuFocused -> runCatching { menuFocus.requestFocus() }
+                    else -> tab = Tab.HOME
+                }
+            }
             if (tv) {
-                // TV: side menu, driven by the remote's arrow keys.
+                // TV: side menu, driven by the remote's arrow keys. Sections first; extras after them; Settings last.
                 Row(Modifier.fillMaxSize()) {
+                    val tabs = Tab.values().filter { !Profiles.blocks(it.name) }.map { t -> SideItem(t.label, t.icon, tabColor(t.name), tab == t) { tab = t } }
+                    val extras = if (Profiles.kids) emptyList() else listOf(
+                        SideItem("Apps", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFF90CAF9), AppsUi.open != null) { AppsUi.open = "all" },
+                        SideItem(Friends.friends.count { it.online }.let { if (it > 0) "Friends · $it" else "Friends" }, HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFF80CBC4), Friends.panel) { Friends.panel = true },
+                        SideItem(if (AppShare.active) "Sharing · ${OnlineRooms.guests.size}" else "Share", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFFB74D), ScreenShare.panel) { ScreenShare.panel = true },
+                        SideItem(if (Party.active) "Party ${Party.members.size}/${Party.MAX}" else "Party", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFF80AB), Party.panel) { Party.panel = true },
+                        SideItem(LangQuick.current().substringAfter(' '), HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFA5D6A7), LangQuick.open) { LangQuick.open = true })
                     if (!tvFullVideo) TvSideMenu(
-                        (if (Profiles.kids) emptyList() else listOf(SideItem("Ask", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFB388FF), Assistant.open) { Assistant.open = true },
-                            SideItem(if (Party.active) "Party ${Party.members.size}/${Party.MAX}" else "Party", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFF80AB), Party.panel) { Party.panel = true },
-                            SideItem(Friends.friends.count { it.online }.let { if (it > 0) "Friends · $it online" else "Friends" }, HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFF80CBC4), Friends.panel) { Friends.panel = true },
-                            SideItem("Apps", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFF90CAF9), AppsUi.open != null) { AppsUi.open = "all" },
-                            SideItem(if (AppShare.active) "Sharing · ${OnlineRooms.guests.size}" else "Share", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFFB74D), ScreenShare.panel) { ScreenShare.panel = true })) +
-                        Tab.values().filter { !Profiles.blocks(it.name) }.map { t -> SideItem(t.label, t.icon, tabColor(t.name), tab == t) { tab = t } })
+                        (if (Profiles.kids) emptyList() else listOf(SideItem("Ask", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFB388FF), Assistant.open) { Assistant.open = true })) +
+                            tabs.filter { it.label != Tab.SETTINGS.label } + extras + tabs.filter { it.label == Tab.SETTINGS.label },
+                        menuFocus) { menuFocused = it }
                     body(Modifier.weight(1f).fillMaxHeight())
                 }
             } else {
@@ -413,6 +427,9 @@ fun App() {
             PartyPanel()
             if (!Profiles.kids) FriendsPanel()
             UpdateDialog()
+            LangQuickDialog()
+            // Bubble tips: what this screen's features do, the first time it opens (not over a playing video).
+            if (!tvFullVideo && plex.playing == null && tube.playing == null && Assistant.open.not()) TipBubble(tab.label)
             ShareScreenPanel()
             AppsUi.open?.let { mode -> AllAppsScreen(gamesOnly = mode == "games") { AppsUi.open = null } }
             InviteDialog()

@@ -121,6 +121,14 @@ The same APK runs on phones and tablets with touch layouts, and it does things a
 
 ---
 
+## Getting around
+
+- On a TV, Back opens the side menu from anywhere, so you never have to back out screen by screen.
+- One-tap language: the 🌐 button at the top of Home switches to Español (menus too), Hindi, Tamil, Korean, Chinese,
+  Japanese, Thai and more. It's also on the first-start pages, the side menu and the top of Settings.
+- Tip bubbles explain each screen's features the first time you open it. Turn them off or replay them in Settings.
+- Settings are grouped by what you're doing: Live TV, Watching, Accounts, Connections and App.
+
 ## Live TV
 
 Xtream Codes or M3U playlists with automatic guides. A full-screen player like a cable box (◀ opens the channel

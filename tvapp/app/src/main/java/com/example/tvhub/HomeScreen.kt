@@ -202,6 +202,10 @@ fun HomeScreen(
                 if (plex.hubLoading) {
                     Text("Updating…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                // One tap language switch (Español, Hindi, Korean...): no digging through settings.
+                Text(LangQuick.current(), style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.focusRing(RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { LangQuick.open = true }
+                    .padding(horizontal = 12.dp, vertical = 8.dp))
                 Text("⚙", style = MaterialTheme.typography.titleLarge, modifier = Modifier.focusRing(RoundedCornerShape(50))
                     .clip(RoundedCornerShape(50)).clickable { categories = true }.padding(8.dp))
                 // Profile: tap to switch (Who's watching?).

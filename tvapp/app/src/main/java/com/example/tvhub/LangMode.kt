@@ -1,6 +1,11 @@
 package com.example.tvhub
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
@@ -179,4 +184,53 @@ fun LangModeSettings() {
         SettingsDivider()
         SwitchRow("Free public channels as a backup", LangMode.FREE, true, "Public, free-to-air channels in the mode's language (iptv-org), and a stand-in when a channel is missing or down") { FreeChannels.changed() }
     }
+}
+
+/** One tap to switch language mode (no digging through settings): the big buttons are in each language itself. */
+object LangQuick {
+    var open by mutableStateOf(false)
+    /** (mode, sub-language, label shown in that language) */
+    val choices = listOf(
+        Triple("off", "", "🇺🇸 English"), Triple("es", "", "🇪🇸 Español"),
+        Triple("in", "hi", "🇮🇳 हिन्दी (Hindi)"), Triple("in", "ta", "🇮🇳 தமிழ் (Tamil)"), Triple("in", "te", "🇮🇳 తెలుగు (Telugu)"),
+        Triple("in", "ml", "🇮🇳 മലയാളം (Malayalam)"), Triple("in", "bn", "🇮🇳 বাংলা (Bengali)"), Triple("in", "pa", "🇮🇳 ਪੰਜਾਬੀ (Punjabi)"),
+        Triple("asia", "ko", "🇰🇷 한국어 (Korean)"), Triple("asia", "zh", "🇨🇳 中文 (Chinese)"), Triple("asia", "ja", "🇯🇵 日本語 (Japanese)"), Triple("asia", "th", "🇹🇭 ไทย (Thai)"),
+    )
+    fun set(mode: String, sub: String) {
+        if (mode == "in" && sub.isNotEmpty()) Opt.set(LangMode.IN_LANG, sub)
+        if (mode == "asia" && sub.isNotEmpty()) Opt.set(LangMode.ASIA_LANG, sub)
+        Opt.set(LangMode.KEY, mode)
+        Opt.set("spanish_mode", mode == "es")
+        Ui.changed(); FreeChannels.changed()
+    }
+    fun current(): String = when (LangMode.setting) {
+        "off", "" -> "🌐 English"
+        "es" -> "🇪🇸 Español"
+        else -> (LangMode.mode?.flag ?: "🌐") + " " + (LangMode.mode?.label ?: "")
+    }
+    fun isCurrent(mode: String, sub: String) = LangMode.setting == mode &&
+        (sub.isEmpty() || (mode == "in" && Opt.str(LangMode.IN_LANG, "hi") == sub) || (mode == "asia" && Opt.str(LangMode.ASIA_LANG, "ko") == sub))
+}
+
+/** The language picker pop-up (Home's 🌐 button, first start, the assistant). */
+@Composable
+fun LangQuickDialog() {
+    if (!LangQuick.open) return
+    androidx.compose.material3.AlertDialog(onDismissRequest = { LangQuick.open = false },
+        title = { androidx.compose.material3.Text("🌐 Language · Idioma") },
+        text = {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                androidx.compose.material3.Text("Channels, movies, audio and subtitles in your language first. Español también cambia los menús.",
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                LangQuick.choices.forEach { (m, sub, label) ->
+                    val on = LangQuick.isCurrent(m, sub)
+                    androidx.compose.material3.TextButton(onClick = { LangQuick.set(m, sub); LangQuick.open = false },
+                        modifier = androidx.compose.ui.Modifier.fillMaxWidth().focusRing(ButtonShape)) {
+                        androidx.compose.material3.Text((if (on) "✓ " else "") + label, style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                            modifier = androidx.compose.ui.Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { LangQuick.open = false }, modifier = androidx.compose.ui.Modifier.focusRing(ButtonShape)) { androidx.compose.material3.Text("OK") } })
 }
