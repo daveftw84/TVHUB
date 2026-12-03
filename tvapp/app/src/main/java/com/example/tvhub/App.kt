@@ -103,6 +103,10 @@ fun App() {
                 mutableStateOf(Tab.values().firstOrNull { it.name == start && it != Tab.SETTINGS && !Profiles.blocks(it.name) } ?: Tab.HOME)
             }
             LaunchedEffect(tab) { Opt.set("last_tab", tab.name) }
+            // My Channels live in Live TV and the Guide too: picking one there opens the channel player.
+            MyChannels.plexRef = plex
+            MyChannels.watchFromLive = { d -> MyChannels.pendingWatch = d; plex.showChannels = true; tab = Tab.LIBRARY }
+            LaunchedEffect(MyChannels.all, vm.allChannels.size) { kotlinx.coroutines.delay(4000); MyChannels.warm(ctx) }
             // A title started from Home goes back to Home when the player closes.
             var playFromHome by remember { mutableStateOf(false) }
             var crash by remember { mutableStateOf(CrashLog.read(ctx)) }

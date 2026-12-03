@@ -379,6 +379,7 @@ private fun TubeVideoPage(vm: YouTubeViewModel, v: TubeVideo) {
                         item { TubeChip(if (vm.resumeAt(v.url) > 0) "▶ Resume" else "▶ Play", true) { vm.play(v) } }
                         if (vm.resumeAt(v.url) > 0) item { TubeChip("Start over") { vm.savePosition(v, 0, 0); vm.play(v) } }
                         item { TubeChip("⧉ Play in corner") { vm.playInCorner(v) } }
+                        item { val pc = androidx.compose.ui.platform.LocalContext.current; TubeChip("🎉 Watch party") { Party.watchTogether(pc) { vm.play(v) } } }
                         item { CastButton({ CastRequest("youtube", url = v.url, title = v.title, art = v.thumb.orEmpty(), artist = v.channel, startMs = vm.resumeAt(v.url)) }) }
                         item { TubeChip(if (vm.watchLater.any { it.url == v.url }) "✓ Watch later" else "+ Watch later") { vm.toggleWatchLater(v) } }
                     }
@@ -424,6 +425,7 @@ private fun TubeChannelPage(vm: YouTubeViewModel, c: TubeChannel) {
                 }
                 TubeChip(if (vm.isSubscribed(ch.url)) "✓ Subscribed" else "Subscribe", vm.isSubscribed(ch.url)) { vm.toggleSubscribe(ch) }
                 if (!Profiles.kids) TubeChip(if (Kids.isApproved(ch.url)) "✓ OK for Kid Mode" else "Allow in Kid Mode", Kids.isApproved(ch.url)) { Kids.toggleTube(ch) }
+                if (!Profiles.kids) TubeChip("📺 Make a TV channel") { MyChannels.make(ch.name, MyChannels.Source("yt_channel", ch.url, "YouTube: ${ch.name}")) }
             }
             if (page == null) Text("Loading…")
         }

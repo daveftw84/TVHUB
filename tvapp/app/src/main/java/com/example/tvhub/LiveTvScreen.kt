@@ -265,6 +265,30 @@ private fun LiveSearchPanel(vm: LiveViewModel) {
 fun ManagePanel(vm: LiveViewModel) {
     var group by remember { mutableStateOf<String?>(null) }
     val g = group
+    // Rename a group / make a new category / move or rename a channel: one text box dialog for all of them.
+    var ask by remember { mutableStateOf<Triple<String, String, (String) -> Unit>?>(null) }
+    var moving by remember { mutableStateOf<Channel?>(null) }
+    ask?.let { (title, start, done) ->
+        var t by remember(title) { mutableStateOf(start) }
+        androidx.compose.material3.AlertDialog(onDismissRequest = { ask = null }, title = { Text(title) },
+            text = { androidx.compose.material3.OutlinedTextField(t, { t = it }, singleLine = true) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { done(t); ask = null }, modifier = Modifier.focusRing(ButtonShape)) { Text("OK") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { ask = null }, modifier = Modifier.focusRing(ButtonShape)) { Text("Cancel") } })
+    }
+    moving?.let { ch ->
+        androidx.compose.material3.AlertDialog(onDismissRequest = { moving = null }, title = { Text("Move ${vm.nameOf(ch)} to…") },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    if (PlaylistMix.isMoved(ch)) item { androidx.compose.material3.TextButton(onClick = { PlaylistMix.moveChannel(ch, null); moving = null; vm.reapply() },
+                        modifier = Modifier.focusRing(ButtonShape)) { Text("↩ Back to its own group") } }
+                    items((PlaylistMix.customGroups + vm.allGroups).distinct()) { name ->
+                        androidx.compose.material3.TextButton(onClick = { PlaylistMix.moveChannel(ch, name); moving = null; vm.reapply() },
+                            modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text(name) }
+                    }
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { moving = null }, modifier = Modifier.focusRing(ButtonShape)) { Text("Cancel") } })
+    }
     LazyColumn {
         if (g == null) {
             item {
@@ -276,8 +300,18 @@ fun ManagePanel(vm: LiveViewModel) {
                     LiveChip("⌂ Add this group to home screen", false) { msg = Shortcuts.pin(ctx, "group:${vm.groupName}", vm.groupName) }
                 }
                 msg?.let { Text(it, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp)) }
-                Text("Groups: open one to arrange its channels.", style = MaterialTheme.typography.labelSmall,
+                Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LiveChip("＋ New category", false) { ask = Triple("New category", "", { n -> PlaylistMix.createGroup(n); vm.reapply() }) }
+                }
+                Text("Groups: open one to arrange its channels. ✎ renames it.", style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(8.dp))
+            }
+            items(PlaylistMix.customGroups.filter { it !in vm.allGroups }) { name ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("$name  (empty: move channels here)", maxLines = 1, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                    LiveChip("✎", false) { ask = Triple("Rename category", name, { n -> PlaylistMix.renameGroup(name, n); vm.reapply() }) }
+                    LiveChip("Delete", false) { PlaylistMix.deleteGroup(name); vm.reapply() }
+                }
             }
             items(vm.allGroups) { name ->
                 val hidden = name in vm.hiddenGroups
@@ -288,6 +322,10 @@ fun ManagePanel(vm: LiveViewModel) {
                     onDown = { vm.moveGroup(name, 1) },
                     hideLabel = if (hidden) "Show" else "Hide",
                     onHide = { vm.toggleGroupHidden(name) },
+                    extra = {
+                        LiveChip("✎", false) { ask = Triple("Rename group", name, { n -> PlaylistMix.renameGroup(name, n); vm.reapply() }) }
+                        if (name in PlaylistMix.customGroups) LiveChip("Delete", false) { PlaylistMix.deleteGroup(name); vm.reapply() }
+                    },
                 )
             }
         } else {
@@ -302,6 +340,10 @@ fun ManagePanel(vm: LiveViewModel) {
                     onDown = { vm.moveChannel(ch, 1) },
                     hideLabel = if (hidden) "Show" else "Hide",
                     onHide = { vm.toggleChannelHidden(ch) },
+                    extra = {
+                        LiveChip("✎", false) { ask = Triple("Rename channel", vm.nameOf(ch), { n -> vm.rename(ch, n) }) }
+                        LiveChip("Move", false) { moving = ch }
+                    },
                 )
             }
         }
@@ -310,7 +352,7 @@ fun ManagePanel(vm: LiveViewModel) {
 
 @Composable
 private fun ManageRow(title: String, onOpen: () -> Unit, onUp: () -> Unit, onDown: () -> Unit, hideLabel: String, onHide: () -> Unit,
-                      openLabel: String = "Open") {
+                      openLabel: String = "Open", extra: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp))
@@ -318,6 +360,7 @@ private fun ManageRow(title: String, onOpen: () -> Unit, onUp: () -> Unit, onDow
         LiveChip("▲", false, onUp)
         LiveChip("▼", false, onDown)
         LiveChip(hideLabel, false, onHide)
+        extra()
     }
 }
 
@@ -349,6 +392,7 @@ private fun NowPlayingBar(vm: LiveViewModel) {
             ) { Text(if (cur.key in vm.favorites) "★ Favorite" else "☆ Favorite") }
 
             CastButton({ CastRequest("channel", url = cur.url, title = cur.name, channelKey = cur.key) })
+            OutlinedButton(onClick = { Party.watchTogether(ctx) { if (vm.current?.url != cur.url) vm.play(cur) } }, modifier = Modifier.focusRing(ButtonShape)) { Text("🎉 Watch party") }
             // Corner windows: up to 4 more channels (or Plex videos) over this one.
             CornerButtons(onRotate = { vm.rotateScreens() })
             val activity = ctx as? android.app.Activity

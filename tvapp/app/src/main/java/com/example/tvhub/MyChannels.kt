@@ -181,6 +181,51 @@ object MyChannels {
         return (0 until n).map { k -> val s = slots[(i + k) % slots.size]; (start to s).also { start += s.durationMs } }
     }
 
+    // ---- In Live TV: your channels are a group there ("📺 My Channels") with a guide from their schedule.
+    const val GROUP = "📺 My Channels"
+    private const val SCHEME = "mych://"
+    var plexRef: PlexViewModel? = null
+    /** Bumped when a channel's schedule is ready, so the guide redraws. */
+    var guideVersion by mutableIntStateOf(0)
+    /** Set by the app: open a channel picked in Live TV / the Guide. */
+    var watchFromLive: ((Def) -> Unit)? = null
+    fun asLive(): List<Channel> = all.map { Channel(it.name, SCHEME + it.id, GROUP, null, "mych:" + it.id) }
+    fun defOf(ch: Channel): Def? = if (ch.url.startsWith(SCHEME)) all.firstOrNull { it.id == ch.url.removePrefix(SCHEME) } else null
+    fun guide(d: Def): List<Programme> {
+        val slots = synchronized(built) { built[d.id]?.second } ?: return emptyList()
+        return upcoming(d, slots, 30).map { (st, s) -> Programme("mych:" + d.id, s.title, s.sub, st, st + s.durationMs, icon = s.thumb) }
+    }
+    /** Builds every channel's schedule in the background (for the guide). */
+    suspend fun warm(ctx: Context) {
+        val plex = plexRef ?: return
+        for (d in all) {
+            if (synchronized(built) { built.containsKey(d.id) }) continue
+            withContext(Dispatchers.IO) { runCatching { slots(ctx, plex, liveSource(), d) } }
+            guideVersion++
+        }
+    }
+
+    /** One tap "Make a TV channel" from any title, list, show, collection, genre or YouTube channel. */
+    fun make(name: String, source: Source, open: Boolean = true): Def {
+        val d = all.firstOrNull { it.sources.size == 1 && it.sources[0] == source } ?: quick(name, listOf(source))
+        if (open) watchFromLive?.invoke(d)
+        return d
+    }
+
+    /** The channel source for a Plex title: a show's episodes, a collection, or (for a movie) its first genre. Blocking. */
+    fun sourceFor(plex: PlexViewModel, i: PlexItem): Source? = when (i.type) {
+        "show" -> Source("plex", "/library/metadata/${i.ratingKey}/allLeaves", i.title)
+        "season" -> Source("plex", "/library/metadata/${i.ratingKey}/children", i.displayTitle)
+        "collection" -> Source("plex", "/library/collections/${i.ratingKey}/children", i.title)
+        "episode" -> i.showKey?.let { Source("plex", "/library/metadata/$it/allLeaves", i.displayTitle) }
+        "movie" -> {
+            val srv = plex.server; val lib = i.sectionId; val g = i.genres.firstOrNull()
+            if (srv == null || lib == null || g == null) null
+            else PlexApi.genres(srv, plex.clientId, lib).firstOrNull { it.title.equals(g, true) }?.let { Source("plex", it.path, "$g movies") }
+        }
+        else -> null
+    }
+
     /** For the assistant: a channel from a plain description (blocking). */
     fun quick(name: String, sources: List<Source>): Def = Def(newId(), name, sources).also { upsert(it) }
 }
@@ -209,7 +254,7 @@ fun MyChannelsScreen(plex: PlexViewModel, onClose: () -> Unit) {
                 Text("My Channels", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 Button(onClick = { editing = MyChannels.Def(MyChannels.newId(), "", emptyList()) }, modifier = Modifier.focusRing(ButtonShape)) { Text("＋ New channel") }
             }
-            Text("Make a channel from anything: Plex genres, studios, collections, a language, your Trakt lists, YouTube channels and playlists, live channels. It plays on a schedule like real TV.",
+            Text("Make a channel from anything: Plex genres, studios, collections, a language, your Trakt lists, YouTube channels and playlists. It plays on a schedule like real TV and shows up in Live TV and the Guide under 📺 My Channels.",
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
         }
         if (MyChannels.all.isEmpty()) item { Text("No channels yet.", modifier = Modifier.padding(top = 12.dp)) }
@@ -309,7 +354,7 @@ private fun ChannelEditor(plex: PlexViewModel, start: MyChannels.Def, onDone: ()
                 val opts = listOf("plex_lib" to "Plex library", "plex_genre" to "Genre", "plex_studio" to "Studio / network", "plex_collection" to "Collection",
                     "plex_lang" to "Language", "trakt" to "Trakt lists", "online" to "🔎 Find or paste a list", "mdblist" to "MDBList", "cinemeta" to "Cinemeta (popular)",
                     "yt_channel" to "YouTube channel", "yt_playlist" to "YouTube playlist",
-                    "yt_search" to "YouTube search", "live" to "Live TV channels")
+                    "yt_search" to "YouTube search")
                 items(opts) { (k, l) -> OutlinedButton(onClick = { pick(k) }, modifier = Modifier.focusRing(ButtonShape)) { Text(l) } }
             }
         }

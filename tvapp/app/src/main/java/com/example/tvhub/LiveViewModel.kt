@@ -72,8 +72,16 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             addListener(object : androidx.media3.common.Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) { onState(state) }
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    // https failed? Try the same link over http once.
                     val cur = current
+                    // Merged duplicates: try the channel's next source.
+                    val alts = cur?.let { PlaylistMix.backups[it.url] }.orEmpty()
+                    if (cur != null && backupTry < alts.size) {
+                        val alt = alts[backupTry++]
+                        player.setMediaItem(MediaItem.fromUri(alt)); player.prepare(); player.playWhenReady = playbackAllowed
+                        android.widget.Toast.makeText(getApplication(), Ui.tr("Trying backup link $backupTry of ${alts.size}"), android.widget.Toast.LENGTH_SHORT).show()
+                        return
+                    }
+                    // https failed? Try the same link over http once.
                     if (cur != null && !triedHttp && cur.url.startsWith("https://")) {
                         triedHttp = true
                         player.setMediaItem(MediaItem.fromUri(XtreamApi.httpVersion(cur.url)))
@@ -247,7 +255,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private var loadJob: Job? = null
 
     val groups: List<String> by derivedStateOf {
-        listOf("All", "Favorites", "Sports") + allGroups.filter { it !in hiddenGroups }.let { g ->
+        listOf("All", "Favorites", "Sports") + (if (MyChannels.all.isNotEmpty()) listOf(MyChannels.GROUP) else emptyList()) + allGroups.filter { it !in hiddenGroups }.let { g ->
             if (LangMode.on) g.sortedBy { if (LangMode.isModeGroup(it)) 0 else 1 } else g }
     }
     val groupName: String by derivedStateOf { groups.getOrElse(groupIndex) { "All" } }
@@ -256,6 +264,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             "All" -> channels.distinctBy { it.key }
             "Favorites" -> channels.filter { it.key in favorites }.distinctBy { it.key }
             "Sports" -> channels.filter { Sports.isSportsChannel(it.name) || Sports.isSportsChannel(it.group) }.distinctBy { it.key }
+            MyChannels.GROUP -> MyChannels.asLive()
             else -> channels.filter { it.group == groupName }
         }
     }
@@ -298,6 +307,10 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                     val own = allChannels.map { it.url }.toHashSet()
                     allChannels = allChannels + withContext(Dispatchers.IO) { FreeChannels.forMode() }.filter { it.url !in own }
                 }
+                // Playlist manager: other playlists you combined, duplicates merged into backup links, categories, your edits.
+                if ((Opt.set(PlaylistMix.MERGE) - pl.id).isNotEmpty()) log("Adding your other playlists…")
+                allChannels = withContext(Dispatchers.IO) { PlaylistMix.apply(allChannels + PlaylistMix.loadExtra(pl)) }
+                if (PlaylistMix.backups.isNotEmpty()) log("Merged duplicates: ${PlaylistMix.backups.size} channels have backup links")
                 migrateKeys(allChannels)
                 log("Found ${allChannels.size} channels in ${allChannels.map { it.group }.distinct().size} groups")
                 Playlists.touched(app, pl.id)
@@ -346,6 +359,9 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         val wt = watchTime.entries.groupBy({ firstOnly(it.key) }, { it.value }).mapValues { it.value.sum() }
         if (wt != watchTime) { watchTime = wt; saveWatch() }
     }
+
+    /** After playlist manager edits (rename, move, categories): reload so they apply. */
+    fun reapply() = reload()
 
     /** Switches Live TV to another playlist. */
     fun usePlaylist(id: String) {
@@ -440,6 +456,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     /** This channel's guide: by its tvg-id, or else by its name. */
     fun programmesFor(ch: Channel): List<Programme> {
+        MyChannels.defOf(ch)?.let { MyChannels.guideVersion; return MyChannels.guide(it) }
         ch.tvgId?.let { id -> epg[id]?.takeIf { it.isNotEmpty() }?.let { return it } }
         val id = guideIdsByName[normalizeChannelName(ch.name)]
         epg[id]?.takeIf { it.isNotEmpty() }?.let { return it }
@@ -725,12 +742,15 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     /** The one fallback: an https stream that fails is tried once over http. */
     private var triedHttp = false
     private var triedFree = false
+    private var backupTry = 0
 
     /** True while a channel is loading (shown as "Connecting…"). */
     var connecting by mutableStateOf(false)
         private set
 
     fun play(ch: Channel, remember: Boolean = true) {
+        // Your own channels play in the My Channels player (Plex, YouTube and add-on programmes back to back).
+        MyChannels.defOf(ch)?.let { d -> MyChannels.watchFromLive?.invoke(d); return }
         Party.bind(player)
         // Another player for Live TV (only when picked, not on start-up).
         if (remember && ExternalPlayer.forLive) {
@@ -739,7 +759,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         }
         playError = null
         Kids.logWatch("Live TV: " + nameOf(ch))
-        triedHttp = false; triedFree = false
+        triedHttp = false; triedFree = false; backupTry = 0
         updateCornerChoices()
         catchupOf = null
         if (current?.url != ch.url) last = current

@@ -101,6 +101,19 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
 - Without the TV Hub server, TV Hub reads the Plex library at start (in memory) and asks the Plex server directly
   when a title isn't matched.
 
+## My Channels, watch parties and the playlist manager
+- My Channels show in Live TV and the Guide as the group "📺 My Channels", with guide entries from each channel's schedule.
+  Picking one there opens the channel player.
+- "📺 Make a TV channel" is on Plex title pages (a show's episodes, a collection, or a movie's genre), YouTube channel
+  pages and open Trakt lists. "Live TV channels" is no longer a source (Live TV already has them).
+- "🎉 Watch party" is on Plex title pages, YouTube videos and the Live TV channel bar: it plays the item, starts a party
+  (or puts it on for the current one) and shows the invite.
+- Settings > Live TV > Manage Playlists > Combine & organize: add other playlists to Live TV, merge duplicate channels
+  (one channel, the others become backup links tried automatically when a stream fails), smart categories (Sports,
+  Events & PPV, News, Movies, Kids, Español...), and "✨ Sort with AI" (Claude picks each group's category).
+- Playlists Modifications > Groups Customizations: ✎ rename groups and channels, ＋ New category, Move a channel to
+  another category, Delete a category you made, ▲▼ arrange, Hide.
+
 ## Sports
 - Pills along the top: "🔴 Live now (n)" first, then sports ordered by how many games are live. Rows show team
   colours, the score, and Kalshi prediction-market odds ("KC 68% · LV 32%"; Settings > Sports > Show Kalshi odds,

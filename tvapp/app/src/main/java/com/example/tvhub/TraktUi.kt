@@ -104,6 +104,8 @@ fun TraktHub(vm: PlexViewModel, onBack: () -> Unit, onSearchPlex: () -> Unit) {
                     Text(listOfNotNull("${l.count} titles", l.owner?.takeIf { it != "me" }?.let { "by $it" }).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
                 }
+                OutlinedButton(onClick = { MyChannels.make(l.name, MyChannels.Source("trakt_list", l.id, "Trakt list: ${l.name}")) },
+                    modifier = Modifier.padding(end = 8.dp).focusRing(ButtonShape)) { Text("📺 Make a TV channel") }
                 OutlinedButton(onClick = { vm.openTraktList(null) }, modifier = Modifier.focusRing(ButtonShape)) { Text("All lists") }
             }
         }

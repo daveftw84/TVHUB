@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1068,6 +1069,17 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
                     if (trakt && (vm.onWatchlist == true) != add) vm.toggleWatchlist()
                     // Also your Trakt collection (so the Calendar and Up Next follow it). Removing leaves it collected: you still have it.
                     if (trakt && add && vm.inCollection != true) vm.toggleCollection()
+                }
+                // 🎉 Watch it with friends; 📺 make a live TV channel out of it (the show, collection, or the movie's genre).
+                val actCtx = LocalContext.current
+                val actScope = rememberCoroutineScope()
+                if (target != null) RoundAction("🎉", "Watch party") { Party.watchTogether(actCtx) { vm.play(target) } }
+                RoundAction("📺", "Make a TV channel") {
+                    actScope.launch {
+                        val src = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { MyChannels.sourceFor(vm, full) }.getOrNull() }
+                        if (src == null) vm.showNotice("Can't make a channel from this one.")
+                        else MyChannels.make(if (full.type == "movie") src.label else full.title, src)
+                    }
                 }
                 RoundAction("⋮", "More") { more = true }
             }

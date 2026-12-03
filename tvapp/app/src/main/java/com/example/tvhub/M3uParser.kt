@@ -17,9 +17,11 @@ data class Channel(
     val catchupSource: String? = null,   // catch-up address template (see Catchup)
     /** Unique id from the provider (Xtream Codes stream id), so channels that share a guide id stay separate. */
     val uid: String? = null,
+    /** The playlist's own group when you (or smart categories) moved it, so its key, favorites and order stay the same. */
+    val origGroup: String? = null,
 ) {
     /** Stable id used for favorites, order, hidden channels and watch history. Unique per channel. */
-    val key: String get() = uid ?: ((tvgId?.let { "$it|" } ?: "") + name + "|" + group)
+    val key: String get() = uid ?: ((tvgId?.let { "$it|" } ?: "") + name + "|" + (origGroup ?: group))
     /** The id older versions used (guide id or name), so saved favorites carry over. */
     val legacyKey: String get() = tvgId ?: name
 }

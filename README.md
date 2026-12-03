@@ -137,7 +137,18 @@ reminders, recordings (now, scheduled, or every airing of a series, with padding
 picture-in-picture, auto frame rate, Cloudflare DNS and a network doctor that tells you whether DNS, a VPN or your
 Wi-Fi is the problem. FSR 1 upscaling on the GPU, and the Shield's AI upscaler one click away.
 
+### Playlist manager
+
+- Combine several playlists (M3U links, files, Xtream logins) into one Live TV.
+- Duplicates merge into one channel with backup links, best quality first; a dead stream switches to the next link.
+- Smart categories sort messy provider groups into Sports, Events & PPV, News, Movies, Kids, Music, Español and more;
+  "Sort with AI" lets Claude read the group and channel names and decide.
+- Rename, create, delete and arrange categories; rename channels and move them between categories.
+
 ## Library (Plex), Trakt and My Channels
+
+My Channels appear in Live TV and the Guide, and every show, collection, genre, YouTube channel and Trakt list has a
+"Make a TV channel" button. Titles, videos and channels have a "Watch party" button next to Watchlist.
 
 - **Netflix-style Plex**: billboard with logos, rows mixing Plex with Trakt, IMDb and TVDB (new episodes, coming soon,
   trending, seasonal picks, per-service rows, AI picks). Titles you don't have still show, marked **Not on Plex**.

@@ -86,6 +86,7 @@ fun PlaylistsManager(live: LiveViewModel) {
     if (Playlists.all.isEmpty()) Text("No playlists yet. Add your Xtream Codes login or M3U link.", modifier = Modifier.padding(8.dp))
     Spacer(Modifier.height(12.dp))
     Button(onClick = { adding = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("+  Add Playlist") }
+    PlaylistMixSettings(live)
     if (rememberIsTv()) PhoneSetup(live)
 
     actionsFor?.let { p ->
@@ -356,4 +357,52 @@ private fun LoadProgress(live: LiveViewModel, onClose: () -> Unit) {
             }
         }
     }
+}
+
+
+/** Playlist manager: combine playlists, merge duplicates into backup links, smart / AI categories, edit categories. */
+@Composable
+fun PlaylistMixSettings(live: LiveViewModel) {
+    val scope = rememberCoroutineScope()
+    var aiMsg by remember { mutableStateOf<String?>(null) }
+    SettingsHeader("Combine & organize")
+    SettingsCard {
+        val active = Playlists.active
+        val merged = Opt.set(PlaylistMix.MERGE)
+        Playlists.all.filter { it.id != active?.id }.forEach { p ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Add \"${p.name}\" to Live TV")
+                    Text("Its channels show together with ${active?.name ?: "your playlist"}", style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+                }
+                androidx.compose.material3.Switch(p.id in merged, { on -> Opt.set(PlaylistMix.MERGE, if (on) merged + p.id else merged - p.id); live.reapply() },
+                    modifier = Modifier.focusRing(ButtonShape))
+            }
+            SettingsDivider()
+        }
+        SwitchRow("Merge duplicate channels", PlaylistMix.DEDUP, true,
+            "The same channel from several sources becomes one channel with backup links",
+            note = "\"US: ESPN FHD\", \"ESPN HD\" and \"ESPN (backup)\" become one ESPN. The best quality plays first; when a stream fails the next link is tried automatically.") { live.reapply() }
+        SettingsDivider()
+        SwitchRow("Smart categories", PlaylistMix.SMART, false,
+            "Sort every group into Sports, Events & PPV, News, Movies, Kids, Music, Español...",
+            note = "Your favorites and channel order are kept. Turn it off to see your provider's own groups again.") { live.reapply() }
+        SettingsDivider()
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("✨ Sort with AI")
+                Text(aiMsg ?: "Claude reads your group and channel names and picks each group's category (uses your AI key).",
+                    style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+            }
+            androidx.compose.material3.OutlinedButton(onClick = {
+                aiMsg = "Sorting…"
+                scope.launch {
+                    aiMsg = withContext(Dispatchers.IO) { runCatching { "Sorted ${PlaylistMix.aiSort(live.allChannels)} groups." }.getOrElse { it.message ?: "Failed" } }
+                    live.reapply()
+                }
+            }, modifier = Modifier.focusRing(ButtonShape)) { Text("Sort") }
+        }
+    }
+    Text("Rename, create, delete and arrange categories and channels in Settings › Live TV › Playlists Modifications › Groups Customizations.",
+        style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA), modifier = Modifier.padding(8.dp))
 }

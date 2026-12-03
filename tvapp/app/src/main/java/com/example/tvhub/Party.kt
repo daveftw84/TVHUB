@@ -85,6 +85,20 @@ object Party {
     }
 
     fun start(ctx: Context, name: String = CastHub.deviceName) = connect(ctx, null, name)
+
+    private var inviteWhenReady = false
+    /**
+     * The 🎉 Watch party button on any title, channel or video: plays it, starts a party (or puts it on for the party
+     * you're in) and opens the invite (link, QR, messengers).
+     */
+    fun watchTogether(ctx: Context, play: () -> Unit) {
+        play()
+        panel = true
+        kotlinx.coroutines.MainScope().launch {
+            delay(3000)   // let it start, so "what's on" is this title
+            if (active) { shareNow(); invite(ctx) } else { inviteWhenReady = true; start(ctx) }
+        }
+    }
     fun join(ctx: Context, code: String, serverOverride: String? = null, name: String = CastHub.deviceName) = connect(ctx, code.trim().uppercase(), name, serverOverride)
 
     private fun connect(ctx: Context, joinCode: String?, name: String, serverOverride: String? = null) {
@@ -106,6 +120,7 @@ object Party {
             "party" -> {
                 code = m.getString("code"); members = mem(m.optJSONArray("members")); status = null
                 if (started) whatsOn()?.let { share(it) }
+                if (started && inviteWhenReady) { inviteWhenReady = false; invite(ctx) }
                 else m.optJSONObject("media")?.let { md -> media = md; play(md, m.optJSONObject("state")) }
             }
             "members" -> {
