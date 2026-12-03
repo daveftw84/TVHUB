@@ -124,6 +124,11 @@ function onJoin(ws, q, req) {
     try {
       const m = JSON.parse(data.toString());
       if (m.type === "key" && typeof m.key === "string" && port >= 0 && !r.view) r.ws.send(JSON.stringify({ type: "key", port, key: m.key.slice(0, 10), down: !!m.down }));
+      // Touch on the guest's picture (DS bottom screen, touch games): x and y are 0..1 across the whole game picture.
+      if (m.type === "touch" && port >= 0 && !r.view) {
+        const c = v => Math.min(1, Math.max(0, Number(v) || 0));
+        r.ws.send(JSON.stringify({ type: "touch", port, x: c(m.x), y: c(m.y), down: !!m.down }));
+      }
     } catch (_) {}
   });
   ws.on("close", () => { r.players.delete(id); if (r.ws.readyState === 1) r.ws.send(JSON.stringify({ type: "leave", id, port })); });

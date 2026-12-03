@@ -393,6 +393,11 @@ private fun NowPlayingBar(vm: LiveViewModel) {
 
             CastButton({ CastRequest("channel", url = cur.url, title = cur.name, channelKey = cur.key) })
             OutlinedButton(onClick = { Party.watchTogether(ctx) { if (vm.current?.url != cur.url) vm.play(cur) } }, modifier = Modifier.focusRing(ButtonShape)) { Text("🎉 Watch party") }
+            if (EventName.event(cur.name) != null) {
+                var info by remember { mutableStateOf(false) }
+                OutlinedButton(onClick = { info = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("🏟 Event info") }
+                if (info) EventInfoDialog(cur) { info = false }
+            }
             // Corner windows: up to 4 more channels (or Plex videos) over this one.
             CornerButtons(onRotate = { vm.rotateScreens() })
             val activity = ctx as? android.app.Activity

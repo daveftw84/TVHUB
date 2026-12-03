@@ -114,7 +114,7 @@ object BuiltinCores {
                 mapOf("flycast_internal_resolution" to r, "reicast_internal_resolution" to r) }
             "dolphin" -> mapOf("dolphin_efb_scale" to if (hi) "x2 (1280 x 1056)" else "x1 (640 x 528)")
             "yabasanshiro" -> mapOf("yabasanshiro_resolution_mode" to if (hi) "2x" else "original")
-            "melonds" -> mapOf("melonds_opengl_resolution" to if (hi) "3x native (768x576)" else if (mid) "2x native (512x384)" else "1x native (256x192)")
+            "melonds" -> mapOf("melonds_touch_mode" to "Touch", "melonds_screen_layout" to "Top/Bottom", "melonds_opengl_resolution" to if (hi) "3x native (768x576)" else if (mid) "2x native (512x384)" else "1x native (256x192)")
             else -> emptyMap()
         }
     }

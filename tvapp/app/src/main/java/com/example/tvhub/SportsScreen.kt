@@ -133,6 +133,8 @@ fun knownChannels(live: LiveViewModel, m: Espn.Match): List<Channel> {
     // Event channels from IPTV providers are often named after the game ("NFL 04: Chiefs vs Bills").
     val teams = listOfNotNull(m.away?.name, m.home?.name).map { it.substringAfterLast(' ') }.filter { it.length > 2 }
     if (teams.size == 2) lineup.filter { ch -> teams.all { ch.name.contains(it, true) } }.forEach { out += it }
+    // Your event channels, matched to this game by their name (teams, or a team and the start time).
+    lineup.filter { ch -> EventName.event(ch.name)?.let { e -> EventEpg.matchFor(e)?.second?.id == m.id } == true }.forEach { out += it }
     // And the guide.
     if (teams.isNotEmpty()) {
         val (_, progs) = live.searchLive(teams.joinToString(" "))
@@ -154,6 +156,7 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
     }
     var sheet by remember { mutableStateOf<Espn.Match?>(null) }
     val timeFmt = remember { SimpleDateFormat("hh:mm a", Locale.getDefault()) }
+    SportMix.pending?.let { k -> SportMixScreen(k, live) { SportMix.pending = null }; return }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Sports", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -169,6 +172,10 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                 val n = vm.liveCount(s); val g = vm.gameCount(s)
                 PillChip("${s.emoji}  ${s.name}" + (if (n > 0) "  ● $n" else if (g > 0 && vm.overview.isNotEmpty()) "  $g" else ""), !vm.liveMode && vm.sport == s) { vm.pickSport(s) }
             }
+        }
+        // Sport mixes: up to 4 games at once.
+        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(SportMix.kinds, key = { it.id }) { k -> PillChip(k.label, false) { SportMix.pending = k } }
         }
         // Days
         val dayFmt = remember { SimpleDateFormat("EEE, d", Locale.getDefault()) }

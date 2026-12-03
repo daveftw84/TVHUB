@@ -106,6 +106,7 @@ fun App() {
             // My Channels live in Live TV and the Guide too: picking one there opens the channel player.
             MyChannels.plexRef = plex
             MyChannels.watchFromLive = { d -> MyChannels.pendingWatch = d; plex.showChannels = true; tab = Tab.LIBRARY }
+            SportMix.open = { k -> SportMix.pending = k; tab = Tab.SPORTS }
             LaunchedEffect(MyChannels.all, vm.allChannels.size) { kotlinx.coroutines.delay(4000); MyChannels.warm(ctx) }
             // A title started from Home goes back to Home when the player closes.
             var playFromHome by remember { mutableStateOf(false) }

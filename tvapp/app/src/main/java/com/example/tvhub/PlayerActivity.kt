@@ -72,13 +72,50 @@ class PlayerActivity : ComponentActivity() {
     // Multiplayer: buttons from friends' phones and browsers go to their player number.
     private val gameSink: (Int, String, Boolean) -> Unit = { port, key, down -> retroView.post { netInput(port, key, down) } }
     private var touchPad: View? = null
+    private var coreId = ""
+    /** DS games (melonDS, DeSmuME): both screens stacked in one picture. */
+    private val isDs: Boolean get() = coreId.contains("melonds") || coreId.contains("desmume")
+    private val guestTouch: (Float, Float, Boolean) -> Unit = { x, y, down -> retroView.post { netTouch(x, y, down) } }
+    private var touchIsDown = false
+    private var touchStart = 0L
+
+    /** A guest touched their picture: the same touch on the game (its own touch handling turns it into the stylus). */
+    private fun netTouch(x: Float, y: Float, down: Boolean) {
+        val v = retroView
+        if (v.width == 0) return
+        val now = android.os.SystemClock.uptimeMillis()
+        val action = when {
+            down && !touchIsDown -> { touchStart = now; android.view.MotionEvent.ACTION_DOWN }
+            down -> android.view.MotionEvent.ACTION_MOVE
+            touchIsDown -> android.view.MotionEvent.ACTION_UP
+            else -> return
+        }
+        touchIsDown = down
+        val ev = android.view.MotionEvent.obtain(touchStart, now, action, x * v.width, y * v.height, 0)
+        ev.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+        runCatching { v.dispatchTouchEvent(ev) }
+        ev.recycle()
+    }
+
+    /**
+     * Second screen (DS): the TV shows only the top screen, big; the phone that joins shows the bottom screen and
+     * takes touches. The game view is made twice the TV's height (exactly the 2:3 stacked picture) and the box clips it.
+     */
+    private fun applySecondScreen(on: Boolean) {
+        gameBox.post {
+            val h = gameBox.height
+            retroView.layoutParams = if (on && h > 0) FrameLayout.LayoutParams(h * 2 * 2 / 3, h * 2, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+                else FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+        }
+    }
     private val prefs by lazy { getSharedPreferences("tvhub", Context.MODE_PRIVATE) }
     private var fast = false
 
     override fun onResume() {
         super.onResume()
         CastHub.activity = java.lang.ref.WeakReference(this)
-        if (::retroView.isInitialized) GameRoom.sink = gameSink
+        if (::retroView.isInitialized) { GameRoom.sink = gameSink; GameRoom.touch = guestTouch
+            GameShare.onSplit = { s -> runOnUiThread { applySecondScreen(s == "ds") } } }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,6 +134,7 @@ class PlayerActivity : ComponentActivity() {
         val key = (intent.getStringExtra(EXTRA_KEY) ?: File(rom).nameWithoutExtension)
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
         val coreName = File(core).name.removePrefix("lib").removeSuffix("_libretro_android.so")
+        coreId = coreName.lowercase()
 
         sramFile = RommSaves.sramFile(this, coreName, key)
         stateFile = RommSaves.stateFile(this, coreName, key)
@@ -293,6 +331,8 @@ class PlayerActivity : ComponentActivity() {
         if (!AppShare.active) { OnlineRooms.close(); ScreenShare.stopCapture(this) }
         if (AppShare.active) GameRoom.sink = AppShare.menuSink
         SceneContext.game = null
+        GameRoom.touch = null; GameShare.onSplit = null
+        if (GameShare.split == "ds") GameShare.split = "full"
         GameShare.stop()
         super.onDestroy()
     }
@@ -470,6 +510,10 @@ class PlayerActivity : ComponentActivity() {
                 touchPad?.visibility = if (show) View.VISIBLE else View.GONE
                 prefs.edit().putBoolean("player_touch", show).apply()
             }
+        }
+        if (isDs) actions += (if (GameShare.split == "ds") "📱 Second screen: on (TV = top screen; turn off)" else "📱 Phone as the bottom screen (touch), TV = top screen") to {
+            if (GameShare.split == "ds") { GameShare.split = "full"; OnlineRooms.setSplit("full") }
+            else { GameShare.split = "ds"; OnlineRooms.setSplit("ds"); shareGame() }
         }
         actions += (if (sharing) "📲 Sharing: ${OnlineRooms.guests.size} with you (link, stop)" else "📲 Share this game (friends play from a link, no app)") to { shareGame() }
         actions += (if (GameRoom.code == null) "Multiplayer: invite players" else "Multiplayer: ${GameRoom.guests.size} joined (invite / manage)") to { showRoom() }

@@ -580,6 +580,8 @@ object GameRoom {
     var reservedPorts: Set<Int> = setOf(0)
     /** The game player sets this to receive guests' buttons: (player 0-3, key, pressed). */
     var sink: ((Int, String, Boolean) -> Unit)? = null
+    /** Touches from a guest's picture (x, y: 0..1 across the game picture; pressed). The DS bottom screen on a phone. */
+    var touch: ((Float, Float, Boolean) -> Unit)? = null
 
     fun open(gameTitle: String): String {
         val alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"

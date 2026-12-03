@@ -17,7 +17,13 @@ import java.io.OutputStream
  */
 object GameShare {
     /** full, h2 (top/bottom), v2 (left/right), q4 (quarters). */
+    /** The game player listens, to show only the top screen on the TV in "ds" mode. */
+    var onSplit: ((String) -> Unit)? = null
     @Volatile var split = "full"
+        set(v) { field = v; if (v == "auto") { detected = ""; lastDetect = 0L }; onSplit?.invoke(v) }
+    /** In "auto": what the picture looks like it is (a split-screen game's dividing line), sent to guests when it changes. */
+    @Volatile var detected = "full"; private set
+    private var lastDetect = 0L
     @Volatile private var frame: Bitmap? = null
     @Volatile var viewers = 0
         private set
@@ -25,8 +31,32 @@ object GameShare {
     private var handler: Handler? = null
     @Volatile private var running = false
 
-    val modes = listOf("full" to "Whole screen for everyone", "h2" to "Top / bottom (2 players)",
-        "v2" to "Left / right (2 players)", "q4" to "Four quarters (4 players)")
+    val modes = listOf("full" to "Whole screen for everyone", "auto" to "✨ Auto: find each player's part", "h2" to "Top / bottom (2 players)",
+        "v2" to "Left / right (2 players)", "q4" to "Four quarters (4 players)", "ds" to "📱 Second screen: phone = DS bottom screen (touch)")
+
+    /**
+     * Split-screen games draw a thin line (or a gap) across the middle. Finds it: a middle row and/or column that's
+     * nearly one colour while the picture around it isn't. Returns h2, v2, q4 or full.
+     */
+    fun detectSplit(b: Bitmap): String {
+        val w = b.width; val h = b.height
+        if (w < 32 || h < 32) return "full"
+        fun lum(x: Int, y: Int) = b.getPixel(x, y).let { ((it shr 16 and 255) * 3 + (it shr 8 and 255) * 6 + (it and 255)) / 10 }
+        fun rowFlat(y: Int): Boolean { val v = (0 until w step 4).map { lum(it, y) }; val m = v.average(); return v.all { kotlin.math.abs(it - m) < 18 } }
+        fun colFlat(x: Int): Boolean { val v = (0 until h step 4).map { lum(x, it) }; val m = v.average(); return v.all { kotlin.math.abs(it - m) < 18 } }
+        fun busyRow(y: Int): Boolean { val v = (0 until w step 4).map { lum(it, y) }; val m = v.average(); return v.count { kotlin.math.abs(it - m) > 30 } > v.size / 6 }
+        fun busyCol(x: Int): Boolean { val v = (0 until h step 4).map { lum(x, it) }; val m = v.average(); return v.count { kotlin.math.abs(it - m) > 30 } > v.size / 6 }
+        val hy = (h / 2 - 3..h / 2 + 3).any { rowFlat(it) } && busyRow(h / 4) && busyRow(h * 3 / 4)
+        val vx = (w / 2 - 3..w / 2 + 3).any { colFlat(it) } && busyCol(w / 4) && busyCol(w * 3 / 4)
+        return when { hy && vx -> "q4"; hy -> "h2"; vx -> "v2"; else -> "full" }
+    }
+    /** Called with each new picture while "auto" is picked: re-checks every 3 seconds, tells guests when it changes. */
+    private fun autoSplit(b: Bitmap) {
+        if (split != "auto" || System.currentTimeMillis() - lastDetect < 3000) return
+        lastDetect = System.currentTimeMillis()
+        val d = runCatching { detectSplit(b) }.getOrDefault("full")
+        if (d != detected) { detected = d; OnlineRooms.setSplit(d) }
+    }
 
     /** Starts copying the game's picture ~12 times a second while anyone is watching. */
     fun start(view: SurfaceView) {
@@ -44,7 +74,7 @@ object GameShare {
                     val hgt = (w * view.height / view.width.toFloat()).toInt().coerceAtLeast(1)
                     val bmp = Bitmap.createBitmap(w, hgt, Bitmap.Config.ARGB_8888)
                     try {
-                        PixelCopy.request(view, bmp, { r -> if (r == PixelCopy.SUCCESS) frame = bmp }, h)
+                        PixelCopy.request(view, bmp, { r -> if (r == PixelCopy.SUCCESS) { frame = bmp; autoSplit(bmp) } }, h)
                     } catch (_: Exception) {}
                 }
                 h.postDelayed(this, if (online) 50L else 80L)   // ~20 pictures a second for online guests

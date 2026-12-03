@@ -175,6 +175,12 @@ Live games first, sports ordered by what's on now, team colours, scores refreshi
 (hidden for kids), and **Where to watch**: Claude reads your playlist and guide and picks the right channels. Ask
 "how did they score?" and it answers from the play-by-play.
 
+### Event channels and sport mixes
+
+Event channels get a real guide from their names (start time, the matched game, logos, score), an Event info card with
+Kalshi odds and live updates ("Round 5: Tyson knocks out Paul"), and Sports' Where to watch includes them. Sport
+mixes (NFL Mix, Soccer Mix...) play up to 4 games at once: pick a frame for its sound or swap its game.
+
 ## The AI assistant
 
 **Ask** (side menu, or ✨ on phones) is Claude with tools for the whole app. It can:
@@ -233,6 +239,12 @@ link. Anything outside TV Hub (an Android game, a native port) can be shared to 
 6. **People you meet become friends** in one tap: hosts and players from online rooms can be added right there.
 7. **Share your RomM**: one button makes a sign-up link for a friend.
 8. **Minecraft Bedrock** server included in the server bundle, added to Minecraft's server list in one tap.
+
+### Second screen
+
+For DS games a phone or tablet becomes the bottom screen, styled like the console, with touch: the TV shows the top
+screen. Every guest can touch the picture on their phone like a Wii U GamePad, and "Auto" split finds a split-screen
+game's dividing line so each player sees their own part.
 
 ## Watch party
 

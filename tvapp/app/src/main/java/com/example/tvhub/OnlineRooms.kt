@@ -117,6 +117,7 @@ object OnlineRooms {
                         android.os.Handler(android.os.Looper.getMainLooper()).post { Friends.metInGame(m.optString("name"), fid) } }
                     "leave" -> { guestPorts.remove(m.optString("id")); guests = guests - m.optString("id") }
                     "key" -> GameRoom.sink?.invoke(m.getInt("port"), m.getString("key"), m.getBoolean("down"))
+                    "touch" -> GameRoom.touch?.invoke(m.optDouble("x").toFloat(), m.optDouble("y").toFloat(), m.optBoolean("down"))
                 }
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { status = "Online room closed: ${t.message}"; hostedId = null; GameShare.online = false }

@@ -255,7 +255,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private var loadJob: Job? = null
 
     val groups: List<String> by derivedStateOf {
-        listOf("All", "Favorites", "Sports") + (if (MyChannels.all.isNotEmpty()) listOf(MyChannels.GROUP) else emptyList()) + allGroups.filter { it !in hiddenGroups }.let { g ->
+        listOf("All", "Favorites", "Sports") + (if (MyChannels.all.isNotEmpty()) listOf(MyChannels.GROUP) else emptyList()) + listOf(SportMix.GROUP) + allGroups.filter { it !in hiddenGroups }.let { g ->
             if (LangMode.on) g.sortedBy { if (LangMode.isModeGroup(it)) 0 else 1 } else g }
     }
     val groupName: String by derivedStateOf { groups.getOrElse(groupIndex) { "All" } }
@@ -265,6 +265,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             "Favorites" -> channels.filter { it.key in favorites }.distinctBy { it.key }
             "Sports" -> channels.filter { Sports.isSportsChannel(it.name) || Sports.isSportsChannel(it.group) }.distinctBy { it.key }
             MyChannels.GROUP -> MyChannels.asLive()
+            SportMix.GROUP -> SportMix.asLive()
             else -> channels.filter { it.group == groupName }
         }
     }
@@ -420,6 +421,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     fun loadSports() {
         sportsJob?.cancel()
         sportsJob = viewModelScope.launch {
+            // Event channels' guide: today's real games, for logos, scores and start times.
+            launch(Dispatchers.IO) { EventEpg.refresh(); EventEpg.forget(); withContext(Dispatchers.Main) { guideUpdatedAt = System.currentTimeMillis() } }
             val guideEvents = withContext(Dispatchers.Default) { Sports.fromGuide(this@LiveViewModel) }
             sportsEvents = guideEvents
             val key = prefs.sportsDbKey.trim()
@@ -457,6 +460,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     /** This channel's guide: by its tvg-id, or else by its name. */
     fun programmesFor(ch: Channel): List<Programme> {
         MyChannels.defOf(ch)?.let { MyChannels.guideVersion; return MyChannels.guide(it) }
+        if (SportMix.kindOf(ch) != null) return SportMix.guide(ch)
         ch.tvgId?.let { id -> epg[id]?.takeIf { it.isNotEmpty() }?.let { return it } }
         val id = guideIdsByName[normalizeChannelName(ch.name)]
         epg[id]?.takeIf { it.isNotEmpty() }?.let { return it }
@@ -480,16 +484,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Event channels without a guide: what the provider's daily name says is on, shown as today's programme. */
     private val eventCache = HashMap<String, List<Programme>>()
-    private fun eventProgramme(ch: Channel): List<Programme> {
-        val event = EventName.event(ch.name) ?: return emptyList()
-        val day = System.currentTimeMillis() / (6 * HOUR)
-        return synchronized(eventCache) {
-            eventCache.getOrPut(ch.name + day) {
-                val start = day * 6 * HOUR - 6 * HOUR
-                listOf(Programme(ch.tvgId ?: ch.name, event, "From the channel's name (your provider updates it each day).", start, start + 24 * HOUR))
-            }
-        }
-    }
+    private fun eventProgramme(ch: Channel): List<Programme> = EventEpg.programmes(ch)
 
     // ------------------------------------------------------------ Managing the lineup
 
@@ -751,6 +746,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     fun play(ch: Channel, remember: Boolean = true) {
         // Your own channels play in the My Channels player (Plex, YouTube and add-on programmes back to back).
         MyChannels.defOf(ch)?.let { d -> MyChannels.watchFromLive?.invoke(d); return }
+        SportMix.kindOf(ch)?.let { k -> SportMix.open?.invoke(k); return }
         Party.bind(player)
         // Another player for Live TV (only when picked, not on start-up).
         if (remember && ExternalPlayer.forLive) {

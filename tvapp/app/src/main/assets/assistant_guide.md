@@ -122,7 +122,22 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
   the user's playlist and guide (falls back to name matching without an Anthropic key).
 - The scene tool answers "how did they score?" / "what did I miss?" from ESPN's play-by-play for the game on screen.
 
+## Event channels and sport mixes
+- Event channels ("NFL 04: Chiefs vs Bills 8:20 PM ET", "PPV 3 | Tyson vs Paul") get a guide made from their name:
+  "Up next" until the start time in the name, the event (real game title, league, score, team logo when it matches
+  today's ESPN games), then "Event over".
+- 🏟 Event info (Live TV channel bar, on event channels): logos, score, status, TV networks, Kalshi odds, and
+  📰 Live updates (ESPN play-by-play, or Claude searching the web for fights, PPV and other events; needs the AI key).
+- Sports > Where to watch now also lists your event channels matched to the game.
+- Sport mixes (Sports tab row, and the "⊞ Sport Mixes" group in Live TV and the Guide): NFL, College Football, NBA,
+  College Hoops, Baseball, NHL, Soccer or all sports: up to 4 live games at once. OK on a frame gives it the sound;
+  Menu (or ⇄) changes that frame's game or removes it. Each game uses the best channel from your playlist.
+
 ## Games
+- Second screen (DS games): game menu > "📱 Phone as the bottom screen". The TV shows the top screen big; the phone that
+  opens the link shows the bottom screen styled like the console, with touch, plus the buttons. Share play's split
+  options also have "✨ Auto" (finds a split-screen game's dividing line and gives each player their part).
+- Guests can touch the game picture on their phone (touch games); it acts like a Wii U GamePad screen.
 - Games come from the user's RomM server or files and run on built-in libretro cores (Lemuroid builds): NES, SNES,
   Game Boy/Color/Advance, Genesis/Mega Drive, Master System, Game Gear, PlayStation (pcsx_rearmed), N64
   (mupen64plus_next_gles3), PSP (ppsspp), Dreamcast (flycast), GameCube/Wii (dolphin), Saturn (yabasanshiro),
