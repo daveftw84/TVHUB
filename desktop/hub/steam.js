@@ -118,8 +118,15 @@ async function details(appid) {
 
 // ------------------------------------------------------------------------------------- open in Steam
 const ACTIONS = { run: 'rungameid', install: 'install', uninstall: 'uninstall', store: 'store', validate: 'validate' };
-function open(url) {
+async function open(url) {
   if (!tools.WIN) throw new Error('Needs Windows with Steam.');
+  // As a Windows service there's no desktop to open Steam on: the TV Hub window (in your session) does it.
+  if (process.env.TVHUB_SERVICE) {
+    const r = await fetch(`http://127.0.0.1:${+store.get('port', 8793) + 1}/open`, { method: 'POST', headers: { 'X-Admin': store.get('adminToken') }, body: url })
+      .catch(() => null);
+    if (!r || !r.ok) throw new Error('Sign in on the PC and keep TV Hub running in the tray: Steam opens on your desktop through it.');
+    return;
+  }
   return tools.run('cmd.exe', ['/c', 'start', '', url]);
 }
 async function act(action, appid) {
@@ -132,7 +139,17 @@ async function act(action, appid) {
   return open(`steam://${a}/${+appid}`);
 }
 
+/** The game Steam is running right now (Steam writes it to the registry), for "Playing …" on your friends' screens. */
+async function running() {
+  if (!tools.WIN) return null;
+  const out = await tools.run('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'RunningAppID']).catch(() => '');
+  const id = parseInt((/RunningAppID\s+REG_DWORD\s+(0x[0-9a-f]+)/i.exec(out) || [])[1] || '0', 16);
+  if (!id) return null;
+  const g = (await installed()).find((x) => x.appid === id);
+  return { appid: id, name: g ? g.name : 'a Steam game' };
+}
+
 const art = (id) => ({ cover: `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/library_600x900.jpg`, header: `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/header.jpg`,
   hero: `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/library_hero.jpg` });
 
-module.exports = { dir, user, installed, owned, friends, featured, search, details, act, art, vdf };
+module.exports = { running, dir, user, installed, owned, friends, featured, search, details, act, art, vdf };

@@ -662,6 +662,14 @@
   }
  },
  {
+  "section": "Web app for your Wi-Fi",
+  "title": "Host the TV Hub web app",
+  "kind": "switch",
+  "key": "web_app_on",
+  "default": "false",
+  "subtitle": "Anyone on this Wi-Fi opens it in a browser and watches with this device's Plex and live TV, without signing in."
+ },
+ {
   "section": "Languages and auto-play",
   "title": "Subtitles in the Plex player",
   "kind": "choice",

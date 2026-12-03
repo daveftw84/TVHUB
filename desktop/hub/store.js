@@ -33,6 +33,13 @@ function set(k, v) {
   cfg[k] = (typeof v === 'string' && v && SECRET.test(k)) ? { $enc: enc(v) } : v;
   save();
 }
+/** Re-saves every secret with another protection (used when switching to the Windows service). */
+function recrypt(next) {
+  for (const [k, v] of Object.entries(cfg)) if (v && typeof v === 'object' && v.$enc) {
+    try { const plain = dec(v.$enc); cfg[k] = { $enc: next.enc(plain) }; } catch (_) {}
+  }
+  enc = next.enc; dec = next.dec; save();
+}
 /** Settings for the PC screen: secrets show only whether they're set. */
 function publicView() {
   const o = {};
@@ -46,4 +53,4 @@ function dir(...p) { const d = path.join(DIR, ...p); fs.mkdirSync(d, { recursive
 function readJson(name, d) { try { return JSON.parse(fs.readFileSync(path.join(DIR, name), 'utf8')); } catch (_) { return d; } }
 function writeJson(name, v) { fs.mkdirSync(path.dirname(path.join(DIR, name)), { recursive: true }); fs.writeFileSync(path.join(DIR, name), JSON.stringify(v, null, 1)); }
 
-module.exports = { init, get, set, save, publicView, dir, readJson, writeJson, get root() { return DIR; }, get raw() { return cfg; } };
+module.exports = { init, recrypt, get, set, save, publicView, dir, readJson, writeJson, get root() { return DIR; }, get raw() { return cfg; } };

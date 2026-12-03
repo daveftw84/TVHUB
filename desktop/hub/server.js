@@ -13,6 +13,7 @@ const services = require('./services');
 const devices = require('./devices');
 const steam = require('./steam');
 const cores = require('./cores');
+const webapp = require('./webapp');
 
 const PORT = () => +store.get('port', 8793);
 let UI_DIR = path.join(__dirname, '..', 'ui');
@@ -90,11 +91,12 @@ async function handle(req, res) {
   if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }); return res.end(); }
 
   // ---- open to anyone on the network
-  if (u.pathname === '/health' || u.pathname === '/hello') return send(res, 200, { app: 'TV Hub for Windows', name: store.get('hubName', os.hostname()), version: store.get('version', ''), pair: true });
+  if (u.pathname === '/health' || u.pathname === '/hello') return send(res, 200, { app: 'TV Hub for Windows', name: store.get('hubName', os.hostname()), version: store.get('version', ''), pair: true, service: !!process.env.TVHUB_SERVICE });
   if (u.pathname === '/pair' && req.method === 'POST') { try { return send(res, 200, devices.pair(await json(req))); } catch (e) { return send(res, e.code || 400, { error: e.message }); } }
   if (parts[0] === 'ui' || u.pathname === '/') { if (!local(req)) return send(res, 403, { error: 'Open TV Hub for Windows on the PC.' }); return serveFile(res, UI_DIR, parts.slice(1).join('/') || 'index.html'); }
   // Libretro core mirror: any app on your home network (or Tailscale) can use it without pairing.
   if (parts[0] === 'buildbot') { if (!privateIp(req)) return send(res, 403, { error: 'Home network only' }); return cores.serve(req, res, parts, send); }
+  if (await webapp.route(req, res, parts, u, send, json, serveFile, WEB_DIR, privateIp)) return;
   if (parts[0] === 'web') return serveFile(res, WEB_DIR, parts.slice(1).join('/') || 'index.html');
 
   // ---- the PC window
@@ -192,6 +194,7 @@ async function admin(req, res, p, u, q) {
     if (a === 'playlists' && req.method === 'PUT') return ok({ id: devices.savePlaylist(b, await json(req)) });
     if (a === 'playlists' && req.method === 'DELETE') { fs.rmSync(path.join(store.root, 'playlists', b + '.json'), { force: true }); return ok(); }
     if (a === 'steam') {
+      if (b === 'running') return send(res, 200, (await steam.running()) || { none: true });
       if (b === 'user') return send(res, 200, (await steam.user()) || { none: true });
       if (b === 'installed') return ok((await steam.installed()).map((g) => ({ ...g, ...steam.art(g.appid) })));
       if (b === 'owned') return ok((await steam.owned()).map((g) => ({ ...g, ...steam.art(g.appid) })));
@@ -208,12 +211,35 @@ async function admin(req, res, p, u, q) {
       if (b === 'all') return ok(await cores.installAll((await json(req)).arch));
     }
     if (a === 'vpn') return ok(services.vpn());
+    if (a === 'friends-id') {
+      if (!store.get('friendId')) { store.set('friendId', require('crypto').randomBytes(12).toString('hex')); store.set('friendKey', require('crypto').randomBytes(24).toString('hex')); }
+      return ok({ id: store.get('friendId'), key: store.get('friendKey'), name: store.get('hubName', os.hostname()) });
+    }
+    if (a === 'nearby') return ok(await nearby());
     if (a === 'qr') return send(res, 200, await require('qrcode').toString(q('text') || '', { type: 'svg', margin: 1, width: +(q('size') || 220) }), 'image/svg+xml');
     if (a === 'romm-invite') return ok(await services.rommInvite());
     if (a === 'assistant') { const o = await json(req); return ok(await ai.assistant(o.messages || [], TOOLS, runTool)); }
     if (a === 'translate') { const o = await json(req); return ok({ text: await ai.translateSubtitles(o.text, o.to) }); }
     return send(res, 404, { error: 'Not found' });
   } catch (e) { return send(res, 500, { error: e.message }); }
+}
+
+/** Other TV Hubs on this network (TVs and phones answer the same discovery casting apps use), with their friend codes. */
+async function nearby() {
+  const bases = new Set();
+  await new Promise((done) => {
+    const s = dgram.createSocket('udp4');
+    const msg = Buffer.from('M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n');
+    s.on('message', (m) => { const l = /LOCATION:\s*(\S+)/i.exec(String(m)); if (l && l[1].includes('/dlna/desc.xml')) { const u = new URL(l[1]); bases.add(`http://${u.host}`); } });
+    s.on('error', () => done());
+    s.bind(() => { try { s.send(msg, 1900, '239.255.255.250'); s.send(msg, 1900, '239.255.255.250'); } catch (_) {} });
+    setTimeout(() => { try { s.close(); } catch (_) {} done(); }, 2500);
+  });
+  const out = [];
+  await Promise.all([...bases].map(async (b) => {
+    try { const o = await (await fetch(b + '/tvhub', { signal: AbortSignal.timeout(1500) })).json(); if (o.app === 'TV Hub') out.push({ name: o.name, base: b, fid: o.fid || null, code: o.code || null, playing: o.game || null }); } catch (_) {}
+  }));
+  return out;
 }
 
 let server = null, udp = null;
@@ -227,7 +253,7 @@ function start(opts = {}) {
   server.listen(PORT(), '0.0.0.0');
   // TVs on the same network find this PC by sending "TVHUB?" to UDP port 8793.
   udp = dgram.createSocket({ type: 'udp4', reuseAddr: true });
-  udp.on('message', (m, r) => { if (String(m).startsWith('TVHUB?')) udp.send(JSON.stringify({ app: 'TV Hub for Windows', name: store.get('hubName', os.hostname()), port: PORT() }), r.port, r.address); });
+  udp.on('message', (m, r) => { if (String(m).startsWith('TVHUB?')) udp.send(JSON.stringify({ app: 'TV Hub for Windows', name: store.get('hubName', os.hostname()), port: PORT(), fid: store.get('friendId') || null, code: store.get('friendCode') || null }), r.port, r.address); });
   udp.on('error', () => {});
   udp.bind(PORT());
   services.startBuiltins(SERVER_DIR);

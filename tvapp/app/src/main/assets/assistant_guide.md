@@ -139,6 +139,25 @@ everything to that brand. Leaving needs the exit PIN. Parents can see what kids 
   its VPN address (pair with the Tailscale 100.x address from outside). On the TV: Settings > VPN lists VPN apps to
   open or install.
 
+## Friends
+- Friends (TV side menu, the 🧑‍🤝‍🧑 button on phones, Friends on the PC): one list across TVs, phones and TV Hub for
+  Windows, kept by the lobby / game server. Add people by friend code (like K7QX-2MPD), a QR code or an invite link
+  sent with WhatsApp, Telegram, Discord, Messenger, SMS etc. (opening the link makes you friends at once), TV Hubs on
+  the same Wi-Fi ("On your Wi-Fi"), or people from online games (the host's card in Games > Online games, and players
+  who joined your room). Requests need accepting.
+- Friends see what you're doing: watching (title), playing (game, and a Join button when you host an online room),
+  or in a watch party (Join). Invite an online friend to your party or game from Friends; they get a pop-up.
+  The assistant's friends tool lists them, adds codes, shares the invite, invites by name or joins them.
+- TV Hub can't read contacts or friend lists from WhatsApp, Discord, Instagram etc.; "add from other apps" means
+  sending your invite link through them.
+
+## Web app for your Wi-Fi
+- TV Hub for Windows › Web app, or on a TV/phone Settings > Network > Web app: anyone on the Wi-Fi opens
+  http://<device>/app (QR shown) in a browser and watches without signing in, using that device's Plex and live TV
+  (and requests, from the PC). Optional PIN. The Plex token stays on the hosting device; streams pass through it.
+- TV Hub for Windows can run as a Windows service (Settings › Run as a Windows service): the hub starts with the PC
+  before anyone signs in and restarts by itself; starting Steam games still needs the user signed in with TV Hub in the tray.
+
 ## Watch party and invites
 - Watch party (up to 3 people, including you): Party in the side menu (TV) or the 👥 button (phone); Start, then
   Invite. Everyone plays it from their own source (shared Plex, their channel list, YouTube, a link) and TV Hub keeps

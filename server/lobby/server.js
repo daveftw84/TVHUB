@@ -7,7 +7,8 @@
 //   WS   /join?...         a player: gets frames and their player number, sends buttons
 //   GET  /play?room=ID     the browser controller
 //   WS   /party?...        watch parties (up to 3 people): what's playing, play/pause/seek, chat and reactions
-//   GET  /i?...            an invite page (party, game room or RomM) that opens TV Hub, or says how to get it
+//   GET  /i?...            an invite page (party, game room, RomM or friend) that opens TV Hub, or says how to get it
+//   WS   /me?id&key&name   friends: friend codes, requests, invites and what friends are watching or playing
 const http = require("http");
 const crypto = require("crypto");
 const fs = require("fs");
@@ -21,9 +22,10 @@ const rooms = new Map(); // id -> room
 function hash(pw, salt) { return crypto.scryptSync(pw, salt, 32).toString("hex"); }
 function newId() { return crypto.randomBytes(4).toString("hex").toUpperCase(); }
 function publicRoom(r) {
-  return { id: r.id, game: r.game, console: r.console, host: r.host, players: r.players.size, max: r.max,
-    locked: !!r.pwHash, split: r.split, since: r.since };
+  return { id: r.id, game: r.game, console: r.console, host: r.host, hostFid: r.fid || null, players: r.players.size, max: r.max,
+    locked: !!r.pwHash, split: r.split, since: r.since, people: [...r.players.values()].map(p => ({ name: p.name, fid: p.fid || null })) };
 }
+const fidOf = q => /^[a-f0-9]{16,40}$/.test(q.get("fid") || "") ? q.get("fid") : null;
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
@@ -41,7 +43,7 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });
 server.on("upgrade", (req, socket, head) => {
   const url = new URL(req.url, "http://x");
-  const route = { "/host": onHost, "/join": onJoin, "/party": onParty }[url.pathname];
+  const route = { "/host": onHost, "/join": onJoin, "/party": onParty, "/me": onMe }[url.pathname];
   if (!route) return socket.destroy();
   wss.handleUpgrade(req, socket, head, ws => route(ws, url.searchParams));
 });
@@ -54,7 +56,7 @@ function onHost(ws, q) {
     id: newId(), ws, game: (q.get("game") || "A game").slice(0, 80), console: (q.get("console") || "").slice(0, 40),
     host: (q.get("name") || "TV Hub").slice(0, 40), max: Math.min(Number(q.get("max") || 4), 4),
     reserved: Math.min(Number(q.get("reserved") || 1), 3), split: q.get("split") || "full",
-    salt, pwHash: pw ? hash(pw, salt) : null, players: new Map(), since: Date.now(),
+    salt, pwHash: pw ? hash(pw, salt) : null, players: new Map(), since: Date.now(), fid: fidOf(q),
   };
   rooms.set(r.id, r);
   ws.send(JSON.stringify({ type: "room", id: r.id }));
@@ -78,9 +80,10 @@ function onJoin(ws, q) {
   if (port < 0) return ws.close(4005, "The game is full");
   const id = crypto.randomBytes(6).toString("hex");
   const name = (q.get("name") || "Player").slice(0, 20);
-  r.players.set(id, { ws, port, name });
-  ws.send(JSON.stringify({ type: "joined", player: port + 1, game: r.game, host: r.host, split: r.split }));
-  r.ws.send(JSON.stringify({ type: "join", id, port, name }));
+  const fid = fidOf(q);
+  r.players.set(id, { ws, port, name, fid });
+  ws.send(JSON.stringify({ type: "joined", player: port + 1, game: r.game, host: r.host, hostFid: r.fid || null, split: r.split }));
+  r.ws.send(JSON.stringify({ type: "join", id, port, name, fid }));
   ws.on("message", data => {
     try {
       const m = JSON.parse(data.toString());
@@ -148,7 +151,8 @@ function invitePage(q) {
   const kind = q.get("k") || "party";
   const deep = "tvhub://" + kind + "?" + q.toString();
   const what = kind === "party" ? `a watch party${q.get("t") ? ": <b>" + escHtml(q.get("t")) + "</b>" : ""} (code <b>${escHtml(q.get("code"))}</b>)`
-    : kind === "game" ? `a game${q.get("t") ? ": <b>" + escHtml(q.get("t")) + "</b>" : ""}` : "their game library (RomM)";
+    : kind === "game" ? `a game${q.get("t") ? ": <b>" + escHtml(q.get("t")) + "</b>" : ""}`
+    : kind === "friend" ? `be friends on TV Hub (friend code <b>${escHtml(q.get("code"))}</b>)` : "their game library (RomM)";
   const extra = kind === "game" && q.get("room") ? `<p><a href="/play?room=${encodeURIComponent(q.get("room"))}">Play in this browser instead</a> (phone as controller)</p>` : "";
   const romm = kind === "romm" && q.get("url") ? `<p><a class="b" href="${escHtml(q.get("url"))}">Create your RomM account</a></p>` : "";
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TV Hub invite</title>
@@ -157,7 +161,116 @@ a.b{display:inline-block;background:#e5a00d;color:#111;padding:12px 20px;border-
 <main><h1>📺 TV Hub</h1><p>${escHtml(q.get("from") || "A friend")} invited you to ${what}.</p>${romm}
 <p><a class="b" href="${escHtml(deep)}">Open in TV Hub</a></p>${extra}
 <p>No TV Hub yet? <a href="${APK}">Get it for Android TV, Fire TV or phones</a>, then open this link again.
-On a TV: open TV Hub › Watch party (or Games) › Join, and type the code.</p></main>`;
+On a TV: open TV Hub › ${kind === "friend" ? "Friends › Add, and type the friend code" : "Watch party (or Games) › Join, and type the code"}.</p></main>`;
+}
+
+// ------------------------------------------------------------------------------------------------ friends
+// Each TV Hub (TV, phone, PC) has a private id + key it made itself, and a friend code others can type. Friendships
+// need both sides: a request is accepted, or the friend link/QR you made (which pre-approves whoever opens it).
+// Only friends see what you're doing ("Watching Dune", "Playing Mario Kart 64 · room AB12CD34", "In a watch party").
+//   in:  {type:"status", activity} {type:"add", code|id, tok?} {type:"accept"|"decline"|"remove", id} {type:"link"}
+//        {type:"invite", id, what:{kind:"party"|"game"|"romm", code, room, server, title, url}} {type:"name", name}
+//   out: {type:"me", code, friends, requests} {type:"presence", id, online, activity} {type:"request", from}
+//        {type:"friend", friend} {type:"removed", id} {type:"link", tok, code} {type:"invite", from, what} {type:"error", text}
+const DATA = process.env.DATA || __dirname + "/data";
+const USERS_FILE = DATA + "/friends.json";
+let users = {};
+try { users = JSON.parse(fs.readFileSync(USERS_FILE, "utf8")); } catch (_) {}
+let saveTimer = null;
+function saveUsers() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(USERS_FILE + ".tmp", JSON.stringify(users)); fs.renameSync(USERS_FILE + ".tmp", USERS_FILE); } catch (e) { console.error("save", e.message); } }, 1000);
+}
+const online = new Map(); // id -> { sockets:Set, activity, app }
+const ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function friendCode() {
+  const taken = new Set(Object.values(users).map(u => u.code));
+  let c; do { c = [...crypto.randomBytes(8)].map(b => ALPH[b % ALPH.length]).join(""); c = c.slice(0, 4) + "-" + c.slice(4); } while (taken.has(c));
+  return c;
+}
+const byCode = c => { c = String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); return Object.keys(users).find(id => users[id].code.replace("-", "") === c); };
+function card(id) {
+  const u = users[id], o = online.get(id);
+  return { id, name: u.name, code: u.code, online: !!o, activity: o ? o.activity : null, app: o ? o.app : null, seen: u.seen || 0 };
+}
+function push(id, msg) { const o = online.get(id); if (!o) return; const t = JSON.stringify(msg); for (const w of o.sockets) if (w.readyState === 1) w.send(t); }
+function toFriends(id, msg) { for (const f of users[id].friends) push(f, msg); }
+function befriend(a, b) {
+  if (a === b) return;
+  for (const [x, y] of [[a, b], [b, a]]) {
+    const u = users[x];
+    if (!u.friends.includes(y)) u.friends.push(y);
+    u.requests = u.requests.filter(r => r !== y);
+    if (u.friends.length > 300) u.friends.shift();
+    push(x, { type: "friend", friend: card(y) });
+  }
+  saveUsers();
+}
+function snapshot(id) {
+  const u = users[id];
+  return { type: "me", id, code: u.code, name: u.name, friends: u.friends.filter(f => users[f]).map(card), requests: u.requests.filter(f => users[f]).map(f => ({ id: f, name: users[f].name, code: users[f].code })) };
+}
+
+function onMe(ws, q) {
+  const id = q.get("id") || "", key = q.get("key") || "";
+  if (!/^[a-f0-9]{16,40}$/.test(id) || key.length < 16) return ws.close(4002, "Bad identity");
+  const keyHash = crypto.createHash("sha256").update(key).digest("hex");
+  let u = users[id];
+  if (!u) {
+    if (Object.keys(users).length > 200000) return ws.close(4000, "Full");
+    u = users[id] = { keyHash, name: "", code: friendCode(), friends: [], requests: [], links: {}, since: Date.now() };
+  } else if (u.keyHash !== keyHash) return ws.close(4003, "Wrong key for this TV Hub");
+  u.name = (q.get("name") || u.name || "TV Hub").slice(0, 32);
+  const wasOnline = online.has(id);
+  const o = online.get(id) || { sockets: new Set(), activity: null, app: null };
+  o.sockets.add(ws); o.app = (q.get("app") || o.app || "").slice(0, 20);
+  online.set(id, o);
+  saveUsers();
+  ws.send(JSON.stringify(snapshot(id)));
+  if (!wasOnline) toFriends(id, { type: "presence", id, name: u.name, online: true, activity: o.activity, app: o.app });
+  const err = text => ws.send(JSON.stringify({ type: "error", text }));
+  ws.on("message", data => {
+    let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
+    if (m.type === "status") {
+      o.activity = m.activity && typeof m.activity === "object" ? JSON.parse(JSON.stringify(m.activity).slice(0, 1000)) : null;
+      toFriends(id, { type: "presence", id, name: u.name, online: true, activity: o.activity, app: o.app });
+    } else if (m.type === "name" && typeof m.name === "string") {
+      u.name = m.name.slice(0, 32); saveUsers();
+    } else if (m.type === "link") {
+      const tok = crypto.randomBytes(6).toString("hex");
+      const now = Date.now();
+      for (const [t, exp] of Object.entries(u.links)) if (exp < now) delete u.links[t];
+      u.links[tok] = now + 14 * 86400e3; saveUsers();
+      ws.send(JSON.stringify({ type: "link", tok, code: u.code }));
+    } else if (m.type === "add") {
+      const to = m.id && users[m.id] ? m.id : byCode(m.code);
+      if (!to) return err("No one has that friend code.");
+      if (to === id) return err("That's your own code.");
+      const t = users[to];
+      if (u.friends.includes(to)) return err(t.name + " is already your friend.");
+      if (m.tok && t.links[m.tok] > Date.now()) return befriend(id, to);       // their invite link: no waiting
+      if (u.requests.includes(to)) return befriend(id, to);                   // they asked you already
+      if (!t.requests.includes(id)) { t.requests.push(id); if (t.requests.length > 100) t.requests.shift(); saveUsers(); }
+      push(to, { type: "request", from: { id, name: u.name, code: u.code } });
+      ws.send(JSON.stringify({ type: "sent", to: { id: to, name: t.name } }));
+    } else if (m.type === "accept" && u.requests.includes(m.id) && users[m.id]) {
+      befriend(id, m.id);
+    } else if (m.type === "decline") {
+      u.requests = u.requests.filter(r => r !== m.id); saveUsers(); ws.send(JSON.stringify(snapshot(id)));
+    } else if (m.type === "remove" && users[m.id]) {
+      u.friends = u.friends.filter(f => f !== m.id); users[m.id].friends = users[m.id].friends.filter(f => f !== id); saveUsers();
+      ws.send(JSON.stringify({ type: "removed", id: m.id })); push(m.id, { type: "removed", id });
+    } else if (m.type === "invite" && users[m.id]) {
+      if (!u.friends.includes(m.id)) return err("You can only invite friends this way.");
+      if (!online.has(m.id)) return err(users[m.id].name + " isn't online. Send the invite by message instead.");
+      push(m.id, { type: "invite", from: { id, name: u.name }, what: JSON.parse(JSON.stringify(m.what || {}).slice(0, 2000)) });
+      ws.send(JSON.stringify({ type: "invited", to: users[m.id].name }));
+    }
+  });
+  ws.on("close", () => {
+    o.sockets.delete(ws);
+    if (!o.sockets.size) { online.delete(id); u.seen = Date.now(); saveUsers(); toFriends(id, { type: "presence", id, name: u.name, online: false, activity: null }); }
+  });
 }
 
 // Keep connections alive through proxies.

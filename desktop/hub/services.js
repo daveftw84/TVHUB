@@ -288,7 +288,7 @@ function startBuiltins(base) {
       PLEX_TOKEN: store.get('plexToken'), TRAKT_CLIENT_ID: store.get('traktClientId', ''), OPENSUBTITLES_API_KEY: store.get('opensubtitlesKey', ''),
       OPENSUBTITLES_USER: store.get('opensubtitlesUser', ''), OPENSUBTITLES_PASS: store.get('opensubtitlesPass', ''), SUBDL_API_KEY: store.get('subdlKey', '') });
   } else stopChild('catalog');
-  if (store.get('lobbyOn', true)) startChild('lobby', path.join(base, 'lobby', 'server.js'), { PORT: '8790' }); else stopChild('lobby');
+  if (store.get('lobbyOn', true)) startChild('lobby', path.join(base, 'lobby', 'server.js'), { PORT: '8790', DATA: store.dir('lobby') }); else stopChild('lobby');
 }
 
 function lanIp() {

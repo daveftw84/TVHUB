@@ -5,4 +5,5 @@ contextBridge.exposeInMainWorld('desktop', {
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   openPath: (p) => ipcRenderer.invoke('open-path', p),
   gpu: () => ipcRenderer.invoke('gpu'),
+  service: (action) => ipcRenderer.invoke('service', action),
 });

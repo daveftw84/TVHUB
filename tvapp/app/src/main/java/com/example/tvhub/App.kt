@@ -152,6 +152,9 @@ fun App() {
                 Assistant.actions = assistantActions(ctx, vm, plex, tube,
                     go = { screen -> Tab.values().firstOrNull { it.name.equals(screen, true) }?.let { if (it == Tab.LIVE) phonePlayer = !tv; tab = it } },
                     onParty = { Assistant.open = false; partyScreen = true })
+                // The web app this device can host for its Wi-Fi uses this device's Plex and channel list.
+                WebHost.plex = { plex.server }
+                WebHost.channels = { vm.allChannels }
                 // Watch party: what's playing here, and how to play what a friend put on.
                 Party.whatsOn = {
                     plex.playing?.let { it0 ->
@@ -328,7 +331,8 @@ fun App() {
                 Row(Modifier.fillMaxSize()) {
                     TvSideMenu(
                         (if (Profiles.kids) emptyList() else listOf(SideItem("Ask", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFB388FF), Assistant.open) { Assistant.open = true },
-                            SideItem(if (Party.active) "Party ${Party.members.size}/${Party.MAX}" else "Party", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFF80AB), Party.panel) { Party.panel = true })) +
+                            SideItem(if (Party.active) "Party ${Party.members.size}/${Party.MAX}" else "Party", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFF80AB), Party.panel) { Party.panel = true },
+                            SideItem(Friends.friends.count { it.online }.let { if (it > 0) "Friends · $it online" else "Friends" }, HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFF80CBC4), Friends.panel) { Friends.panel = true })) +
                         Tab.values().filter { !Profiles.blocks(it.name) }.map { t -> SideItem(t.label, t.icon, tabColor(t.name), tab == t) { tab = t } })
                     body(Modifier.weight(1f).fillMaxHeight())
                 }
@@ -352,6 +356,8 @@ fun App() {
                             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 152.dp)) { Text("✨") }
                         if (!Profiles.kids) androidx.compose.material3.SmallFloatingActionButton(onClick = { Party.panel = true },
                             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 208.dp)) { Text("👥") }
+                        if (!Profiles.kids) androidx.compose.material3.SmallFloatingActionButton(onClick = { Friends.panel = true },
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 264.dp)) { Text(if (Friends.requests.isNotEmpty()) "🧑‍🤝‍🧑•" else "🧑‍🤝‍🧑") }
                     }
                     if (tvControl) {
                         androidx.activity.compose.BackHandler { tvControl = false }
@@ -391,6 +397,7 @@ fun App() {
             if (partyScreen) PartyScreen { partyScreen = false }
             if (Assistant.open && !Profiles.kids) AssistantPanel()
             PartyPanel()
+            if (!Profiles.kids) FriendsPanel()
             InviteDialog()
             Box(Modifier.fillMaxSize()) { PartyBadge() }
             var picking by remember { mutableStateOf(Profiles.askAtStart && !Profiles.chosen) }

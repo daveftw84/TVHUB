@@ -1,6 +1,8 @@
 // TV Hub for the web: your Plex libraries, Netflix-style, in any browser (iPhone, iPad, Mac, PC,
 // Samsung and LG TV browsers). Every viewer signs in with their own Plex account; Plex decides what
 // they can see and play.
+// Hub mode: when TV Hub for Windows (or a TV running TV Hub) hosts this page at http://<it>:port/app, nobody signs in:
+// it uses that device's Plex and playlists through /webapp, and adds Live TV and Requests.
 "use strict";
 
 const PRODUCT = "TV Hub";
@@ -15,6 +17,7 @@ store.set("client", clientId);
 let token = store.get("token");
 let server = null;          // { name, uri, token }
 let libraries = [];
+let hub = null;             // the hosting PC / TV's /webapp/config, in hub mode
 
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3500); }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
@@ -87,7 +90,71 @@ async function pickServer() {
 
 // ---------------------------------------------------------------- Pages
 
+async function hubStart() {
+  try { const r = await fetch("/webapp/config"); if (!r.ok) return false; hub = await r.json(); if (!hub.hub) { hub = null; return false; } } catch (_) { return false; }
+  if (hub.pin) {
+    view.innerHTML = `<div class="center"><div><h1>${esc(hub.name)}</h1><p>Type the PIN for this TV Hub.</p>
+      <p><input id="pin" type="password" inputmode="numeric" style="font-size:22px;padding:10px;border-radius:10px;width:180px"></p><button class="btn" id="pinGo">Open</button></div></div>`;
+    const go = async () => { const r = await fetch("/webapp/login", { method: "POST", body: JSON.stringify({ pin: $("#pin").value }) }); if (r.ok) start(); else toast("Wrong PIN"); };
+    $("#pinGo").onclick = go; $("#pin").onkeydown = e => e.key === "Enter" && go(); $("#pin").focus();
+    return true;
+  }
+  $("#userBtn").textContent = (hub.name || "T").slice(0, 1).toUpperCase(); $("#userBtn").title = hub.name;
+  $("#searchBtn").hidden = !hub.plex;
+  if (hub.plex) {
+    server = { name: hub.name, uri: location.origin + "/webapp/plex", token: "hub" };
+    try { libraries = ((await pms("/library/sections")).Directory || []).filter(d => d.type === "movie" || d.type === "show"); }
+    catch (e) { hub.plex = false; toast("Plex: " + e.message); }
+  }
+  if (!hub.plex && !location.hash && hub.live.length) location.hash = "#live/" + hub.live[0].id;
+  renderPills(); route();
+  return true;
+}
+
+async function liveTv(id) {
+  const chs = await (await fetch("/webapp/live/" + encodeURIComponent(id))).json();
+  if (!Array.isArray(chs)) throw new Error(chs.error || "No channels");
+  const groups = [...new Set(chs.map(c => c.group).filter(Boolean))];
+  const draw = g => {
+    $("#grid").innerHTML = chs.filter(c => !g || c.group === g).map(c => `<button class="card chan" data-ch="${c.n}" data-kind="${c.kind}">
+      <div class="art" style="background-image:url('${esc(c.logo)}');background-size:contain;background-repeat:no-repeat;background-position:center"></div><div class="t">${esc(c.name)}</div><div class="s">${esc(c.group || "")}</div></button>`).join("");
+    $("#grid").querySelectorAll("[data-ch]").forEach(b => b.onclick = () => playLive(id, +b.dataset.ch, b.dataset.kind, b.querySelector(".t").textContent));
+  };
+  view.innerHTML = `<section class="row"><h2>Live TV</h2><div class="strip">${["", ...groups].map(g => `<button class="pill" data-g="${esc(g)}">${esc(g || "All")}</button>`).join("")}</div></section><div class="grid" id="grid"></div>`;
+  view.querySelectorAll("[data-g]").forEach(b => b.onclick = () => draw(b.dataset.g));
+  draw(""); focusFirst();
+}
+let ts = null;
+function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+async function playLive(id, n, kind, title) {
+  const src = `/webapp/ch/${encodeURIComponent(id)}/${n}`;
+  const v = $("#video"); closePlayer(); $("#player").hidden = false; document.title = title + " · TV Hub";
+  if (kind === "hls" && v.canPlayType("application/vnd.apple.mpegurl")) v.src = src;
+  else if (kind === "hls" && window.Hls && Hls.isSupported()) { hls = new Hls(); hls.loadSource(src); hls.attachMedia(v); }
+  else if (kind === "ts") {
+    if (!window.mpegts) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/mpegts.js/1.7.3/mpegts.min.js").catch(() => {});
+    if (window.mpegts && mpegts.isSupported()) { ts = mpegts.createPlayer({ type: "mpegts", isLive: true, url: location.origin + src }); ts.attachMediaElement(v); ts.load(); }
+    else v.src = src;
+  } else v.src = src;
+  v.play().catch(() => {}); v.focus();
+}
+
+async function requestPage() {
+  view.innerHTML = `<div class="center"><div><h1>Request a movie or show</h1><p class="meta">It's added to ${esc(hub.name)}'s downloads (Radarr / Sonarr) and shows up in Plex when it's ready.</p>
+    <p><select id="rqType" class="pill"><option value="movie">Movie</option><option value="show">TV show</option></select>
+    <input id="rqTitle" placeholder="Title" style="font-size:18px;padding:9px;border-radius:10px"> <input id="rqYear" placeholder="Year" inputmode="numeric" style="width:90px;font-size:18px;padding:9px;border-radius:10px"></p>
+    <button class="btn" id="rqGo">Request</button><p id="rqOut" class="meta"></p></div></div>`;
+  $("#rqGo").onclick = async () => {
+    $("#rqOut").textContent = "Asking…";
+    const r = await fetch("/webapp/request", { method: "POST", body: JSON.stringify({ type: $("#rqType").value, title: $("#rqTitle").value.trim(), year: +$("#rqYear").value || undefined }) });
+    const o = await r.json().catch(() => ({}));
+    $("#rqOut").textContent = r.ok ? "Requested: " + (o.title || $("#rqTitle").value) + (o.year ? " (" + o.year + ")" : "") : (o.error || "Didn't work");
+  };
+}
+
 async function start() {
+  if (!hub && await hubStart()) return;
+  if (hub) return hubStart();
   if (!token) return signIn();
   view.innerHTML = `<div class="center"><p>Connecting to your Plex server…</p></div>`;
   try {
@@ -104,8 +171,10 @@ async function start() {
 
 function renderPills() {
   const here = location.hash || "#home";
-  $("#pills").innerHTML = [`<button class="pill ${here === "#home" ? "on" : ""}" data-go="#home">Home</button>`]
-    .concat(libraries.map(l => `<button class="pill ${here === "#lib/" + l.key ? "on" : ""}" data-go="#lib/${l.key}">${esc(l.title)}</button>`)).join("");
+  const pill = (go, t) => `<button class="pill ${here === go ? "on" : ""}" data-go="${go}">${esc(t)}</button>`;
+  $("#pills").innerHTML = (server ? [pill("#home", "Home")].concat(libraries.map(l => pill("#lib/" + l.key, l.title))) : [])
+    .concat(hub ? hub.live.map(p => pill("#live/" + p.id, hub.live.length > 1 ? "📺 " + p.name : "📺 Live TV")) : [])
+    .concat(hub && hub.requests ? [pill("#request", "➕ Request")] : []).join("");
 }
 
 function card(m, wide = false) {
@@ -224,6 +293,7 @@ async function play(key, fromStart = false) {
 function closePlayer() {
   const v = $("#video"); v.pause();
   if (hls) { hls.destroy(); hls = null; }
+  if (ts) { ts.destroy(); ts = null; }
   v.removeAttribute("src"); v.load();
   clearInterval(timeline);
   $("#player").hidden = true;
@@ -240,9 +310,12 @@ function route() {
   if (h.startsWith("#lib/")) return done(library(h.slice(5)));
   if (h.startsWith("#item/")) return done(detail(h.slice(6)));
   if (h === "#search") return done(search());
+  if (h.startsWith("#live/")) return done(liveTv(decodeURIComponent(h.slice(6))));
+  if (h === "#request" && hub) return done(requestPage());
+  if (!server) return;
   return done(home());
 }
-window.addEventListener("hashchange", () => token && server && route());
+window.addEventListener("hashchange", () => ((token && server) || hub) && route());
 
 document.addEventListener("click", e => {
   const el = e.target.closest("[data-go],[data-key],[data-play]");
@@ -255,7 +328,7 @@ document.addEventListener("click", e => {
   }
 });
 $("#searchBtn").onclick = () => location.hash = "#search";
-$("#userBtn").onclick = () => { if (confirm("Sign out of Plex on this browser?")) signOut(); };
+$("#userBtn").onclick = () => { if (hub) return toast("This is " + hub.name + "'s TV Hub: no sign-in needed."); if (confirm("Sign out of Plex on this browser?")) signOut(); };
 $("#closePlayer").onclick = closePlayer;
 
 function focusables() { return [...document.querySelectorAll("button:not([hidden]),a[href],input")].filter(el => el.offsetParent !== null && !el.closest("[hidden]")); }

@@ -1,7 +1,7 @@
 {
   "name": "tvhub-windows",
   "productName": "TV Hub",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "TV Hub for Windows: the full TV Hub on your PC, and the hub that does AI, dubbing, translation, sharing, backups and server setup for every TV Hub at home.",
   "main": "main.js",
   "author": "TV Hub",

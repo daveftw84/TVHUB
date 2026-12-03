@@ -66,8 +66,11 @@ object PcHub {
         }
 
     /** Finds TV Hub for Windows on this network (a UDP question every hub answers). */
-    fun discover(): List<Pair<String, String>> {
-        val found = LinkedHashMap<String, String>()
+    fun discover(): List<Pair<String, String>> = discoverFull().map { it.optString("addr") to it.optString("name", "PC") }
+
+    /** Every hub's full answer (name, port, friend id and code), with its address in "addr". */
+    fun discoverFull(): List<JSONObject> {
+        val found = LinkedHashMap<String, JSONObject>()
         runCatching {
             DatagramSocket().use { s ->
                 s.broadcast = true; s.soTimeout = 1500
@@ -79,11 +82,12 @@ object PcHub {
                     val p = DatagramPacket(buf, buf.size)
                     runCatching { s.receive(p) }.getOrNull() ?: break
                     val o = runCatching { JSONObject(String(p.data, 0, p.length)) }.getOrNull() ?: continue
-                    found["${p.address.hostAddress}:${o.optInt("port", 8793)}"] = o.optString("name", "PC")
+                    val addr = "${p.address.hostAddress}:${o.optInt("port", 8793)}"
+                    found[addr] = o.put("addr", addr)
                 }
             }
         }
-        return found.map { it.key to it.value }
+        return found.values.toList()
     }
 
     fun pair(address: String, code: String) {

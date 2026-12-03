@@ -327,6 +327,7 @@ fun NetworkSettings() {
         }
     }
     PcHubSettings()
+    WebHostSettings()
 }
 
 @Composable

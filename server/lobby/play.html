@@ -18,7 +18,7 @@ canvas{position:absolute;top:28px;left:50%;transform:translateX(-50%);max-width:
 const q=new URLSearchParams(location.search);const room=(q.get('room')||'').toUpperCase();let ws=null,player=0,split='full';
 fetch('/rooms').then(r=>r.json()).then(l=>{const r=l.find(x=>x.id===room);document.getElementById('what').textContent=r?(r.game+' · hosted by '+r.host+' · '+r.players+'/'+r.max+' players'+(r.locked?' · 🔒':'')):'This room isn\'t open.';if(r&&!r.locked)document.getElementById('pw').style.display='none'});
 function join(){const proto=location.protocol==='https:'?'wss':'ws';
-ws=new WebSocket(proto+'://'+location.host+'/join?room='+room+'&name='+encodeURIComponent(document.getElementById('name').value||'Player')+'&password='+encodeURIComponent(document.getElementById('pw').value));
+ws=new WebSocket(proto+'://'+location.host+'/join?room='+room+'&name='+encodeURIComponent(document.getElementById('name').value||'Player')+'&password='+encodeURIComponent(document.getElementById('pw').value)+(new URLSearchParams(location.search).get('fid')?'&fid='+encodeURIComponent(new URLSearchParams(location.search).get('fid')):''));
 ws.binaryType='blob';
 ws.onmessage=async e=>{if(typeof e.data==='string'){const m=JSON.parse(e.data);if(m.type==='joined'){player=m.player;split=m.split;
 document.getElementById('join').style.display='none';document.getElementById('pad').style.display='block';

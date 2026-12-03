@@ -1061,6 +1061,8 @@ private fun GamesHome(vm: GamesViewModel, onGame: (Game) -> Unit) {
                             Text(r.game, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                             Text("${r.host} · ${r.players + 1}/${r.max} players" + if (r.locked) " · 🔒" else "", style = MaterialTheme.typography.bodySmall)
                             Text(if (r.players + 1 >= r.max) "Full" else "Join now", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                            if (r.hostFid != null && !Friends.isFriend(r.hostFid))
+                                TextButton(onClick = { Friends.start(ctx); Friends.addId(r.hostFid) }, modifier = Modifier.focusRing(ButtonShape)) { Text("+ Add ${r.host} as a friend") }
                         }
                     }
                     // Minecraft on your server (survival, PvP).

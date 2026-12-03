@@ -154,6 +154,7 @@ object Party {
                 val base = uri.getQueryParameter("server")?.takeIf { it.isNotBlank() } ?: OnlineRooms.server(ctx)
                 CloudWebActivity.open(ctx, "$base/play?room=$room", xcloud = false)
             }
+            "friend" -> uri.getQueryParameter("code")?.let { c -> Friends.start(ctx); Friends.addCode(c, uri.getQueryParameter("tok")); Friends.panel = true }
             "romm" -> uri.getQueryParameter("url")?.let { u -> runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
         }
         return true

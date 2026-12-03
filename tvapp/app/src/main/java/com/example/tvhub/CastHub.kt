@@ -74,6 +74,7 @@ object CastHub {
     fun start(ctx: Context) {
         if (running) return
         app = ctx.applicationContext
+        WebHost.app = app
         for (p in FIRST_PORT..FIRST_PORT + 9) {
             val s = try { ServerSocket(p) } catch (_: Exception) { continue }
             port = p
@@ -96,7 +97,7 @@ object CastHub {
 
     // ------------------------------------------------------------ HTTP
 
-    private class Req(val method: String, val path: String, val query: Map<String, String>, val headers: Map<String, String>, val body: String)
+    private class Req(val method: String, val path: String, val query: Map<String, String>, val headers: Map<String, String>, val body: String, val rawQuery: String = "")
 
     private fun readReq(input: InputStream): Req? {
         val buf = BufferedInputStream(input)
@@ -134,7 +135,7 @@ object CastHub {
         val query = full.substringAfter('?', "").split('&').filter { it.contains('=') }.associate {
             java.net.URLDecoder.decode(it.substringBefore('='), "UTF-8") to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8")
         }
-        return Req(parts[0].uppercase(), path, query, headers, out.toString("UTF-8"))
+        return Req(parts[0].uppercase(), path, query, headers, out.toString("UTF-8"), full.substringAfter('?', ""))
     }
 
     private fun send(out: OutputStream, status: String, type: String, body: String, extra: Map<String, String> = emptyMap()) {
@@ -200,7 +201,8 @@ object CastHub {
             r.method == "OPTIONS" -> send(out, "204 No Content", "text/plain", "",
                 mapOf("Access-Control-Allow-Methods" to "GET, POST", "Access-Control-Allow-Headers" to "Content-Type"))
             r.path == "/tvhub" -> json(out, JSONObject().put("app", "TV Hub").put("name", deviceName).put("port", port)
-                .put("room", GameRoom.code ?: JSONObject.NULL).put("game", GameRoom.title ?: JSONObject.NULL))
+                .put("room", GameRoom.code ?: JSONObject.NULL).put("game", GameRoom.title ?: SceneContext.game ?: JSONObject.NULL)
+                .put("fid", Friends.myId).put("code", Friends.code ?: JSONObject.NULL))
             r.path == "/cast" && r.method == "POST" -> {
                 val o = JSONObject(r.body.ifEmpty { "{}" })
                 val req = CastRequest(o.optString("type", "video"), o.optString("url"), o.optString("title"), o.optLong("startMs"),
@@ -228,6 +230,8 @@ object CastHub {
                 json(out, JSONObject().put("ok", true))
             }
             r.path.startsWith("/dlna/") -> dlna(r, out)
+            // The TV Hub web app for this Wi-Fi (WebHost), when it's turned on.
+            WebHost.handle(r.method, r.path, r.rawQuery, r.query, r.headers, r.body, out) -> {}
             else -> send(out, "404 Not Found", "text/plain", "Not found")
         }
     }

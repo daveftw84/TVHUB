@@ -29,6 +29,8 @@ class MainActivity : ComponentActivity() {
         Shortcuts.setDefaults(this)
         setContent { App() }
         lifecycleScope.launch { PcHub.loop(this@MainActivity) }
+        Friends.start(this)
+        lifecycleScope.launch { Friends.loop() }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

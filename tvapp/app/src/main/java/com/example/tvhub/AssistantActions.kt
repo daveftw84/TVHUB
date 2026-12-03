@@ -245,6 +245,24 @@ fun assistantActions(
             }
         }
 
+        "friends" -> {
+            Friends.start(ctx)
+            val f = Friends.friends.firstOrNull { it.name.equals(input.optString("name"), true) } ?: Friends.friends.firstOrNull { it.name.contains(input.optString("name").ifEmpty { "\u0000" }, true) }
+            when (input.optString("action")) {
+                "add" -> { Friends.addCode(input.optString("code")); "Sent a friend request to ${input.optString("code")}." }
+                "share" -> { Friends.shareInvite(ctx); "Showing your friend invite (QR code and messaging apps)." }
+                "open" -> { Friends.panel = true; "Opened Friends." }
+                "invite" -> when {
+                    f == null -> "No friend called ${input.optString("name")}."
+                    Party.active -> { Friends.inviteToParty(f.id); "Invited ${f.name} to the watch party." }
+                    OnlineRooms.hostedId != null -> { Friends.inviteToGame(f.id); "Invited ${f.name} to your online game." }
+                    else -> "Start a watch party or open an online room first."
+                }
+                "join" -> { val a = f?.activity; if (a == null) "${f?.name ?: "They"} aren't doing anything joinable." else { Friends.join(ctx, a); "Joining ${f.name}." } }
+                else -> org.json.JSONArray().apply { Friends.friends.forEach { x -> put(org.json.JSONObject().put("name", x.name).put("online", x.online).put("doing", Friends.describe(x.activity))) } }.toString()
+            }
+        }
+
         "network_check" -> withContext(Dispatchers.IO) {
             val url = live.current?.url ?: plex.playing?.let { plex.streamUrl(it) }
             NetDoctor.check(ctx, plex, input.optString("host").ifBlank { null }, url)

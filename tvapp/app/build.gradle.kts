@@ -17,14 +17,16 @@ android {
     }
 
     namespace = "com.example.tvhub"
+    // The TV Hub web app (../web) goes inside the APK, so a TV or phone can host it for everyone on its Wi-Fi.
+    sourceSets { getByName("main") { assets.srcDir(layout.buildDirectory.dir("webassets")) } }
     compileSdk = 34
 
     defaultConfig {
         applicationId = "com.example.tvhub"
         minSdk = 23
         targetSdk = 34
-        versionCode = 115
-        versionName = "4.21"
+        versionCode = 116
+        versionName = "4.22"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -96,3 +98,9 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")   // "My own files": folders you pick
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
 }
+
+val copyWebApp by tasks.registering(Copy::class) {
+    from(rootProject.file("../web"))
+    into(layout.buildDirectory.dir("webassets/web"))
+}
+tasks.named("preBuild") { dependsOn(copyWebApp) }

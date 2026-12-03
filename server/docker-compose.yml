@@ -12,6 +12,9 @@ services:
     environment:
       - PORT=8790
       - MAX_ROOMS=200
+      - DATA=/data
+    volumes:
+      - ./data/lobby:/data
 
   # TV Hub for the web (iPhone, iPad, Mac, PC, Samsung / LG TV browsers): your Plex, Netflix-style.
   # Put it behind HTTPS (Caddy / nginx) for Apple devices to add it to the home screen.
