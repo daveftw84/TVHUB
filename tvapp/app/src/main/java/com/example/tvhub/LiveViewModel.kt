@@ -729,6 +729,11 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     fun play(ch: Channel, remember: Boolean = true) {
+        // Another player for Live TV (only when picked, not on start-up).
+        if (remember && ExternalPlayer.forLive) {
+            ExternalPlayer.toastIf(getApplication(), ExternalPlayer.play(getApplication(), android.net.Uri.parse(ch.url), nameOf(ch)))
+            return
+        }
         playError = null
         Kids.logWatch("Live TV: " + nameOf(ch))
         triedHttp = false; triedFree = false

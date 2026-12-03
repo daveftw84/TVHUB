@@ -55,7 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 /** Each section's colour in the menus. */
 private fun tabColor(name: String): androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(when (name) {
     "HOME" -> 0xFF4D8DFF; "LIVE" -> 0xFFFF5A5F; "GUIDE" -> 0xFF26C6DA; "LIBRARY" -> 0xFFFFB300; "YOUTUBE" -> 0xFFFF3D3D
-    "MUSIC" -> 0xFFEC407A; "SPORTS" -> 0xFF43A047; "GAMES" -> 0xFF8E5CF7; "RECORDINGS" -> 0xFFFF7043; else -> 0xFF90A4AE
+    "MUSIC" -> 0xFFEC407A; "SPORTS" -> 0xFF43A047; "GAMES" -> 0xFF8E5CF7; "RECORDINGS" -> 0xFFFF7043; "FILES" -> 0xFF8D6E63; "WEB" -> 0xFF29B6F6; else -> 0xFF90A4AE
 })
 
 private enum class Tab(val label: String, val icon: ImageVector) {
@@ -68,6 +68,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     SPORTS("Sports", HubIcons.Sports),
     GAMES("Games", HubIcons.Games),
     RECORDINGS("Recordings", HubIcons.Recordings),
+    FILES("Files", HubIcons.Files),
+    WEB("Web", HubIcons.Web),
     SETTINGS("Settings", HubIcons.Settings),
 }
 
@@ -295,6 +297,8 @@ fun App() {
                         Tab.MUSIC -> MusicScreen(music)
                         Tab.GAMES -> GamesScreen(games)
                         Tab.RECORDINGS -> RecordingsScreen()
+                        Tab.FILES -> FileManagerScreen()
+                        Tab.WEB -> BrowserScreen()
                         Tab.SETTINGS -> if (Profiles.kids) KidsSettingsLock() else SettingsScreen(vm)
                     }
                     // Music keeps playing on every tab: a small bar to see and control it.
@@ -364,7 +368,7 @@ fun App() {
                     }
                     if (more) MoreSheet(
                         (listOf(Tab.HOME, Tab.LIVE, Tab.LIBRARY, Tab.SPORTS).filter { Opt.bool(Opt.navHidden(it.name), false) } +
-                            listOf(Tab.GUIDE, Tab.YOUTUBE, Tab.MUSIC, Tab.GAMES, Tab.RECORDINGS, Tab.SETTINGS)).filter { !Profiles.blocks(it.name) }.map { t -> t.label to { tab = t } },
+                            listOf(Tab.GUIDE, Tab.YOUTUBE, Tab.MUSIC, Tab.GAMES, Tab.RECORDINGS, Tab.FILES, Tab.WEB, Tab.SETTINGS)).filter { !Profiles.blocks(it.name) }.map { t -> t.label to { tab = t } },
                         onClose = { more = false },
                     )
                 }

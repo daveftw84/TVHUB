@@ -1,0 +1,47 @@
+package com.example.tvhub
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Fanart.tv artwork (title logos and backgrounds) with the user's own personal API key (Settings > Services).
+ * Used where Plex has no logo or backdrop; the logo in the app's language (or the language mode's) is preferred.
+ */
+object Fanart {
+    const val KEY = "fanart_key"
+    data class Art(val logo: String?, val background: String?)
+    private val cache = HashMap<String, Art?>()
+    val configured: Boolean get() = Opt.str(KEY, "").isNotBlank()
+
+    private fun best(o: JSONObject, vararg keys: String): String? {
+        val want = listOf(if (Ui.spanish) "es" else LangMode.lang ?: "en", "en", "00", "")
+        for (k in keys) {
+            val a = o.optJSONArray(k) ?: continue
+            val list = (0 until a.length()).map { a.getJSONObject(it) }
+            list.sortedWith(compareBy({ want.indexOf(it.optString("lang")).let { i -> if (i < 0) 9 else i } }, { -(it.optString("likes").toIntOrNull() ?: 0) }))
+                .firstOrNull()?.optString("url")?.let { return it }
+        }
+        return null
+    }
+
+    /** Art for a movie (TMDB or IMDb number) or show (TVDB number); null without a key or when Fanart.tv has none. */
+    suspend fun art(isShow: Boolean, imdb: String?, tmdb: String?, tvdb: String?): Art? {
+        val key = Opt.str(KEY, "").trim().ifEmpty { return null }
+        val id = (if (isShow) tvdb else tmdb ?: imdb) ?: return null
+        val ck = (if (isShow) "tv/" else "movies/") + id
+        synchronized(cache) { if (ck in cache) return cache[ck] }
+        val art = withContext(Dispatchers.IO) {
+            runCatching {
+                val o = JSONObject(Net.text("https://webservice.fanart.tv/v3/$ck?api_key=$key", USER_AGENT, 20, "Fanart.tv"))
+                if (isShow) Art(best(o, "hdtvlogo", "clearlogo"), best(o, "showbackground"))
+                else Art(best(o, "hdmovielogo", "movielogo"), best(o, "moviebackground"))
+            }.getOrNull()
+        }
+        synchronized(cache) { cache[ck] = art }
+        return art
+    }
+
+    suspend fun forItem(item: PlexItem): Art? = art(item.type == "show" || item.type == "episode", item.imdb, item.tmdb, item.tvdb)
+}

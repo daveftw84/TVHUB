@@ -238,6 +238,39 @@ fun ServicesPage(onTrakt: () -> Unit) {
                 visualTransformation = PasswordVisualTransformation(), label = { Text("MDBList API key") }, modifier = Modifier.fillMaxWidth())
         }
     }
+    SettingsHeader("Fanart.tv")
+    SettingsCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Title logos and backgrounds where Plex has none. Free personal API key at fanart.tv → your profile → API.",
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+            var key by remember { mutableStateOf(Opt.str(Fanart.KEY, "")) }
+            OutlinedTextField(value = key, onValueChange = { key = it; Opt.set(Fanart.KEY, it.trim()) }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), label = { Text("Fanart.tv API key") }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+    SettingsHeader("Twitch")
+    SettingsCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Live Twitch streams on Home and the assistant (\"put on a Minecraft stream\"). Make a free app at dev.twitch.tv/console (any name, " +
+                "redirect http://localhost) and paste its Client ID and Client Secret. Streams open in the Twitch app, or twitch.tv in the browser.",
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+            var id by remember { mutableStateOf(Opt.str(Twitch.ID, "")) }
+            var secret by remember { mutableStateOf(Opt.str(Twitch.SECRET, "")) }
+            var status by remember { mutableStateOf<String?>(null) }
+            OutlinedTextField(value = id, onValueChange = { id = it; Opt.set(Twitch.ID, it.trim()); Twitch.reset() }, singleLine = true,
+                label = { Text("Client ID") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = secret, onValueChange = { secret = it; Opt.set(Twitch.SECRET, it.trim()); Twitch.reset() }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), label = { Text("Client Secret") }, modifier = Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = {
+                    status = "Checking…"
+                    scope.launch { status = withContext(Dispatchers.IO) { runCatching { "Connected ✓ (${Twitch.top(null, 5).size} live streams)" }.getOrElse { "Couldn't connect: ${it.message}" } } }
+                }, enabled = id.isNotBlank() && secret.isNotBlank(), modifier = Modifier.focusRing(ButtonShape)) { Text("Test") }
+                Spacer(Modifier.width(12.dp))
+                status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+    }
     SettingsHeader("Not available yet")
     SettingsCard {
         ServiceRow("MAL", "MyAnimeList", "Coming later", null)

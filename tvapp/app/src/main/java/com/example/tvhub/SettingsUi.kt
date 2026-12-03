@@ -326,6 +326,11 @@ fun NetworkSettings() {
 fun PlayerBehaviorSettings() {
     SettingsHeader("Player Behavior")
     SettingsCard {
+        ChoiceRow("Video player", ExternalPlayer.KEY, "off", ExternalPlayer.choices,
+            note = "Plex, Stremio and your own files open in VLC, Nova, Just (Video) Player or MX Player when one is picked here (install it first).")
+        SettingsDivider()
+        SwitchRow("Use that player for Live TV too", ExternalPlayer.LIVE, false, "Channels you pick open in the other player")
+        SettingsDivider()
         SwitchRow("Auto stream reconnect", Opt.LIVE_RECONNECT, false, "Stream will reload after 5 seconds of buffering")
         SettingsDivider()
         SwitchRow("Force HLS format", Opt.FORCE_HLS, false, "Xtream Codes: use HLS (.m3u8) streams when possible (reload channels)")

@@ -70,6 +70,7 @@ fun HomeScreen(
     onSearchLive: (String) -> Unit = {},
 ) {
     val tv = rememberIsTv()
+    plex.addonTitle?.let { m -> StremioTitle(plex, m) { plex.addonTitle = null }; return }
     var info by remember { mutableStateOf<HubTitle?>(null) }
     // Hold OK (or long-press) on Continue Watching: remove it, drop the show, or open it.
     var cwMenu by remember { mutableStateOf<HubTitle?>(null) }
@@ -271,6 +272,19 @@ fun HomeScreen(
             }
         }
 
+        // Live on Twitch (with the user's Twitch app keys).
+        if (show(HomeCategory.STREAMING) && !Profiles.kids && Twitch.configured) item {
+            var lives by remember { mutableStateOf<List<Twitch.Live>>(emptyList()) }
+            LaunchedEffect(Unit) { lives = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Twitch.top(null, 20) }.getOrDefault(emptyList()) } }
+            if (lives.isNotEmpty()) HubRow("Live on Twitch") {
+                items(lives, key = { "tw:" + it.login }) { l ->
+                    Column(Modifier.width(if (tv) 220.dp else 170.dp).focusRing(CardShape, 1.06f).clip(CardShape).clickable { Twitch.open(ctx, l.login) }) {
+                        AsyncImage(model = l.thumb, contentDescription = l.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                        Text(l.name + " · " + l.game, maxLines = 1, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
+                    }
+                }
+            }
+        }
         // Netflix, Hulu, Prime Video, Crunchyroll...: one press away.
         if (show(HomeCategory.STREAMING) && !Profiles.kids) item {
             HubRow("Streaming Apps") {
@@ -1088,6 +1102,11 @@ private fun TitleInfoDialog(t: HubTitle, plex: PlexViewModel, onOpen: (PlexItem)
                         OutlinedButton(onClick = { plex.traktSetWatchlist(tid, true); onClose() }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("＋  Add to Trakt Watchlist") }
                     }
                     t.item?.let { item -> OutlinedButton(onClick = { onClose(); onOpen(item) }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("▶  Open on Plex") } }
+                    // Not on Plex: the user's Stremio add-ons may have it.
+                    if (t.item == null && tid?.imdb != null && !Profiles.kids && Stremio.urls().size > 1) {
+                        OutlinedButton(onClick = { onClose(); plex.addonTitle = Stremio.Meta(tid.imdb, if (tid.isShow) "series" else "movie", t.title, t.poster) },
+                            modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("🧩  Streams from add-ons") }
+                    }
                 }
             }
         },

@@ -43,6 +43,8 @@ private val NfBg = Color(0xFF141414)
 @Composable
 fun NetflixHome(vm: PlexViewModel) {
     if (vm.showMyFiles) { MyFilesScreen { vm.showMyFiles = false }; return }
+    if (vm.showAddons) { StremioScreen(vm) { vm.showAddons = false }; return }
+    if (vm.showAnime) { AnimeScreen(vm) { vm.showAnime = false }; return }
     val tv = rememberIsTv()
     LaunchedEffect(vm.server, TraktAccount.signedIn) {
         if (vm.hubContinue.isEmpty() && vm.hubSections.isEmpty()) vm.loadHub()
@@ -83,7 +85,9 @@ fun NetflixHome(vm: PlexViewModel) {
                 val hero = featured.getOrNull(heroIndex.coerceAtMost((featured.size - 1).coerceAtLeast(0)))
                 Crossfade(targetState = hero, animationSpec = tween(700), label = "hero") { h ->
                     Box(Modifier.fillMaxSize()) {
-                        val img = h?.let { if (tv) vm.backdrop(it) else vm.poster(it, 600) }
+                        var fan by remember(h) { mutableStateOf<Fanart.Art?>(null) }
+                        if (Fanart.configured && h != null) LaunchedEffect(h) { fan = Fanart.forItem(h) }
+                        val img = h?.let { if (tv) vm.backdrop(it) ?: fan?.background else vm.poster(it, 600) }
                         if (img != null) AsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
                 }
@@ -100,7 +104,9 @@ fun NetflixHome(vm: PlexViewModel) {
                     horizontalAlignment = if (tv) Alignment.Start else Alignment.CenterHorizontally,
                 ) {
                     Text(if (hero.type == "show") "S E R I E S" else "F I L M", color = NfRed, fontWeight = FontWeight.Black, fontSize = 12.sp)
-                    val logo = hero.clearLogo?.let { vm.image(it, 600, 240) }
+                    var fanLogo by remember(hero) { mutableStateOf<String?>(null) }
+                    if (hero.clearLogo == null && Fanart.configured) LaunchedEffect(hero) { fanLogo = Fanart.forItem(hero)?.logo }
+                    val logo = hero.clearLogo?.let { vm.image(it, 600, 240) } ?: fanLogo
                     if (logo != null) AsyncImage(model = logo, contentDescription = hero.displayTitle, contentScale = ContentScale.Fit,
                         alignment = if (tv) Alignment.CenterStart else Alignment.Center,
                         modifier = Modifier.padding(vertical = 6.dp).height(if (tv) 90.dp else 80.dp).fillMaxWidth())
@@ -229,6 +235,8 @@ private fun CategoryPills(vm: PlexViewModel) {
         item { Pill("Trakt") { vm.openTrakt() } }
         item { Pill("🔍 Search") { vm.openSearch() } }
         item { Pill("📁 My files") { vm.showMyFiles = true } }
+        if (!Profiles.kids) item { Pill("🎌 Anime") { vm.showAnime = true } }
+        if (!Profiles.kids) item { Pill("🧩 Add-ons") { vm.showAddons = true } }
     }
 }
 
