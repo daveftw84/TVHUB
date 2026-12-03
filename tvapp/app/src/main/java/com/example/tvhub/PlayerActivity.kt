@@ -88,6 +88,7 @@ class PlayerActivity : ComponentActivity() {
             return
         }
         title = intent.getStringExtra(EXTRA_TITLE) ?: File(rom).nameWithoutExtension
+        SceneContext.game = title
         val key = (intent.getStringExtra(EXTRA_KEY) ?: File(rom).nameWithoutExtension)
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
         val coreName = File(core).name.removePrefix("lib").removeSuffix("_libretro_android.so")
@@ -284,6 +285,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onDestroy() {
         OnlineRooms.close()
+        SceneContext.game = null
         GameShare.stop()
         super.onDestroy()
     }
@@ -383,6 +385,7 @@ class PlayerActivity : ComponentActivity() {
             fast = !fast
             retroView.frameSpeed = if (fast) 2 else 1
         }
+        if (AiPicks.apiKey.isNotEmpty()) actions += "💡 Stuck? Ask AI" to { askForHelp() }
         actions += "Picture: ${prefs.getString("player_picture", "Auto")}" to { pickPicture() }
         if (packageManager.hasSystemFeature("android.hardware.touchscreen")) {
             actions += (if (touchPad?.visibility == View.VISIBLE) "Hide touch controls" else "Show touch controls") to {
@@ -408,6 +411,29 @@ class PlayerActivity : ComponentActivity() {
             .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
             .create()
         menu?.show()
+    }
+
+    /** "Where do I go from here?": the game's picture and the question go to Claude. */
+    private fun askForHelp(prefill: String = "") {
+        GameHelp.capture(retroView) { frame ->
+            val input = android.widget.EditText(this).apply { hint = "Where do I go from here?"; setText(prefill); setSingleLine(false) }
+            AlertDialog.Builder(this).setTitle("💡 Ask about $title").setMessage("A picture of the game right now is sent with your question.")
+                .setView(input).setPositiveButton("Ask") { _, _ ->
+                    val q = input.text.toString().ifBlank { "Where do I go from here?" }
+                    val wait = AlertDialog.Builder(this).setMessage(Ui.tr("Thinking…")).setCancelable(true).show()
+                    val system = intent.getStringExtra(EXTRA_CORE).orEmpty().substringAfterLast('/').removePrefix("lib").removeSuffix("_libretro_android.so")
+                    kotlin.concurrent.thread {
+                        val answer = GameHelp.ask(title, "the $system emulator core", q, frame)
+                        runOnUiThread {
+                            wait.dismiss()
+                            if (isFinishing) return@runOnUiThread
+                            AlertDialog.Builder(this).setTitle(q.take(60)).setMessage(answer)
+                                .setPositiveButton("Back to game", null)
+                                .setNeutralButton("Ask more") { _, _ -> askForHelp() }.show()
+                        }
+                    }
+                }.setNegativeButton("Cancel", null).show()
+        }
     }
 
     private fun pickDisc(count: Int) {

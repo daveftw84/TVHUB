@@ -67,6 +67,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             }
             addListener(LangMode.listener(this, live = true))
             PlaybackDoctor.attach(this)
+            SceneContext.attach(this)
             addListener(object : androidx.media3.common.Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) { onState(state) }
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {

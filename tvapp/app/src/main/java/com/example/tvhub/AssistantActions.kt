@@ -230,6 +230,10 @@ fun assistantActions(
             if (url == null) "Nothing is playing. Start the channel or video that buffers, then ask again." else PlaybackDoctor.diagnose(ctx, url)
         }
 
+        "game_setup" -> GameSetup.describe(ctx)
+
+        "scene" -> SceneContext.describe(live, plex, tube, input.optInt("minutes", 4).coerceIn(1, 30))
+
         "network_check" -> withContext(Dispatchers.IO) {
             val url = live.current?.url ?: plex.playing?.let { plex.streamUrl(it) }
             NetDoctor.check(ctx, plex, input.optString("host").ifBlank { null }, url)

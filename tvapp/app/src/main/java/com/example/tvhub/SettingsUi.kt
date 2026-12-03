@@ -230,6 +230,9 @@ fun LibraryLookSettings() {
         SettingsDivider()
         SwitchRow("Upscale games", "game_upscale", true, "Render 3D games above their original resolution when the device can")
         SettingsDivider()
+        ChoiceRow("Game picture", "player_picture", "Auto", listOf("Auto" to "Automatic", "Upscale" to "Upscale (FSR-style, sharp edges)", "Sharp" to "Sharp pixels",
+            "Default" to "Original", "CRT" to "CRT TV", "LCD" to "Handheld LCD"), note = "Also in the game menu (Picture). Applies to the next game.")
+        SettingsDivider()
         ChoiceRow("Live TV on a TV", "tv_live_layout", "full", listOf("full" to "Full screen, like a cable box (◀ opens channels)", "split" to "Channel list beside the picture"))
         SettingsDivider()
         ChoiceRow("Library home", "lib_home_style", "netflix", listOf("netflix" to "Netflix style (billboard and rows)", "list" to "Simple list of libraries"))

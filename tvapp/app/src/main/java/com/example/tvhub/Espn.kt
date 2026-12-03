@@ -119,6 +119,14 @@ object Espn {
         }
     }
 
+    @Volatile private var todayCache: Pair<Long, Map<Sport, List<Pair<League, List<Match>>>>>? = null
+    /** [today] for now, kept a minute. */
+    fun todayCached(): Map<Sport, List<Pair<League, List<Match>>>> {
+        todayCache?.let { (at, m) -> if (System.currentTimeMillis() - at < 60_000L) return m }
+        val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+        return today(day).also { todayCache = System.currentTimeMillis() to it }
+    }
+
     /** Every sport today (for the Live now menu and live counts on the sport pills). */
     fun today(day: String): Map<Sport, List<Pair<League, List<Match>>>> {
         val pool = java.util.concurrent.Executors.newFixedThreadPool(8)

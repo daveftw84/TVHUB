@@ -82,6 +82,22 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
 - Without the TV Hub server, TV Hub reads the Plex library at start (in memory) and asks the Plex server directly
   when a title isn't matched.
 
+## Games
+- Games come from the user's RomM server or files and run on built-in libretro cores (Lemuroid builds): NES, SNES,
+  Game Boy/Color/Advance, Genesis/Mega Drive, Master System, Game Gear, PlayStation (pcsx_rearmed), N64
+  (mupen64plus_next_gles3), PSP (ppsspp), Dreamcast (flycast), GameCube/Wii (dolphin), Saturn (yabasanshiro),
+  DS (melonds), arcade. Some systems need BIOS files (copied from RomM's firmware).
+- Graphics: Settings > App preferences > Library: "Device power for games" (auto/high/mid/low: internal resolution of
+  3D cores), "Upscale games", "Game picture" (Auto, Upscale = FSR-style edge-aware upscaler, Sharp, Original, CRT,
+  LCD). Slow game: lower the power tier or turn off Upscale games. Blurry on a 4K TV: Upscale picture, high tier.
+- Controllers: any Bluetooth/USB gamepad works (Xbox, PlayStation, Switch Pro, Shield controller, 8BitDo). Settings >
+  Buttons remaps game buttons and the remote; touch controls on phones. Game menu: Back/Select+Start or the
+  controller's menu button. Multiplayer: the game menu's invite (phones join with a code), online rooms.
+- Game menu > 💡 Stuck? Ask AI: sends a picture of the game with the question ("where do I go from here?").
+- Drivers: the GPU driver is part of the device's system update; custom drivers (Turnip) only apply to Snapdragon
+  phones with standalone emulators. DLSS and FSR 4 don't exist on Android TV hardware; FSR 1-style upscaling and the
+  Shield's AI-enhanced upscaling (Shield settings > Display & Sound) are what's available.
+
 ## Kid Mode
 Kids profiles (Settings > Profiles) see only kids content: live channels with kids words in the name/group, Plex
 titles rated for the age, approved YouTube channels, games and music if allowed. A focus word (e.g. PBS) limits
