@@ -56,6 +56,9 @@ object Opt {
         version++
     }
 
+    /** Redraw screens after settings were written behind Opt's back (restores, the PC hub). */
+    fun bump() { version++ }
+
     /** Settings > Advanced > Reset Settings: every option back to its default (playlists, logins and favorites stay). */
     fun resetAll() {
         val keys = p.getStringSet("opt_keys", emptySet()).orEmpty()
@@ -323,6 +326,7 @@ fun NetworkSettings() {
                 label = { Text("TV Hub server (catalog)") }, placeholder = { Text("your game server, port 8792") }, modifier = Modifier.fillMaxWidth())
         }
     }
+    PcHubSettings()
 }
 
 @Composable

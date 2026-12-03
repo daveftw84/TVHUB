@@ -96,6 +96,8 @@ fun FileManagerScreen() {
     var renaming by remember { mutableStateOf<DocumentFile?>(null) }
     var playing by remember { mutableStateOf<Uri?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
+    var pc by remember { mutableStateOf(false) }
+    if (pc) { PcFilesScreen { pc = false }; return }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
@@ -127,6 +129,7 @@ fun FileManagerScreen() {
         msg?.let { Text(it, color = Color(0xFFFFB74D), modifier = Modifier.padding(bottom = 6.dp)) }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (here == null) {
+                if (PcHub.paired) item { FileRow("🖥", "PC", "Folders and network shares from TV Hub for Windows", onClick = { pc = true }, action = null) }
                 items(roots, key = { it.dir.uri.toString() }) { r ->
                     FileRow("💾", r.name, if (r.removable != null) "Added folder" else "TV Hub", onClick = { stack = listOf(r.dir) },
                         action = r.removable?.let { u -> "Remove" to { MyFiles.remove(ctx, u); runCatching { ctx.contentResolver.releasePersistableUriPermission(u, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }; reload++ } })

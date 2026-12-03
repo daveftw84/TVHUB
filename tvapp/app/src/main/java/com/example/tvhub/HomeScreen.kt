@@ -1136,8 +1136,8 @@ private fun TitleInfoDialog(t0: HubTitle, plex: PlexViewModel, onOpen: (PlexItem
             Button(onClick = onClose, modifier = Modifier.focusRing(ButtonShape)) { Text("Close") }
         },
         dismissButton = {
-            // Seerr (Settings > Services): ask your server to get it.
-            if (Seerr.configured && Seerr.signedInToPlex) {
+            // Seerr (Settings > Services), or the PC hub's Radarr / Sonarr: ask your server to get it.
+            if ((Seerr.configured && Seerr.signedInToPlex) || (t.item == null && PcHub.canRequest)) {
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
                 var state by remember { mutableStateOf("Request") }
                 androidx.compose.material3.OutlinedButton(enabled = state == "Request", modifier = Modifier.focusRing(ButtonShape), onClick = {
@@ -1145,6 +1145,8 @@ private fun TitleInfoDialog(t0: HubTitle, plex: PlexViewModel, onOpen: (PlexItem
                     scope.launch {
                         state = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             runCatching {
+                                if (!(Seerr.configured && Seerr.signedInToPlex)) return@runCatching PcHub.request(t.title, t.subtitle.take(4).toIntOrNull() ?: 0,
+                                    t.traktId?.isShow != true, t.traktId?.imdb, t.traktId?.tmdb?.toIntOrNull(), t.traktId?.tvdb?.toIntOrNull()) + " ✓"
                                 val r = Seerr.find(t.title, t.subtitle.take(4).toIntOrNull() ?: 0, null) ?: return@runCatching "Not found on Seerr"
                                 r.statusLabel ?: run { Seerr.request(r); "Requested ✓" }
                             }.getOrElse { it.message ?: "Couldn't request" }

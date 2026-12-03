@@ -273,12 +273,14 @@ fun TraktTitleSheet(vm: PlexViewModel, e: TraktEntry, item: PlexItem?, onClose: 
                         }
                     }
                     if (item == null && Seerr.configured && !Seerr.signedInToPlex) Text("Sign in to Plex to request titles.", style = MaterialTheme.typography.bodySmall)
-                    if (item == null && Seerr.configured && Seerr.signedInToPlex) {
+                    if (item == null && ((Seerr.configured && Seerr.signedInToPlex) || PcHub.canRequest)) {
                         Action(request) {
                             request = "Requesting…"
                             scope.launch {
                                 request = withContext(Dispatchers.IO) {
                                     runCatching {
+                                        if (!(Seerr.configured && Seerr.signedInToPlex)) return@runCatching PcHub.request(e.title, e.year, !e.id.isShow,
+                                            e.id.imdb, e.id.tmdb?.toIntOrNull(), e.id.tvdb?.toIntOrNull()) + " ✓"
                                         val r = Seerr.find(e.title, e.year, !e.id.isShow) ?: return@runCatching "Not found on Seerr"
                                         r.statusLabel ?: run { Seerr.request(r); "Requested ✓" }
                                     }.getOrElse { it.message ?: "Couldn't request" }

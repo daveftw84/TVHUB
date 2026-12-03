@@ -1,0 +1,754 @@
+[
+ {
+  "section": "Kid Mode",
+  "title": "Age level",
+  "kind": "choice",
+  "key": "kids_age",
+  "default": "Kids.age",
+  "note": "Plex titles are limited to G / TV-Y / TV-G … up to the age you pick. Unrated titles are hidden."
+ },
+ {
+  "section": "Language mode",
+  "title": "Language mode",
+  "kind": "choice",
+  "key": "lang_mode",
+  "default": "LangMode.setting",
+  "choices": {
+   "off": "Off",
+   "es": "Spanish (Modo Español)",
+   "in": "Indian",
+   "asia": "Asian"
+  },
+  "note": "That language's live channels and groups first, Plex titles with that audio first and played in it, its subtitles (online or AI-translated) for everything else, free public channels in that language as a backup, and the region's streaming apps first. Spanish mode also shows the app in Spanish."
+ },
+ {
+  "section": "Language mode",
+  "title": "Indian mode language",
+  "kind": "choice",
+  "key": "lang_mode_in",
+  "default": "hi"
+ },
+ {
+  "section": "Language mode",
+  "title": "Asian mode language",
+  "kind": "choice",
+  "key": "lang_mode_asia",
+  "default": "ko"
+ },
+ {
+  "section": "Language mode",
+  "title": "Live TV in other languages",
+  "kind": "choice",
+  "key": "lang_live_subs",
+  "default": "auto",
+  "choices": {
+   "auto": "Subtitles in my language automatically (AI translated)",
+   "ask": "Only when I turn on subtitles"
+  },
+  "note": "Live captions are translated on the device (Google), with your Claude key, or by your server's LibreTranslate."
+ },
+ {
+  "section": "Language mode",
+  "title": "Free public channels as a backup",
+  "kind": "switch",
+  "key": "lang_free_channels",
+  "default": "true",
+  "subtitle": "Public, free-to-air channels in the mode's language (iptv-org), and a stand-in when a channel is missing or down"
+ },
+ {
+  "section": "PC hub (TV Hub for Windows)",
+  "title": "Use the PC for AI",
+  "kind": "switch",
+  "key": "pc_hub_ai",
+  "default": "true",
+  "subtitle": "Claude runs with the PC's key",
+  "note": "Assistant, sports picks, game help and Claude translation go through the PC, even if this TV has its own Anthropic key."
+ },
+ {
+  "section": "PC hub (TV Hub for Windows)",
+  "title": "Back up to the PC every day",
+  "kind": "switch",
+  "key": "pc_hub_backup",
+  "default": "true",
+  "subtitle": "Settings, menus, playlists and sign-ins, encrypted"
+ },
+ {
+  "section": "Library & Cards",
+  "title": "Show ratings on cards",
+  "kind": "switch",
+  "key": "card_ratings",
+  "default": "true",
+  "subtitle": "IMDb, Rotten Tomatoes and TMDB scores on posters"
+ },
+ {
+  "section": "Library & Cards",
+  "title": "Show Watched Indicators",
+  "kind": "switch",
+  "key": "show_watched",
+  "default": "true",
+  "subtitle": "A checkmark on watched movies, shows and episodes"
+ },
+ {
+  "section": "Library & Cards",
+  "title": "Show Unwatched Count",
+  "kind": "switch",
+  "key": "show_unwatched",
+  "default": "true",
+  "subtitle": "Unwatched episode count on shows and seasons"
+ },
+ {
+  "section": "Library & Cards",
+  "title": "Hide Spoilers for Unwatched Episodes",
+  "kind": "switch",
+  "key": "hide_spoilers",
+  "default": "false",
+  "subtitle": "Blur pictures and hide descriptions of episodes you haven't seen"
+ },
+ {
+  "section": "Home Screen",
+  "title": "Show Hero Section",
+  "kind": "switch",
+  "key": "show_hero",
+  "default": "true",
+  "subtitle": "The featured carousel at the top of Home"
+ },
+ {
+  "section": "Live TV",
+  "title": "Default to Favorite Channels",
+  "kind": "switch",
+  "key": "live_favorites_default",
+  "default": "false",
+  "subtitle": "Open Live TV on your Favorites"
+ },
+ {
+  "section": "Not available yet",
+  "title": "Download on Wi-Fi only",
+  "kind": "switch",
+  "key": "download_wifi_only",
+  "default": "false",
+  "subtitle": "Wait for Wi-Fi instead of using mobile data"
+ },
+ {
+  "section": "Playlists",
+  "title": "Playlist update interval (hours)",
+  "kind": "choice",
+  "key": "playlist_interval_s",
+  "default": "24",
+  "choices": {
+   "0": "Only when the app starts",
+   "6": "6 Hours",
+   "12": "12 Hours",
+   "24": "24 Hours",
+   "48": "48 Hours"
+  }
+ },
+ {
+  "section": "Playlists",
+  "title": "Set EPG offset",
+  "kind": "choice",
+  "key": "epg_offset_s",
+  "default": "0",
+  "choices_from": "(-12..12).map { h -> h.toString() to if (h == 0) \"None\" else (if (h > 0) \"+$h\" else \"$h\") + \" hours\" }"
+ },
+ {
+  "section": "App preferences",
+  "title": "Add what I watch often to my collection",
+  "kind": "switch",
+  "key": "trakt_auto_collect",
+  "default": "true",
+  "subtitle": "A movie watched twice or a show after 3 episodes goes into your Trakt collection. Anything you remove stays removed."
+ },
+ {
+  "section": "App preferences",
+  "title": "Collection first",
+  "kind": "switch",
+  "key": "trakt_collection_first",
+  "default": "true",
+  "subtitle": "Titles in your Trakt collection come first in rows and search; everything else still shows after."
+ },
+ {
+  "section": "Media Player",
+  "title": "Buffer size",
+  "kind": "choice",
+  "key": "buffer_size",
+  "default": "default",
+  "choices": {
+   "xs": "Extra Small",
+   "s": "Small",
+   "default": "Default",
+   "big": "Big",
+   "xl": "Extra Big"
+  },
+  "note": "Takes effect the next time the app starts."
+ },
+ {
+  "section": "Media Player",
+  "title": "Real time live streams",
+  "kind": "switch",
+  "key": "realtime_live",
+  "default": "false",
+  "subtitle": "Will reduce loading time and delay of the stream (next start)"
+ },
+ {
+  "section": "Media Player",
+  "title": "Video upscaling",
+  "kind": "choice",
+  "key": "video_upscale",
+  "default": "off",
+  "choices": {
+   "off": "Off",
+   "fsr": "AMD FSR 1 (upscale + sharpen)"
+  },
+  "note": "Upscales movies, shows and live TV to your screen's resolution on the graphics chip (FSR 1, works on any device; best on a Shield). Turns off tunneled playback. DLSS and FSR 4 need PC graphics cards, so they aren't available on TV devices. Applies to the next video."
+ },
+ {
+  "section": "Media Player",
+  "title": "Upscaling sharpness",
+  "kind": "choice",
+  "key": "video_upscale_sharpness",
+  "default": "0.2",
+  "choices": {
+   "0": "Maximum",
+   "0.2": "High (default)",
+   "0.5": "Medium",
+   "1": "Low",
+   "2": "Soft"
+  }
+ },
+ {
+  "section": "Screens",
+  "title": "Maximum screens",
+  "kind": "choice",
+  "key": "mv_max_s",
+  "default": "5",
+  "choices_from": "(2..9).map { it.toString() to it.toString() }"
+ },
+ {
+  "section": "Audio",
+  "title": "Unmute fullscreen",
+  "kind": "switch",
+  "key": "mv_unmute_full",
+  "default": "true",
+  "subtitle": "When a screen becomes the main one, play its audio and mute the others."
+ },
+ {
+  "section": "Acknowledgements",
+  "title": "Show Kalshi odds",
+  "kind": "switch",
+  "key": "kalshi_odds",
+  "default": "true",
+  "subtitle": "Each team's chance to win from Kalshi's live market, on games and in the game page (hidden in Kid Mode)"
+ },
+ {
+  "section": "App",
+  "title": "App language",
+  "kind": "choice",
+  "key": "ui_language",
+  "default": "auto",
+  "choices": {
+   "auto": "Same as the device (Spanish in Spanish mode)",
+   "en": "English",
+   "es": "Español"
+  },
+  "note": "Menus, settings and messages in Spanish. Titles, channel names and descriptions stay as your sources send them."
+ },
+ {
+  "section": "App",
+  "title": "On app load open",
+  "kind": "choice",
+  "key": "start_tab",
+  "default": "HOME",
+  "choices": {
+   "HOME": "Home",
+   "LIVE": "Live TV",
+   "GUIDE": "Guide",
+   "LIBRARY": "Library",
+   "SPORTS": "Sports",
+   "YOUTUBE": "YouTube",
+   "MUSIC": "Music",
+   "GAMES": "Games",
+   "LAST": "Where I left off"
+  }
+ },
+ {
+  "section": "App",
+  "title": "On app minimize",
+  "kind": "choice",
+  "key": "minimize",
+  "default": "pip",
+  "choices": {
+   "pip": "Go to PiP mode",
+   "none": "Do nothing"
+  }
+ },
+ {
+  "section": "Library",
+  "title": "Device power for games",
+  "kind": "choice",
+  "key": "game_tier",
+  "default": "auto",
+  "choices": {
+   "auto": "Automatic (${BuiltinCores.tier(androidx.compose.ui.platform.LocalContext.current)})",
+   "high": "High (Shield, flagship phones)",
+   "mid": "Medium",
+   "low": "Low (Fire TV Stick)"
+  },
+  "note": "Sets how sharp emulated games render (higher = upscaled for big TVs). Lower it if games run slow."
+ },
+ {
+  "section": "Library",
+  "title": "Upscale games",
+  "kind": "switch",
+  "key": "game_upscale",
+  "default": "true",
+  "subtitle": "Render 3D games above their original resolution when the device can"
+ },
+ {
+  "section": "Library",
+  "title": "Game picture",
+  "kind": "choice",
+  "key": "player_picture",
+  "default": "Auto",
+  "choices": {
+   "Auto": "Automatic",
+   "Upscale": "Upscale (FSR-style, sharp edges)",
+   "Sharp": "Sharp pixels",
+   "Default": "Original",
+   "CRT": "CRT TV",
+   "LCD": "Handheld LCD"
+  },
+  "note": "Also in the game menu (Picture). Applies to the next game."
+ },
+ {
+  "section": "Library",
+  "title": "Live TV on a TV",
+  "kind": "choice",
+  "key": "tv_live_layout",
+  "default": "full",
+  "choices": {
+   "full": "Full screen, like a cable box (◀ opens channels)",
+   "split": "Channel list beside the picture"
+  }
+ },
+ {
+  "section": "Library",
+  "title": "Library home",
+  "kind": "choice",
+  "key": "lib_home_style",
+  "default": "netflix",
+  "choices": {
+   "netflix": "Netflix style (billboard and rows)",
+   "list": "Simple list of libraries"
+  }
+ },
+ {
+  "section": "Network",
+  "title": "Cloudflare DNS (1.1.1.1)",
+  "kind": "switch",
+  "key": "cloudflare_dns",
+  "default": "false",
+  "subtitle": "Encrypted DNS for streams, playlists and guides",
+  "note": "Looks up server names with Cloudflare instead of your internet provider. Helps when channels or guides won't load or start slowly because of your provider's DNS. Restart TV Hub after changing it."
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Video player",
+  "kind": "choice",
+  "key": "external_player",
+  "default": "off",
+  "note": "Plex, Stremio and your own files open in VLC, Nova, Just (Video) Player or MX Player when one is picked here (install it first)."
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Use that player for Live TV too",
+  "kind": "switch",
+  "key": "external_player_live",
+  "default": "false",
+  "subtitle": "Channels you pick open in the other player"
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Auto stream reconnect",
+  "kind": "switch",
+  "key": "live_reconnect",
+  "default": "false",
+  "subtitle": "Stream will reload after 5 seconds of buffering"
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Force HLS format",
+  "kind": "switch",
+  "key": "force_hls",
+  "default": "false",
+  "subtitle": "Xtream Codes: use HLS (.m3u8) streams when possible (reload channels)"
+ },
+ {
+  "section": "Player Behavior",
+  "title": "On channel change, freeze image",
+  "kind": "switch",
+  "key": "freeze_image",
+  "default": "false"
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Always show \"Closed Captions\"",
+  "kind": "switch",
+  "key": "always_cc",
+  "default": "false"
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Subtitle size",
+  "kind": "choice",
+  "key": "sub_size_s",
+  "default": "1.0",
+  "choices": {
+   "0.75": "Small",
+   "1.0": "Normal",
+   "1.25": "Large",
+   "1.5": "Extra large"
+  }
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Subtitle background",
+  "kind": "switch",
+  "key": "sub_bg",
+  "default": "true",
+  "subtitle": "A dark box behind subtitles and captions"
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Translation engine",
+  "kind": "choice",
+  "key": "translate_engine",
+  "default": "auto",
+  "note": "Claude uses your Anthropic key (Settings > App Behavior > AI) straight from this device, no server: whole subtitle files are translated when none exist in your language. Automatic uses Claude for files and the on-device translator for live captions (faster)."
+ },
+ {
+  "section": "Player Behavior",
+  "title": "AI dub (voice) to",
+  "kind": "choice",
+  "key": "ai_dub",
+  "default": "off",
+  "note": "Movies, shows and live TV are spoken in this language. With your TV Hub server's dubbing service (Plex only) a natural AI voice is made as you watch; otherwise the TV's own text-to-speech voice reads the translated subtitles, with the original sound lowered."
+ },
+ {
+  "section": "Player Behavior",
+  "title": "AI voice made by",
+  "kind": "choice",
+  "key": "dub_engine",
+  "default": "auto",
+  "note": "Automatic: your server when one is set up, else this device. This device needs subtitles or captions on the video (they're turned on for you) and works offline with the on-device translator."
+ },
+ {
+  "section": "Player Behavior",
+  "title": "AI translate subtitles to",
+  "kind": "choice",
+  "key": "translate_to",
+  "default": "off",
+  "note": "Plex subtitles and live TV captions are translated as you watch. On the device (free, offline after a one-time ~30 MB download per language); on Fire TV through your server's LibreTranslate."
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Auto frame rate (AFR)",
+  "kind": "switch",
+  "key": "afr",
+  "default": "false",
+  "subtitle": "Match the TV's refresh rate to the video",
+  "note": "Smoother motion: 50 Hz for UK channels, 60 Hz for US, 24 Hz for films. The screen may go black for a second when it switches."
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Select surround audio track by default",
+  "kind": "switch",
+  "key": "prefer_surround",
+  "default": "false",
+  "subtitle": "Dolby Digital / 5.1 when the stream has it (restart)"
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Tunneled playback",
+  "kind": "switch",
+  "key": "tunneling",
+  "default": "false",
+  "subtitle": "Video straight to the TV's video chip: smoother on Shield and Fire TV (restart)",
+  "note": "Turn off if a channel shows no picture or subtitles stop working. On a Shield, its AI upscaling works with either setting."
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Video decoder",
+  "kind": "choice",
+  "key": "video_decoder",
+  "default": "hw",
+  "choices": {
+   "hw": "Hardware (best for most)",
+   "sw": "Software first (try if streams stutter)"
+  },
+  "note": "Takes effect after restarting TV Hub."
+ },
+ {
+  "section": "Catch-Up",
+  "title": "Set Catch-up source",
+  "kind": "choice",
+  "key": "catchup_source",
+  "default": "auto",
+  "choices": {
+   "auto": "Automatic",
+   "xc": "Xtream Codes (XC)",
+   "m3u": "Playlist (catchup-source)",
+   "plex": "Plex (play the same show or movie from your library)",
+   "off": "Off"
+  },
+  "note": "Watch past programmes from the guide on channels your provider archives."
+ },
+ {
+  "section": "Playback (Plex and YouTube)",
+  "title": "VOD auto resume behavior",
+  "kind": "choice",
+  "key": "vod_resume",
+  "default": "dialog",
+  "choices": {
+   "off": "OFF",
+   "dialog": "Dialog",
+   "auto": "Auto"
+  },
+  "note": "Start from the beginning, show the resume dialog, or automatically continue from your saved position."
+ },
+ {
+  "section": "Next Episode",
+  "title": "Disable auto play next episode",
+  "kind": "switch",
+  "key": "auto_next_off",
+  "default": "false"
+ },
+ {
+  "section": "Skip Intros",
+  "title": "Skip behavior",
+  "kind": "choice",
+  "key": "skip_intro",
+  "default": "button",
+  "choices": {
+   "off": "Disabled",
+   "button": "Show Skip Button",
+   "auto": "Automatically Skip"
+  },
+  "note": "Control how the player reacts to intros and credits Plex detected."
+ },
+ {
+  "section": "Recordings",
+  "title": "Recordings start offset",
+  "kind": "minutes",
+  "key": "rec_start_offset_s",
+  "int_key": "rec_start_offset",
+  "default": "0",
+  "choices": {
+   "0": "0 minutes",
+   "1": "1 minutes",
+   "2": "2 minutes",
+   "5": "5 minutes",
+   "10": "10 minutes"
+  }
+ },
+ {
+  "section": "Recordings",
+  "title": "Recordings end offset",
+  "kind": "minutes",
+  "key": "rec_end_offset_s",
+  "int_key": "rec_end_offset",
+  "default": "2",
+  "choices": {
+   "0": "0 minutes",
+   "2": "2 minutes",
+   "5": "5 minutes",
+   "10": "10 minutes",
+   "15": "15 minutes",
+   "30": "30 minutes"
+  }
+ },
+ {
+  "section": "Reminders",
+  "title": "Default reminder offset",
+  "kind": "minutes",
+  "key": "remind_offset_s",
+  "int_key": "remind_offset",
+  "default": "1",
+  "choices": {
+   "0": "0 minutes",
+   "1": "1 minutes",
+   "5": "5 minutes",
+   "10": "10 minutes",
+   "15": "15 minutes",
+   "30": "30 minutes"
+  },
+  "note": "When a reminder notification is shown before the event starts (guide or sport event)"
+ },
+ {
+  "section": "Reminders",
+  "title": "Second default reminder",
+  "kind": "switch",
+  "key": "remind2",
+  "default": "false",
+  "note": "Adds a second notification for each reminder using the offset below"
+ },
+ {
+  "section": "Reminders",
+  "title": "Second reminder offset",
+  "kind": "minutes",
+  "key": "remind2_offset_s",
+  "int_key": "remind2_offset",
+  "default": "10",
+  "choices": {
+   "5": "5 minutes",
+   "10": "10 minutes",
+   "15": "15 minutes",
+   "30": "30 minutes",
+   "60": "60 minutes"
+  }
+ },
+ {
+  "section": "MultiView (corner windows)",
+  "title": "Mute new screens",
+  "kind": "switch",
+  "key": "mv_mute_new",
+  "default": "true"
+ },
+ {
+  "section": "Audio indicators",
+  "title": "Hide muted icon",
+  "kind": "switch",
+  "key": "mv_hide_muted",
+  "default": "false"
+ },
+ {
+  "section": "Audio indicators",
+  "title": "Hide audio-on icon",
+  "kind": "switch",
+  "key": "mv_hide_audio",
+  "default": "false"
+ },
+ {
+  "section": "Screen gestures",
+  "title": "Double tap",
+  "kind": "choice",
+  "key": "mv_double_tap",
+  "default": "fullscreen",
+  "choices": {
+   "fullscreen": "Fullscreen (swap with the main picture)",
+   "sound": "Sound on / off",
+   "none": "Nothing"
+  }
+ },
+ {
+  "section": "Screen gestures",
+  "title": "Swipe up",
+  "kind": "choice",
+  "key": "mv_swipe_up",
+  "default": "resize",
+  "choices": {
+   "resize": "Enlarge / shrink screen",
+   "none": "Nothing"
+  }
+ },
+ {
+  "section": "Screen gestures",
+  "title": "Swipe down",
+  "kind": "choice",
+  "key": "mv_swipe_down",
+  "default": "close",
+  "choices": {
+   "close": "Close screen",
+   "none": "Nothing"
+  }
+ },
+ {
+  "section": "Languages and auto-play",
+  "title": "Subtitles in the Plex player",
+  "kind": "choice",
+  "key": "sub_mode",
+  "default": "forced",
+  "choices": {
+   "always": "Always on",
+   "forced": "Only forced (foreign parts)",
+   "off": "Off"
+  }
+ },
+ {
+  "section": "Languages and auto-play",
+  "title": "Subtitle language",
+  "kind": "text",
+  "key": "sub_lang",
+  "default": "en",
+  "note": "ISO code like en, es, fr."
+ },
+ {
+  "section": "Languages and auto-play",
+  "title": "Audio language",
+  "kind": "text",
+  "key": "audio_lang",
+  "default": "",
+  "note": "ISO code; empty = the file's default."
+ },
+ {
+  "section": "Media Player",
+  "title": "User-Agent for live streams",
+  "kind": "text",
+  "key": "user_agent",
+  "default": "",
+  "note": "Some providers need a specific one. Restart after changing."
+ },
+ {
+  "section": "App preferences",
+  "title": "Picture-in-picture when leaving the app",
+  "kind": "switch",
+  "key": "auto_pip",
+  "default": "true"
+ },
+ {
+  "section": "Network",
+  "title": "TV Hub server (catalog and online subtitles)",
+  "kind": "text",
+  "key": "hub_server",
+  "default": "",
+  "note": "Address of the server bundle's catalog, e.g. 192.168.1.20:8792. Restart after changing."
+ },
+ {
+  "section": "Game server",
+  "title": "Game server",
+  "kind": "text",
+  "key": "game_server",
+  "default": "",
+  "note": "The server bundle's address: lobbies, Minecraft; other services default to it."
+ },
+ {
+  "section": "Player Behavior",
+  "title": "LibreTranslate server",
+  "kind": "text",
+  "key": "translate_server",
+  "default": "",
+  "note": "Default: game server port 5000."
+ },
+ {
+  "section": "Player Behavior",
+  "title": "AI dubbing server",
+  "kind": "text",
+  "key": "dub_server",
+  "default": "",
+  "note": "Default: game server port 8791."
+ },
+ {
+  "section": "Kid Mode",
+  "title": "Kid Mode focus",
+  "kind": "text",
+  "key": "kids_focus",
+  "default": "",
+  "note": "Only content with this word (e.g. PBS). Empty = all kids content."
+ },
+ {
+  "section": "Trakt",
+  "title": "Scrobble live TV to Trakt",
+  "kind": "switch",
+  "key": "trakt_scrobble_live",
+  "default": "false"
+ }
+]

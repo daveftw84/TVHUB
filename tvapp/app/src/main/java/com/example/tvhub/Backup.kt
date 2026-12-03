@@ -39,6 +39,9 @@ object Backup {
         (File(ctx.applicationInfo.dataDir, "shared_prefs").listFiles().orEmpty().map { it.name.removeSuffix(".xml") })
             .filter { it.startsWith("tvhub") }
 
+    /** All TV Hub settings files as JSON (for the PC hub). */
+    fun dumpPrefs(ctx: Context): JSONObject = dump(ctx).getJSONObject("prefs")
+
     private fun dump(ctx: Context): JSONObject {
         val all = JSONObject()
         for (name in prefFiles(ctx)) {
@@ -65,32 +68,44 @@ object Backup {
         return SecretKeySpec(f.generateSecret(PBEKeySpec(password.toCharArray(), salt, 120_000, 256)).encoded, "AES")
     }
 
-    fun write(ctx: Context, uri: Uri, password: String) {
+    /** An encrypted backup file's bytes. */
+    fun bytes(ctx: Context, password: String): ByteArray {
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key(password, salt), GCMParameterSpec(128, iv)) }
-        val data = c.doFinal(dump(ctx).toString().toByteArray())
-        ctx.contentResolver.openOutputStream(uri)?.use { it.write(MAGIC.toByteArray()); it.write(salt); it.write(iv); it.write(data) }
-            ?: throw IllegalStateException("Couldn't write the file.")
+        return MAGIC.toByteArray() + salt + iv + c.doFinal(dump(ctx).toString().toByteArray())
+    }
+
+    fun write(ctx: Context, uri: Uri, password: String) {
+        val data = bytes(ctx, password)
+        ctx.contentResolver.openOutputStream(uri)?.use { it.write(data) } ?: throw IllegalStateException("Couldn't write the file.")
     }
 
     /** Restores a backup; returns how many settings came back. Wrong password throws. */
-    fun read(ctx: Context, uri: Uri, password: String): Int {
-        val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("Couldn't read the file.")
-        if (String(bytes, 0, MAGIC.length) != MAGIC) throw IllegalStateException("That isn't a TV Hub backup.")
+    fun read(ctx: Context, uri: Uri, password: String): Int =
+        readBytes(ctx, ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("Couldn't read the file."), password)
+
+    fun readBytes(ctx: Context, bytes: ByteArray, password: String): Int {
+        if (bytes.size < 34 || String(bytes, 0, MAGIC.length) != MAGIC) throw IllegalStateException("That isn't a TV Hub backup.")
         val salt = bytes.copyOfRange(5, 21); val iv = bytes.copyOfRange(21, 33)
         val json = try {
             val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(password, salt), GCMParameterSpec(128, iv)) }
             String(c.doFinal(bytes.copyOfRange(33, bytes.size)))
         } catch (_: Exception) { throw IllegalStateException("Wrong password.") }
-        val prefs = JSONObject(json).getJSONObject("prefs")
+        return applyPrefs(ctx, JSONObject(json).getJSONObject("prefs"), clear = true)
+    }
+
+    /** Writes settings (backup layout: file -> key -> {t, v}); with [clear] each file is replaced, else merged (null removes). */
+    fun applyPrefs(ctx: Context, prefs: JSONObject, clear: Boolean): Int {
         var n = 0
         for (name in prefs.keys()) {
             if (!name.startsWith("tvhub")) continue
             val o = prefs.getJSONObject(name)
-            val e = ctx.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
+            val e = ctx.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
+            if (clear) e.clear()
             for (k in o.keys()) {
-                val item = o.getJSONObject(k)
+                val item = o.optJSONObject(k)
+                if (item == null) { e.remove(k); n++; continue }
                 when (item.getString("t")) {
                     "b" -> e.putBoolean(k, item.getBoolean("v"))
                     "i" -> e.putInt(k, item.getInt("v"))
@@ -103,6 +118,7 @@ object Backup {
             }
             e.commit()
         }
+        if (n > 0) Opt.bump()
         return n
     }
 

@@ -29,12 +29,16 @@ import org.json.JSONObject
  * minute is ready; the voice then plays in sync over the original music and effects.
  */
 object AiDub {
-    val languages = listOf("off" to "Off", "es" to "Spanish", "en" to "English", "fr" to "French", "pt" to "Portuguese", "de" to "German", "it" to "Italian")
+    val languages = listOf("off" to "Off", "es" to "Spanish", "en" to "English", "fr" to "French", "pt" to "Portuguese", "de" to "German", "it" to "Italian",
+        // ElevenLabs (through the PC hub) speaks these too:
+        "ja" to "Japanese", "ko" to "Korean", "zh" to "Chinese", "hi" to "Hindi", "ar" to "Arabic", "ru" to "Russian", "pl" to "Polish", "tr" to "Turkish",
+        "nl" to "Dutch", "fil" to "Filipino", "vi" to "Vietnamese", "id" to "Indonesian", "ta" to "Tamil", "uk" to "Ukrainian", "sv" to "Swedish")
     val lang: String get() = Opt.str("ai_dub", "off")
     val on: Boolean get() = lang != "off" && Opt.str(VoiceDub.ENGINE, "auto") != "device" && server() != null
     const val BUFFER_SEC = 60
 
     fun server(): String? {
+        if (PcHub.paired) return PcHub.base
         val typed = Opt.str("dub_server", "").trim()
         if (typed.isNotEmpty()) return (if (typed.startsWith("http")) typed else "http://$typed").trimEnd('/')
         val host = Opt.str("game_server", "").trim().ifEmpty { return null }.substringAfter("://").substringBefore("/").substringBefore(":")
@@ -42,7 +46,7 @@ object AiDub {
     }
 
     private fun call(method: String, path: String, body: JSONObject? = null): JSONObject {
-        val b = Request.Builder().url(server() + path)
+        val b = Request.Builder().url(server() + path).header("X-TVHub-Token", PcHub.token)
         if (body != null) b.method(method, body.toString().toRequestBody("application/json".toMediaType())) else if (method != "GET") b.method(method, null)
         Net.client(30).newCall(b.build()).execute().use { r ->
             val o = runCatching { JSONObject(r.body?.string().orEmpty()) }.getOrDefault(JSONObject())
@@ -51,12 +55,17 @@ object AiDub {
         }
     }
 
-    fun start(url: String, startMs: Long, durationMs: Long): String =
-        call("POST", "/dub", JSONObject().put("url", url).put("lang", lang).put("start", startMs / 1000.0).put("duration", durationMs / 1000.0)).getString("id")
+    /** Starts dubbing; returns the session and where its voice starts (ms; the PC aligns pieces so they can be reused). */
+    fun start(url: String, startMs: Long, durationMs: Long, title: String = ""): Pair<String, Long> {
+        val engine = if (Opt.str(VoiceDub.ENGINE, "auto") == "elevenlabs") "elevenlabs" else "auto"
+        val o = call("POST", "/dub", JSONObject().put("url", url).put("lang", lang).put("start", startMs / 1000.0).put("duration", durationMs / 1000.0)
+            .put("engine", engine).put("title", title))
+        return o.getString("id") to (if (o.has("offset")) (o.getDouble("offset") * 1000).toLong() else startMs)
+    }
     fun status(id: String) = call("GET", "/dub/$id/status")
     fun position(id: String, posMs: Long) = runCatching { call("POST", "/dub/$id/position", JSONObject().put("pos", posMs / 1000.0)) }
     fun stop(id: String) = runCatching { call("DELETE", "/dub/$id") }
-    fun playlist(id: String) = server() + "/dub/$id/audio.m3u8"
+    fun playlist(id: String) = server() + "/dub/$id/audio.m3u8" + (if (PcHub.paired) "?t=" + PcHub.token else "")
 }
 
 /**
@@ -77,12 +86,13 @@ fun BoxScope.AiDubController(player: ExoPlayer, url: String, durationMs: Long) {
         while (!failed) {
             // Wait until the viewer actually starts (after the resume question), then hold the video.
             while (!player.playWhenReady) delay(300)
-            val startMs = player.currentPosition
+            var startMs = player.currentPosition
             player.playWhenReady = false
             status = "Preparing the ${AiDub.languages.firstOrNull { it.first == AiDub.lang }?.second ?: ""} AI voice…"
-            val id = withContext(Dispatchers.IO) { runCatching { AiDub.start(url, startMs, durationMs) } }.getOrElse {
+            val (id, voiceStart) = withContext(Dispatchers.IO) { runCatching { AiDub.start(url, startMs, durationMs) } }.getOrElse {
                 status = "AI voice unavailable: ${it.message}. Playing the original sound."; failed = true; player.playWhenReady = true; return@LaunchedEffect
             }
+            startMs = voiceStart
             // Buffer about a minute of voice first.
             while (true) {
                 val st = withContext(Dispatchers.IO) { runCatching { AiDub.status(id) } }.getOrNull()
@@ -99,6 +109,7 @@ fun BoxScope.AiDubController(player: ExoPlayer, url: String, durationMs: Long) {
             status = null
             voice.setMediaItem(MediaItem.fromUri(AiDub.playlist(id)))
             voice.prepare()
+            voice.seekTo((player.currentPosition - startMs).coerceAtLeast(0))
             player.volume = 0f
             player.playWhenReady = true
             voice.playWhenReady = true

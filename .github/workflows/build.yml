@@ -51,3 +51,42 @@ jobs:
           cp tvapp/wear/build/outputs/apk/debug/wear-debug.apk tvhub-watch.apk
           (cd roku && zip -qr ../tvhub-roku.zip .)
           gh release upload latest tvhub.apk tvhub-watch.apk tvhub-roku.zip --clobber
+
+  # TV Hub for Windows (desktop/): the PC app and hub. Built after the APK so both land in the same release.
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the built-in services' packages (catalog, lobby)
+        shell: bash
+        run: |
+          (cd server/catalog && npm install --omit=dev --no-audit --no-fund)
+          (cd server/lobby && npm install --omit=dev --no-audit --no-fund)
+          cp tvapp/app/src/main/assets/settings_catalog.json desktop/settings_catalog.json
+
+      - name: Build the Windows installer
+        working-directory: desktop
+        shell: bash
+        run: |
+          npm install --no-audit --no-fund
+          node --check main.js && for f in hub/*.js ui/*.js; do node --check "$f"; done
+          npx electron-builder --win nsis --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tvhub-windows
+          path: desktop/dist/tvhub-windows-setup.exe
+
+      # https://github.com/daveftw84/TVHUB/releases/latest/download/tvhub-windows-setup.exe
+      - name: Publish to the "latest" release
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload latest desktop/dist/tvhub-windows-setup.exe --clobber

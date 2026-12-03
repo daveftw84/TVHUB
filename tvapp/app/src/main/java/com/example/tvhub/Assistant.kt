@@ -53,7 +53,7 @@ object Assistant {
     private var clientKey = ""
     private fun client(): AnthropicClient {
         val k = AiPicks.apiKey
-        if (client == null || clientKey != k) { client = AnthropicOkHttpClient.builder().apiKey(k).build(); clientKey = k }
+        if (client == null || clientKey != k) { client = AiPicks.newClient(k); clientKey = k }
         return client!!
     }
 

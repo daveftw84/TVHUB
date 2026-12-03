@@ -22,9 +22,9 @@ import java.util.Locale
  * dubbing server is set up, or always when "AI voice made by" is "This device". Works on Plex and Live TV.
  */
 object VoiceDub {
-    val engines = listOf("auto" to "Automatic", "device" to "This device", "server" to "TV Hub server")
+    val engines = listOf("auto" to "Automatic", "device" to "This device", "server" to "TV Hub server / PC (free voices)", "elevenlabs" to "ElevenLabs on the PC (original voices)")
     const val ENGINE = "dub_engine"
-    val on: Boolean get() = AiDub.lang != "off" && Opt.str(ENGINE, "auto") != "server" && !AiDub.on
+    val on: Boolean get() = AiDub.lang != "off" && Opt.str(ENGINE, "auto") !in setOf("server", "elevenlabs") && !AiDub.on
 }
 
 @Composable

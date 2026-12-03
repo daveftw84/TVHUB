@@ -1,5 +1,7 @@
-# TV Hub server: online game lobbies and a Minecraft server.
+# TV Hub server: the database feed (Plex catalog), web app, game lobbies and Minecraft.
 # Start:  docker compose up -d        Update: docker compose pull && docker compose up -d
+# The AI services (translate, dubber) now live in TV Hub for Windows on a PC. To run them here instead:
+#   docker compose --profile ai up -d
 services:
   # Online lobbies for TV Hub games (rooms, passwords, picture + controller relay).
   lobby:
@@ -24,6 +26,7 @@ services:
   # AI subtitle translation for TV Hub on devices without Google services (Fire TV). Free and private.
   # Add more languages to LT_LOAD_ONLY (codes), e.g. en,es,fr,pt.
   translate:
+    profiles: ["ai"]
     image: libretranslate/libretranslate:latest
     restart: unless-stopped
     ports:
@@ -37,6 +40,7 @@ services:
   # AI dubbing: speaks Plex movies and shows in another language as you watch (Whisper + LibreTranslate + Piper).
   # CPU works; a NVIDIA GPU makes it much faster (see README). WHISPER_MODEL: tiny, base (default), small, medium.
   dubber:
+    profiles: ["ai"]
     build: ./dubber
     restart: unless-stopped
     ports:

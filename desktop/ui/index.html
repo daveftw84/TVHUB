@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TV Hub</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside id="side">
+  <div class="brand"><img src="icon.png" alt=""> TV Hub</div>
+  <nav id="nav"></nav>
+  <div id="hubinfo" class="meta"></div>
+</aside>
+<main id="view"></main>
+<div id="player" hidden>
+  <video id="video" controls></video>
+  <canvas id="fsr" hidden></canvas>
+  <div id="pbar">
+    <span id="ptitle"></span>
+    <label class="tog"><input type="checkbox" id="fsrOn"> FSR 1 upscaling</label>
+    <button id="pclose" class="btn">✕ Close</button>
+  </div>
+</div>
+<div id="toast" hidden></div>
+<script src="vendor/hls.min.js"></script>
+<script src="vendor/mpegts.js"></script>
+<script src="fsr.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

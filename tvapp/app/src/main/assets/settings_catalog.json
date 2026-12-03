@@ -56,6 +56,23 @@
   "subtitle": "Public, free-to-air channels in the mode's language (iptv-org), and a stand-in when a channel is missing or down"
  },
  {
+  "section": "PC hub (TV Hub for Windows)",
+  "title": "Use the PC for AI",
+  "kind": "switch",
+  "key": "pc_hub_ai",
+  "default": "true",
+  "subtitle": "Claude runs with the PC's key",
+  "note": "Assistant, sports picks, game help and Claude translation go through the PC, even if this TV has its own Anthropic key."
+ },
+ {
+  "section": "PC hub (TV Hub for Windows)",
+  "title": "Back up to the PC every day",
+  "kind": "switch",
+  "key": "pc_hub_backup",
+  "default": "true",
+  "subtitle": "Settings, menus, playlists and sign-ins, encrypted"
+ },
+ {
   "section": "Library & Cards",
   "title": "Show ratings on cards",
   "kind": "switch",

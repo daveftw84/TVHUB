@@ -24,7 +24,13 @@ object AiPicks {
     data class Candidate(val id: Int, val title: String, val year: Int, val type: String)
     data class Row(val title: String, val reason: String, val ids: List<Int>)
 
-    val apiKey: String get() = Opt.str("anthropic_key", "").trim()
+    /** This TV's Anthropic key, or the PC hub's pairing token when Claude goes through TV Hub for Windows. */
+    val apiKey: String get() = if (PcHub.forAi) PcHub.token else Opt.str("anthropic_key", "").trim()
+
+    /** A Claude client: straight to Anthropic, or through the PC hub (which adds the PC's key). */
+    fun newClient(k: String): AnthropicClient =
+        if (PcHub.forAi) AnthropicOkHttpClient.builder().apiKey(k).baseUrl(PcHub.base + "/claude").build()
+        else AnthropicOkHttpClient.builder().apiKey(k).build()
     val on: Boolean get() = apiKey.isNotEmpty() && Opt.bool("ai_picks", true)
 
     private var client: AnthropicClient? = null
@@ -32,7 +38,7 @@ object AiPicks {
     internal fun client(): AnthropicClient {
         val k = apiKey
         if (client == null || clientKey != k) {
-            client = AnthropicOkHttpClient.builder().apiKey(k).build()
+            client = newClient(k)
             clientKey = k
         }
         return client!!

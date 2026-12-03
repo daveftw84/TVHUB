@@ -1,6 +1,8 @@
 # TV Hub server
 
-Runs on any Linux server with Docker. Two things:
+Runs on any Linux server with Docker. By default it's the database feed (the Plex catalog) plus the web app,
+game lobbies and Minecraft. The AI work (translation, dubbing, Claude) is done by **TV Hub for Windows** on a PC
+(see `desktop/`); to run the old AI containers here instead, start with `docker compose --profile ai up -d`.
 
 | Service | Port | What it does |
 |---|---|---|

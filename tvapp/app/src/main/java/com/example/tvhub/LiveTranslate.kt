@@ -49,6 +49,7 @@ object LiveTranslate {
 
     /** The LibreTranslate server: Settings, else your game server's address on port 5000. */
     private fun server(): String? {
+        if (PcHub.paired) return PcHub.base
         val typed = Opt.str("translate_server", "").trim()
         if (typed.isNotEmpty()) return (if (typed.startsWith("http")) typed else "http://$typed").trimEnd('/')
         val game = Opt.str("game_server", "").trim().ifEmpty { return null }
@@ -84,7 +85,7 @@ object LiveTranslate {
     private fun libre(text: String, to: String): String? {
         val base = server() ?: return null
         val body = JSONObject().put("q", text).put("source", "auto").put("target", to).put("format", "text")
-        val req = okhttp3.Request.Builder().url("$base/translate")
+        val req = okhttp3.Request.Builder().url("$base/translate").header("X-TVHub-Token", PcHub.token)
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         Net.client(10).newCall(req).execute().use { r ->
             if (!r.isSuccessful) return null

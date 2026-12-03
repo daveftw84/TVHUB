@@ -4,6 +4,8 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -25,6 +27,7 @@ class MainActivity : ComponentActivity() {
         Shortcuts.handle(intent)
         Shortcuts.setDefaults(this)
         setContent { App() }
+        lifecycleScope.launch { PcHub.loop(this@MainActivity) }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

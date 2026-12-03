@@ -114,6 +114,20 @@ Kids profiles (Settings > Profiles) see only kids content: live channels with ki
 titles rated for the age, approved YouTube channels, games and music if allowed. A focus word (e.g. PBS) limits
 everything to that brand. Leaving needs the exit PIN. Parents can see what kids watched.
 
+## PC hub (TV Hub for Windows)
+- A Windows app (download tvhub-windows-setup.exe from the TV Hub releases) that is the full TV Hub on a PC and a hub
+  for every TV: pair in Settings > Network > PC hub (Find my PC, then the 6-digit code from the PC's TVs & backups page).
+- Once paired: Claude runs with the PC's key (TVs need no Anthropic key; switch "Use the PC for AI"), subtitles and
+  captions are translated by the PC, AI dub goes to the PC: "AI voice made by" = ElevenLabs on the PC (original actors'
+  voices, many languages, paid per minute by ElevenLabs) or TV Hub server / PC (free voices: Spanish, English, French,
+  Portuguese, German, Italian). Dubbed pieces are kept, so rewatching is free and instant.
+- Files > PC: folders and network shares the PC shares. Requests go straight to Radarr / Sonarr on the PC when no
+  Overseerr/Jellyseerr is set. Daily encrypted backups to the PC (Restore… on any TV); settings and menus can be
+  changed from the PC and are applied within a minute. The PC can install and connect Plex, Sonarr, Radarr,
+  Prowlarr, NZBGet, Jellyseerr, RomM and Apollo (Moonlight with a virtual display), and edit playlists.
+- Video on the PC: FSR 1, NVIDIA RTX Video Super Resolution / AMD Video Upscale, and AI enhanced copies (Real-ESRGAN
+  upscaling, RIFE frame generation). DLSS / FSR 4 / frame generation for games: in the PC game, streamed with Moonlight.
+
 ## TV Hub server bundle (server folder, docker compose)
 lobby :8790 (online game rooms), web :8080 (TV Hub for browsers), translate :5000 (LibreTranslate), dubber :8791
 (AI dubbing), catalog :8792 (Plex catalog with IDs and audio languages; online subtitles), minecraft :19132/udp.
