@@ -128,7 +128,7 @@ object EventEpg {
         val out = StringBuilder()
         return try {
             for (round in 0 until 3) {
-                val params = MessageCreateParams.builder()
+                val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
                     .model(AiPicks.MODEL).maxTokens(3000L)
                     .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
                     .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")

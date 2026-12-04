@@ -345,6 +345,9 @@ fun DoorbellSettings() {
             if (it) RingDoor.start(ctx)
         }
         SettingsDivider()
+        ChoiceRow("How it shows", RingDoor.STYLE, "full", listOf("full" to "Full screen, pause what's playing", "corner" to "Corner pop-up, keep playing"),
+            note = "Corner pop-up works while TV Hub is open; in other apps the full screen camera is used.")
+        SettingsDivider()
         SwitchRow("Also for motion", RingDoor.MOTION, false, "Show the camera when it sees movement, not only when the bell rings")
         SettingsDivider()
         SwitchRow("Resume after closing", RingDoor.RESUME, true, "Start the video or music again when the camera closes")
@@ -377,7 +380,9 @@ fun PlayerBehaviorSettings() {
         SettingsDivider()
         SwitchRow("Use that player for Live TV too", ExternalPlayer.LIVE, false, "Channels you pick open in the other player")
         SettingsDivider()
-        SwitchRow("Auto stream reconnect", Opt.LIVE_RECONNECT, false, "Stream will reload after 5 seconds of buffering")
+        SwitchRow("Auto stream failover", Opt.LIVE_RECONNECT, true, "Buffering over 7 seconds or a frozen picture switches to the channel's next link (or reloads it)")
+        SettingsDivider()
+        SwitchRow("Prefer 4K versions", DeviceCaps.PREFER_4K, true, "Plex titles with several versions play the best one this TV handles without transcoding: " + DeviceCaps.summary())
         SettingsDivider()
         SwitchRow("Force HLS format", Opt.FORCE_HLS, false, "Xtream Codes: use HLS (.m3u8) streams when possible (reload channels)")
         SettingsDivider()

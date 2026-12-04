@@ -34,7 +34,9 @@ class MainActivity : ComponentActivity() {
         AppLauncher.watch(this)
         lifecycleScope.launch { Friends.loop() }
         lifecycleScope.launch { Updater.loop(this@MainActivity) }
+        DeviceCaps.init(this)
         RingDoor.start(this)   // Ring doorbell through the PC hub
+        Alerts.start(this)     // corner pop-ups: score changes for favorite teams
     }
 
     override fun onStart() { super.onStart(); AppVisible.foreground = true }

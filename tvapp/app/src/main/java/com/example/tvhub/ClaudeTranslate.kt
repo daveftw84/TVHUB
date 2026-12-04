@@ -31,7 +31,7 @@ object ClaudeTranslate {
     /** Translates [lines] to [to] in one request (blocking). Null when it fails or the count doesn't match. */
     fun batch(lines: List<String>, to: String, context: String = "subtitles of a movie or TV show"): List<String>? {
         if (lines.isEmpty()) return emptyList()
-        val params = MessageCreateParams.builder()
+        val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
             .model(AiPicks.MODEL)
             .maxTokens(16000L)
             .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).format(JsonOutputFormat.builder().schema(schema).build()).build())

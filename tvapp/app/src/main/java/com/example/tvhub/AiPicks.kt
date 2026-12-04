@@ -20,6 +20,9 @@ import org.json.JSONObject
  */
 object AiPicks {
     const val MODEL = "claude-opus-5-5"
+    /** Prompt caching: the stable start of every request (instructions, tools, the conversation so far) is reused for
+     *  up to 5 minutes, so repeat calls cost about a tenth and answer faster. Automatic: it caches up to the last block. */
+    val CACHE: com.anthropic.models.messages.CacheControlEphemeral = com.anthropic.models.messages.CacheControlEphemeral.builder().build()
 
     data class Candidate(val id: Int, val title: String, val year: Int, val type: String)
     data class Row(val title: String, val reason: String, val ids: List<Int>)
@@ -71,7 +74,7 @@ object AiPicks {
      */
     fun build(profile: String, candidates: List<Candidate>): List<Row> {
         val list = candidates.joinToString("\n") { "${it.id}|${it.type}|${it.title}${if (it.year > 0) " (${it.year})" else ""}" }
-        val params = MessageCreateParams.builder()
+        val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
             .model(MODEL)
             .maxTokens(16000L)
             .outputConfig(OutputConfig.builder()

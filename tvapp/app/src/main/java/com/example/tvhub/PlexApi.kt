@@ -344,7 +344,7 @@ object PlexApi {
         if (imdb == null) imdb = legacy("imdb://")
         if (tmdb == null) tmdb = legacy("themoviedb://")
         if (tvdb == null) tvdb = legacy("thetvdb://")
-        val media0 = o.optJSONArray("Media")?.optJSONObject(0)
+        val media0 = DeviceCaps.pickMedia(o.optJSONArray("Media"))
         val part0 = media0?.optJSONArray("Part")?.optJSONObject(0)
         val part = part0?.optString("key")?.ifEmpty { null }
         val subs = ArrayList<PlexSubtitle>()

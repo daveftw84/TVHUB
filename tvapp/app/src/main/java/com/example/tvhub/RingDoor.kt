@@ -55,6 +55,7 @@ object RingDoor {
     const val MOTION = "ring_motion"
     const val AUTO_CLOSE = "ring_auto_close"
     const val RESUME = "ring_resume"
+    const val STYLE = "ring_style"
     private const val CHANNEL = "doorbell"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -94,6 +95,12 @@ object RingDoor {
 
     /** Someone rang: pause everything, then show the camera over whatever is on screen. */
     fun ring(ctx: Context, cameraId: String, camera: String, kind: String) {
+        // "Corner pop-up": a small live picture over what you're watching, nothing pauses (only while TV Hub is open).
+        if (AppVisible.foreground && Opt.str(STYLE, "full") == "corner") {
+            Alerts.post(if (kind == "motion") "👀" else "🔔", if (kind == "motion") "Motion at $camera" else "Someone's at $camera",
+                camera, seconds = Opt.int(AUTO_CLOSE, 90).coerceAtMost(60)) { snapUrl(cameraId) }
+            return
+        }
         pauseAll(ctx)
         val i = Intent(ctx, RingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra("cam", cameraId).putExtra("name", camera).putExtra("kind", kind)

@@ -95,7 +95,7 @@ object PlaybackDoctor {
             .put("last_error", lastError)
             .put("settings", JSONObject().put("buffer_size", Opt.str("buffer_size", "default")).put("realtime_live", Opt.bool("realtime_live", false))
                 .put("force_hls", Opt.bool(Opt.FORCE_HLS, false)).put("cloudflare_dns", Net.cloudflareOn).put("video_decoder", Opt.str("video_decoder", "hw"))
-                .put("tunneling", Opt.bool("tunneling", false)).put("live_reconnect", Opt.bool(Opt.LIVE_RECONNECT, false)).put("afr", Opt.bool(Afr.KEY, false)))
+                .put("tunneling", Opt.bool("tunneling", false)).put("live_reconnect", Opt.bool(Opt.LIVE_RECONNECT, true)).put("afr", Opt.bool(Afr.KEY, false)))
             .put("recommended_buffer", recommendBuffer(ctx, speed, streamMbps))
         return o.toString()
     }

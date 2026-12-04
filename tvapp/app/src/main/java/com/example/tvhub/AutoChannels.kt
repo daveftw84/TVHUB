@@ -80,7 +80,7 @@ object AutoChannels {
         val sample = libs.joinToString("\n") { l -> "Library \"${l.title}\" (${l.type}): " +
             plex.listing("/library/sections/${l.id}/all", 3000).shuffled().take(60).joinToString("; ") { it.title } }
         return runCatching {
-            val params = MessageCreateParams.builder().model(AiPicks.MODEL).maxTokens(3000L)
+            val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE).model(AiPicks.MODEL).maxTokens(3000L)
                 .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).format(JsonOutputFormat.builder().schema(schema).build()).build())
                 .system("You make 24/7 TV channels out of someone's own video library. Suggest up to 5 channels built around clear themes in these titles " +
                     "(a sport or promotion, a subject they study, a franchise, an era, a genre they have lots of). Name each like a real channel, starting " +

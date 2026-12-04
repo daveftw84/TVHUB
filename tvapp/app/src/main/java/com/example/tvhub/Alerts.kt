@@ -1,0 +1,109 @@
+package com.example.tvhub
+
+import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Small pop-ups in the corner of the screen that don't stop what you're watching: the doorbell camera (when set to
+ * "corner"), and score changes in games of your favorite teams. Back closes the one showing.
+ */
+object Alerts {
+    data class Alert(val id: Long, val icon: String, val title: String, val text: String, val image: (() -> String)? = null, val seconds: Int = 10)
+
+    var showing by mutableStateOf<Alert?>(null); private set
+    private val queue = ArrayDeque<Alert>()
+    private var next = 0L
+
+    const val SCORES = "alerts_scores"
+
+    fun post(icon: String, title: String, text: String, seconds: Int = 10, image: (() -> String)? = null) {
+        val a = Alert(++next, icon, title, text, image, seconds)
+        synchronized(queue) { if (showing == null) showing = a else queue.addLast(a) }
+    }
+    fun dismiss() { synchronized(queue) { showing = queue.removeFirstOrNull() } }
+
+    // --- Scores of your favorite teams (Settings › Sports favorites) ---
+    private var started = false
+    private val lastScore = HashMap<String, String>()
+    fun start(ctx: Context) {
+        if (started) return
+        started = true
+        val prefs = AppPrefs(ctx)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            while (true) {
+                runCatching {
+                    val favs = prefs.sportsFavorites.filter { it.isNotBlank() }
+                    if (Opt.bool(SCORES, true) && favs.isNotEmpty() && AppVisible.foreground) checkScores(favs)
+                }
+                delay(120_000)
+            }
+        }
+    }
+    private fun checkScores(favs: List<String>) {
+        val games = Espn.todayCached().values.flatten().flatMap { it.second }
+            .filter { m -> favs.any { f -> m.title.contains(f, true) || m.league.equals(f, true) } }
+        for (m in games) {
+            if (m.state == "pre") continue
+            val now = "${m.away?.score ?: "-"}-${m.home?.score ?: "-"}|${m.state}"
+            val was = lastScore.put(m.id, now)
+            if (was == null || was == now) continue       // first look just remembers the score
+            val line = "${m.away?.short?.ifEmpty { null } ?: m.away?.name} ${m.away?.score ?: ""}  –  ${m.home?.short?.ifEmpty { null } ?: m.home?.name} ${m.home?.score ?: ""}"
+            val title = when { m.ended -> "Final"; was.endsWith("|pre") -> "Started"; else -> "Score" } + " · " + m.league
+            post(if (m.ended) "🏁" else "🏆", title, "$line\n${m.status}", seconds = 8)
+        }
+    }
+}
+
+@Composable
+fun AlertsOverlay() {
+    val a = Alerts.showing
+    LaunchedEffect(a?.id) { if (a != null) { delay(a.seconds * 1000L); if (Alerts.showing?.id == a.id) Alerts.dismiss() } }
+    if (a != null) BackHandler { Alerts.dismiss() }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(a?.id) { while (a?.image != null) { delay(2_000); tick++ } }
+    Box(Modifier.fillMaxSize().padding(top = 24.dp, end = 24.dp), contentAlignment = Alignment.TopEnd) {
+        AnimatedVisibility(a != null, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
+            val al = a ?: return@AnimatedVisibility
+            Column(Modifier.width(340.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xEE15192A))) {
+                al.image?.let { img ->
+                    AsyncImage(model = img() + "?$tick", contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black))
+                }
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(al.icon, fontSize = 26.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(al.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(al.text, color = Color(0xFFC9CEDC), fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(Ui.tr("Back to close"), color = Color(0x99FFFFFF), fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+    }
+}

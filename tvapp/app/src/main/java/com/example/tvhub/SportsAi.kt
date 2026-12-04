@@ -53,7 +53,7 @@ object SportsAi {
             "TV networks: ${m.channels.joinToString().ifEmpty { "unknown" }}. Device region: ${java.util.Locale.getDefault().country}.\n" +
             "Channels (index | name | group | guide):\n" + lines.joinToString("\n")
         val picks = runCatching {
-            val params = MessageCreateParams.builder()
+            val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
                 .model(AiPicks.MODEL).maxTokens(4000L)
                 .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).format(JsonOutputFormat.builder().schema(schema).build()).build())
                 .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")

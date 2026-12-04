@@ -148,7 +148,7 @@ object PlaylistMix {
         val result = HashMap(map(AI))
         for (chunk in groups.keys.toList().chunked(150)) {
             val lines = chunk.map { g -> g + " — e.g. " + groups[g].orEmpty().take(4).joinToString(", ") { it.name } }
-            val params = MessageCreateParams.builder()
+            val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
                 .model(AiPicks.MODEL).maxTokens(8000L)
                 .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).format(JsonOutputFormat.builder().schema(schema).build()).build())
                 .system("You organize IPTV playlists. For each input line (a group name and some of its channels) pick the best category. " +

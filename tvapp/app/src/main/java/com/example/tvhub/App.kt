@@ -467,6 +467,7 @@ fun App() {
             AppsUi.open?.let { mode -> AllAppsScreen(gamesOnly = mode == "games") { AppsUi.open = null } }
             InviteDialog()
             Box(Modifier.fillMaxSize()) { PartyBadge() }
+            AlertsOverlay()
             var picking by remember { mutableStateOf(Profiles.askAtStart && !Profiles.chosen) }
             if (picking) ProfilePicker { picking = false; Profiles.chosen = true }
 

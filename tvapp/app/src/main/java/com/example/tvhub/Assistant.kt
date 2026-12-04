@@ -172,7 +172,7 @@ object Assistant {
         history += MessageParam.ofUser(com.anthropic.models.messages.UserMessageParam.builder().content(text).build())
         try {
             for (round in 0 until 12) {
-                val params = MessageCreateParams.builder()
+                val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
                     .model(AiPicks.MODEL)
                     .maxTokens(16000L)
                     .systemOfTextBlockParams(listOf(TextBlockParam.builder().text(SYSTEM + "\n\n" + knowledge)

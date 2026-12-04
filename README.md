@@ -323,6 +323,16 @@ can watch in a browser** at `http://<device>/app` (a QR code is shown):
 - **Live TV in any browser**, with channels re-packaged so browsers can play them.
 - The **server bundle** also has a web version for outside your home, where each viewer signs in with their own Plex.
 
+## Stream failover, 4K and pop-ups
+
+- **Auto failover** (on by default): a live channel that buffers over 7 s or freezes switches to its next link
+  (merged duplicates) or reloads; links that failed today are tried last.
+- **Plex never transcodes**: files play directly, and when a title has several versions the best one this TV can
+  show is picked (4K only on 4K screens, Dolby Vision only where supported). Settings › Player Behavior shows what
+  the TV supports.
+- **Corner pop-ups**: the doorbell camera as a small corner picture (no pause), and score alerts for your teams.
+- **Prompt caching** on every Claude request (Android and the PC hub).
+
 ## Server bundle
 
 `server/docker-compose.yml` runs the online pieces on any Linux box: the game/party/friends **lobby** (8790), the

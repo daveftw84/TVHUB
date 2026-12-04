@@ -98,12 +98,12 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                                 playError = null
                                 player.setMediaItem(MediaItem.fromUri(alt.url)); player.prepare(); player.playWhenReady = playbackAllowed
                                 android.widget.Toast.makeText(getApplication(), Ui.tr("Playing a free backup of " + cur.name), android.widget.Toast.LENGTH_SHORT).show()
-                            } else { playError = describe(error); if (Opt.bool(Opt.LIVE_RECONNECT, false)) reconnect() }
+                            } else { playError = describe(error); if (Opt.bool(Opt.LIVE_RECONNECT, true)) reconnect() }
                         }
                         return
                     }
                     playError = describe(error)
-                    if (Opt.bool(Opt.LIVE_RECONNECT, false)) reconnect()
+                    if (Opt.bool(Opt.LIVE_RECONNECT, true)) reconnect()
                 }
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     if (isPlaying) playError = null
@@ -118,14 +118,41 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // --- Auto stream reconnect: reload after 5 seconds of buffering ---
+    // --- Auto failover: a stream that buffers too long or freezes switches to the next copy of the channel ---
     private var stallJob: Job? = null
+    private var watchJob: Job? = null
+    private var stalls = 0
     private fun onState(state: Int) {
         connecting = state == androidx.media3.common.Player.STATE_BUFFERING
         stallJob?.cancel()
-        if (state == androidx.media3.common.Player.STATE_BUFFERING && Opt.bool(Opt.LIVE_RECONNECT, false)) {
-            stallJob = viewModelScope.launch { delay(5_000); if (player.playbackState == androidx.media3.common.Player.STATE_BUFFERING) reconnect() }
+        if (state == androidx.media3.common.Player.STATE_BUFFERING && Opt.bool(Opt.LIVE_RECONNECT, true) && catchupOf == null) {
+            stallJob = viewModelScope.launch { delay(7_000); if (player.playbackState == androidx.media3.common.Player.STATE_BUFFERING) failover("buffering") }
         }
+        if (watchJob == null) watchJob = viewModelScope.launch { freezeWatch() }
+    }
+    /** A live picture that says it's playing but whose position stops moving for 12 s is frozen. */
+    private suspend fun freezeWatch() {
+        var lastPos = -1L; var still = 0
+        while (true) {
+            delay(3_000)
+            if (!Opt.bool(Opt.LIVE_RECONNECT, true) || catchupOf != null || current == null) { still = 0; continue }
+            val playing = player.playbackState == androidx.media3.common.Player.STATE_READY && player.playWhenReady
+            val pos = player.currentPosition
+            if (playing && pos == lastPos) { if (++still >= 4) { still = 0; failover("frozen") } } else still = 0
+            lastPos = pos
+        }
+    }
+    /** Next backup link of the channel (merged duplicates), then a plain reload. Remembers which links work. */
+    private fun failover(why: String) {
+        val cur = current ?: return
+        StreamHealth.bad(player.currentMediaItem?.localConfiguration?.uri?.toString() ?: cur.url)
+        val alts = (listOf(cur.url) + PlaylistMix.backups[cur.url].orEmpty()).distinct()
+        stalls++
+        if (alts.size > 1) {
+            val next = alts[stalls % alts.size]
+            player.setMediaItem(MediaItem.fromUri(next)); player.prepare(); player.playWhenReady = playbackAllowed
+            android.widget.Toast.makeText(getApplication(), Ui.tr(if (why == "frozen") "Picture froze: switched to another link" else "Buffering: switched to another link"), android.widget.Toast.LENGTH_SHORT).show()
+        } else reconnect()
     }
     private fun reconnect() {
         viewModelScope.launch {
@@ -847,14 +874,14 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         }
         playError = null
         Kids.logWatch("Live TV: " + nameOf(ch))
-        triedHttp = false; triedFree = false; backupTry = 0
+        triedHttp = false; triedFree = false; backupTry = 0; stalls = 0
         updateCornerChoices()
         catchupOf = null
         if (current?.url != ch.url) last = current
         current = ch
         LangMode.liveChannelInMode = LangMode.isModeChannel(ch)
         PlaybackDoctor.newStream()
-        player.setMediaItem(MediaItem.fromUri(ch.url))
+        player.setMediaItem(MediaItem.fromUri(StreamHealth.best(ch.url, PlaylistMix.backups[ch.url].orEmpty())))
         player.prepare()
         player.playWhenReady = playbackAllowed
         if (remember) {

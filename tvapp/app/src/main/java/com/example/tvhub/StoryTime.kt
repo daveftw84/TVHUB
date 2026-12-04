@@ -90,7 +90,7 @@ object KidsAi {
             (if (kid != null) " The listener is called $kid; you may make them a friend in the story." else "")
         val user = if (!ending) "Write the first 4 pages of a story about: $topic. Then give 2 short choices for what happens next (a few words each), in choices."
             else "The story so far:\n" + book!!.pages.joinToString("\n") { it.text } + "\n\nThe child chose: $choice. Write the last 3 pages with a happy ending. Same title. choices is empty."
-        val params = MessageCreateParams.builder()
+        val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
             .model(AiPicks.MODEL).maxTokens(24000L)
             .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).format(JsonOutputFormat.builder().schema(schema(true)).build()).build())
             .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
@@ -118,7 +118,7 @@ object KidsAi {
 
     /** A kid-safe answer to any question (blocking). */
     fun answer(q: String): String {
-        val params = MessageCreateParams.builder()
+        val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
             .model(AiPicks.MODEL).maxTokens(1500L)
             .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
             .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")

@@ -276,6 +276,14 @@
   "subtitle": "Each team's chance to win from Kalshi's live market, on games and in the game page (hidden in Kid Mode)"
  },
  {
+  "section": "Acknowledgements",
+  "title": "Score pop-ups",
+  "kind": "switch",
+  "key": "alerts_scores",
+  "default": "true",
+  "subtitle": "A small corner alert when one of your teams scores, a game starts or ends (while TV Hub is open)"
+ },
+ {
   "section": "App",
   "title": "App language",
   "kind": "choice",
@@ -404,6 +412,18 @@
  },
  {
   "section": "Doorbell",
+  "title": "How it shows",
+  "kind": "choice",
+  "key": "ring_style",
+  "default": "full",
+  "choices": {
+   "full": "Full screen, pause what's playing",
+   "corner": "Corner pop-up, keep playing"
+  },
+  "note": "Corner pop-up works while TV Hub is open; in other apps the full screen camera is used."
+ },
+ {
+  "section": "Doorbell",
   "title": "Also for motion",
   "kind": "switch",
   "key": "ring_motion",
@@ -450,11 +470,18 @@
  },
  {
   "section": "Player Behavior",
-  "title": "Auto stream reconnect",
+  "title": "Auto stream failover",
   "kind": "switch",
   "key": "live_reconnect",
-  "default": "false",
-  "subtitle": "Stream will reload after 5 seconds of buffering"
+  "default": "true",
+  "subtitle": "Buffering over 7 seconds or a frozen picture switches to the channel's next link (or reloads it)"
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Prefer 4K versions",
+  "kind": "switch",
+  "key": "prefer_4k",
+  "default": "true"
  },
  {
   "section": "Player Behavior",

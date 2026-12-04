@@ -172,7 +172,7 @@ object Ui {
         .build()
 
     private fun withClaude(batch: List<String>): Map<String, String> {
-        val params = MessageCreateParams.builder()
+        val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
             .model(AiPicks.MODEL)
             .maxTokens(16000L)
             .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).format(JsonOutputFormat.builder().schema(schema).build()).build())

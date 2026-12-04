@@ -339,3 +339,9 @@ once by hand from the releases page.
 - Plex won't load: sign in again; the Plex server must be online and shared with this account.
 - Fire TV: Google sign-in and ML Kit aren't available; translation uses the server's LibreTranslate.
 - Home button on Fire TV: Settings > Launcher turns on the Accessibility service that opens TV Hub.
+
+## 4.36
+- Live TV auto failover is on by default (Settings › Player Behavior › Auto stream failover): if a channel buffers for over 7 seconds or the picture freezes for 12 seconds, it switches to the channel's next link (merged duplicates) or reloads it. Links that failed today are tried last.
+- Plex plays files directly (no transcoding). When a title has several versions, TV Hub picks the best one this TV handles: 4K only on a 4K screen, Dolby Vision only where the screen and decoder support it. "Prefer 4K versions" can be turned off; the setting shows what the TV supports (4K, HDR10, Dolby Vision, HEVC, AV1, Dolby audio passthrough).
+- Corner pop-ups: the doorbell can show as a small corner camera without pausing (Settings › Network › Doorbell › How it shows), and Score pop-ups alert you when your teams (Settings › Sports) score, start or finish. Back closes a pop-up.
+- AI requests use prompt caching, so repeated questions are faster and cheaper.

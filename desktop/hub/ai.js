@@ -38,7 +38,7 @@ function remember(k, v) { cache.set(k, v); if (cache.size > 20000) cache.delete(
 const langName = (c) => { try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(c) || c; } catch (_) { return c; } };
 
 async function claudeLines(lines, to, context) {
-  const r = await anthropic().messages.create({
+  const r = await anthropic().messages.create({ cache_control: { type: 'ephemeral' },
     model: MODEL, max_tokens: 16000,
     output_config: { effort: 'low', format: { type: 'json_schema', schema: {
       type: 'object', properties: { lines: { type: 'array', items: { type: 'string' } } }, required: ['lines'], additionalProperties: false } } },
@@ -104,7 +104,7 @@ async function assistant(messages, tools, runTool) {
   const convo = messages.slice(-30);
   const defs = [{ type: 'web_search_20260209', name: 'web_search', max_uses: 4 }, ...tools];
   for (let turn = 0; turn < 8; turn++) {
-    const r = await c.messages.create({ model: MODEL, max_tokens: 8000, system: GUIDE, tools: defs, messages: convo });
+    const r = await c.messages.create({ model: MODEL, max_tokens: 8000, cache_control: { type: 'ephemeral' }, system: GUIDE, tools: defs, messages: convo });
     convo.push({ role: 'assistant', content: r.content });
     if (r.stop_reason === 'pause_turn') continue;
     const calls = r.content.filter((b) => b.type === 'tool_use');
