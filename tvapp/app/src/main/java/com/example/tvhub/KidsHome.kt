@@ -121,7 +121,11 @@ fun KidsHome(
             }
             if ("live" in Kids.allowed) item {
                 KidRow(if (Kids.focus.isNotEmpty()) "📺 ${Kids.focus} on TV right now" else "📺 On TV right now", pad) {
-                    if (chans.isEmpty()) item { KidEmpty(if (live.allChannels.isEmpty()) "Loading channels…" else "No kids channels found in your playlist.") }
+                    if (chans.isEmpty()) item { KidEmpty(when {
+                        live.allChannels.isNotEmpty() -> "No kids channels found in your playlist."
+                        live.loadState == "failed" -> "Couldn't load the channels. A grown-up can check Settings › Playlists."
+                        Playlists.active == null -> "A grown-up needs to add a playlist first."
+                        else -> "Loading channels…" }) }
                     items(chans) { ch -> KidChannelCard(live, ch, tv) { onWatchChannel(ch) } }
                 }
             }
@@ -234,6 +238,6 @@ private fun KidPoster(img: String?, title: String, tv: Boolean, onClick: () -> U
             Text(title, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(6.dp))
             if (img != null) AsyncImage(model = img, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
-        Text(title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+        Text(title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
     }
 }

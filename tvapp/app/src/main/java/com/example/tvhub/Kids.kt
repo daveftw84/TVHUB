@@ -50,6 +50,9 @@ object Kids {
         age = s.getString("kids_age", "kids") ?: "kids"
         focus = s.getString("kids_focus", "") ?: ""
         allowed = s.getStringSet("kids_sources", null) ?: setOf("plex", "live", "youtube", "games", "music")
+        blocked = s.getStringSet("kids_blocked", null)?.toSet() ?: emptySet()
+        libs = s.getStringSet("kids_libs", null)?.toSet() ?: emptySet()
+        runCatching { org.json.JSONObject(s.getString("kids_ai_verdicts", "{}") ?: "{}").let { o -> synchronized(aiVerdicts) { o.keys().forEach { k -> aiVerdicts[k] = o.getBoolean(k) } } } }
         tubeChannels = try {
             val a = JSONArray(s.getString("kids_tube", null) ?: "[]")
             (0 until a.length()).map { a.getJSONObject(it) }.map { TubeChannel(it.getString("url"), it.optString("name"), it.optString("avatar").ifEmpty { null }) }
@@ -102,6 +105,55 @@ object Kids {
         return r in level.movie || r in level.tv
     }
 
+    // ---- Plex safety: a title's rating alone isn't enough (adult web series are often mis-rated TV-G or TV-14).
+    private val adultText = Regex("(?i)\\b(erotic\\w*|sex\\w*|sensual|seduc\\w*|steamy|nud(e|ity)|naked|lust\\w*|intimate|intimacy|affair|" +
+        "bold|hotty|notty|ullu|kooku|primeplay|hotshots|rabbit\\s*movies|uncut|18\\+|adults?\\s*only|xxx|porn\\w*|stripper|escort|" +
+        "bhabhi|desire|passion\\w*|kamasutra|aunty|hot\\s*web|web\\s*series|lingerie|bikini|playboy|onlyfans|fetish|bdsm|horror|slasher|gore|murder|killer|drug\\w*)\\b")
+    private val adultGenres = setOf("erotic", "erotica", "adult", "romance", "horror", "thriller", "crime", "war")
+    private val kidGenres = setOf("animation", "children", "kids", "family", "anime", "short", "musical", "educational", "documentary")
+    /** Titles a grown-up hid from kids (🚫 Hide from kids on a title's page). */
+    var blocked by mutableStateOf(setOf<String>())
+        private set
+    fun block(key: String?, on: Boolean = true) {
+        key ?: return
+        blocked = if (on) blocked + key else blocked - key
+        p()?.edit()?.putStringSet("kids_blocked", blocked)?.apply()
+    }
+    /** Plex libraries kids may use (empty = automatic: kids / family / cartoon libraries if you have any, else all). */
+    var libs by mutableStateOf(setOf<String>())
+        private set
+    fun toggleLib(id: String) { libs = if (id in libs) libs - id else libs + id; p()?.edit()?.putStringSet("kids_libs", libs)?.apply() }
+    private val kidLibWords = Regex("(?i)kid|child|family|cartoon|anima|toon|junior|disney|pixar|pbs")
+    fun libraryAllowed(lib: PlexLibrary, all: List<PlexLibrary>): Boolean =
+        if (libs.isNotEmpty()) lib.id in libs
+        else all.none { kidLibWords.containsMatchIn(it.title) } || kidLibWords.containsMatchIn(lib.title)
+    /** Verdicts from Claude for titles the rules can't be sure of (ratingKey -> safe), saved across starts. */
+    private val aiVerdicts = HashMap<String, Boolean>()
+    fun aiVerdict(key: String?): Boolean? = key?.let { synchronized(aiVerdicts) { aiVerdicts[it] } }
+    fun setAiVerdicts(v: Map<String, Boolean>) {
+        synchronized(aiVerdicts) { aiVerdicts.putAll(v) }
+        p()?.edit()?.putString("kids_ai_verdicts", org.json.JSONObject(synchronized(aiVerdicts) { aiVerdicts.toMap() }).toString())?.apply()
+    }
+
+    /**
+     * Whether a Plex movie or show is safe for this kids profile. Every check must pass: the age rating, not hidden by a
+     * grown-up, no grown-up words in the title or story, no grown-up genres, a kids genre for younger ages, and
+     * Claude's verdict when it has one.
+     */
+    fun safe(i: PlexItem): Boolean {
+        if (!ratingOk(i.contentRating)) return false
+        if (i.ratingKey in blocked) return false
+        if (aiVerdict(i.ratingKey) == false) return false
+        val text = i.title + " " + i.summary.orEmpty() + " " + i.genres.joinToString(" ")
+        if (adultText.containsMatchIn(text)) return false
+        val g = i.genres.map { it.lowercase() }
+        if (g.any { it in adultGenres }) return false
+        // Little kids and kids: it must also look like kids content (a kids genre or a strictly kids rating).
+        val strictRating = i.contentRating?.uppercase()?.removePrefix("US/") in setOf("TV-Y", "TV-Y7", "TV-Y7-FV", "G")
+        if (age == "little" || age == "kids") return g.any { it in kidGenres } || (g.isEmpty() && strictRating)
+        return true
+    }
+
     private val kidsWords = Regex("(?i)\\b(kids?|junior|jr\\.?|cartoons?|toon|disney\\s*(channel|junior|xd)?|nick(elodeon|\\s*jr)?|nicktoons|boomerang|baby\\s*tv|babyfirst|pbs\\s*kids|cbeebies|cbbc|citv|pop|tiny\\s*pop|universal\\s*kids|duck\\s*tv|discovery\\s*family|family|animation|anime\\s*kids)\\b")
     private val adultWords = Regex("(?i)\\b(adult|xxx|18\\+|porn|playboy|hustler|for\\s*men)\\b")
 
@@ -145,7 +197,7 @@ fun KidModeSettings() {
             modifier = androidx.compose.ui.Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
         SettingsDivider()
         ChoiceRow("Age level", "kids_age", Kids.age, Kids.ages.map { it.id to it.label },
-            note = "Plex titles are limited to G / TV-Y / TV-G … up to the age you pick. Unrated titles are hidden.") { Kids.chooseAge(it) }
+            note = "Plex titles are limited to G / TV-Y / TV-G … up to the age you pick, and must also look like kids content. Unrated titles are hidden.") { Kids.chooseAge(it) }
         Kids.sources.forEach { (id, label) ->
             SettingsDivider()
             val on = id in Kids.allowed
@@ -153,6 +205,36 @@ fun KidModeSettings() {
                 .padding(horizontal = 22.dp, vertical = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text(label, modifier = androidx.compose.ui.Modifier.weight(1f))
                 androidx.compose.material3.Switch(checked = on, onCheckedChange = { Kids.toggleSource(id) })
+            }
+        }
+        // Which Plex libraries kids get (automatic picks kids / family / cartoon libraries when you have them).
+        val plexVm: PlexViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+        val libsAll = plexVm.libraries.filter { it.type == "movie" || it.type == "show" }
+        if (libsAll.isNotEmpty()) {
+            SettingsDivider()
+            Text(if (Kids.libs.isEmpty()) "Plex libraries for kids: automatic" else "Plex libraries for kids: your picks",
+                style = androidx.compose.material3.MaterialTheme.typography.titleMedium, modifier = androidx.compose.ui.Modifier.padding(start = 22.dp, top = 12.dp))
+            Text("Automatic uses libraries named Kids, Family, Cartoons, Animation... if you have any, otherwise all. Every title is also checked: age rating, " +
+                "no grown-up genres or story, a kids genre for young kids, and (with the AI key) Claude double-checks. Hide anything else from a title's page (🚫 Hide from kids).",
+                style = androidx.compose.material3.MaterialTheme.typography.bodySmall, modifier = androidx.compose.ui.Modifier.padding(horizontal = 22.dp))
+            libsAll.forEach { lib ->
+                val on = Kids.libraryAllowed(lib, libsAll)
+                androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth().focusRing().clickable {
+                    // First change: start from what automatic picked.
+                    if (Kids.libs.isEmpty()) libsAll.filter { Kids.libraryAllowed(it, libsAll) }.forEach { Kids.toggleLib(it.id) }
+                    Kids.toggleLib(lib.id); plexVm.loadKids()
+                }.padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(lib.title, modifier = androidx.compose.ui.Modifier.weight(1f))
+                    androidx.compose.material3.Switch(checked = on, onCheckedChange = null)
+                }
+            }
+        }
+        if (Kids.blocked.isNotEmpty()) {
+            SettingsDivider()
+            androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("${Kids.blocked.size} titles hidden from kids", modifier = androidx.compose.ui.Modifier.weight(1f))
+                androidx.compose.material3.TextButton(onClick = { Kids.blocked.toList().forEach { Kids.block(it, false) } }, modifier = androidx.compose.ui.Modifier.focusRing()) { Text("Show them again") }
             }
         }
         SettingsDivider()
@@ -209,5 +291,34 @@ fun KidModeSettings() {
                     })
             }
         }
+    }
+}
+
+/** Claude checks kids titles the rules can't be sure about (a mis-rated grown-up show looks fine by its rating alone). */
+object KidsScreen {
+    private val schema = com.anthropic.models.messages.JsonOutputFormat.Schema.builder()
+        .putAdditionalProperty("type", com.anthropic.core.JsonValue.from("object"))
+        .putAdditionalProperty("properties", com.anthropic.core.JsonValue.from(mapOf("unsafe" to mapOf("type" to "array", "items" to mapOf("type" to "integer")))))
+        .putAdditionalProperty("required", com.anthropic.core.JsonValue.from(listOf("unsafe")))
+        .putAdditionalProperty("additionalProperties", com.anthropic.core.JsonValue.from(false))
+        .build()
+
+    /** ratingKey -> safe, for up to ~150 titles at a time. Blocking. */
+    fun check(items: List<PlexItem>): Map<String, Boolean> {
+        val list = items.filter { it.ratingKey != null }
+        if (list.isEmpty()) return emptyMap()
+        val ageLabel = Kids.ages.firstOrNull { it.id == Kids.age }?.label ?: "kids"
+        val text = list.mapIndexed { n, i -> "$n. ${i.title} (${i.year}) [${i.contentRating}] ${i.genres.joinToString(", ")}: ${i.summary.orEmpty().take(220)}" }.joinToString("\n")
+        val params = com.anthropic.models.messages.MessageCreateParams.builder().model(AiPicks.MODEL).maxTokens(2000L)
+            .outputConfig(com.anthropic.models.messages.OutputConfig.builder().effort(com.anthropic.models.messages.OutputConfig.Effort.LOW)
+                .format(com.anthropic.models.messages.JsonOutputFormat.builder().schema(schema).build()).build())
+            .system("You protect children in a family media app. The audience is: $ageLabel. For each numbered title, decide whether a parent " +
+                "would be comfortable with that child watching it unsupervised. Mark it unsafe if it is (or is likely to be) sexual, erotic or " +
+                "suggestive (including adult web series that carry a wrong family rating), violent, horror, crude or otherwise meant for older viewers, " +
+                "or if you can't tell what it is and nothing suggests it's made for children. Return the numbers of the unsafe titles.")
+            .addUserMessage(text).build()
+        val o = org.json.JSONObject(AiPicks.client().messages().create(params).content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString(""))
+        val bad = o.getJSONArray("unsafe").let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() }
+        return list.mapIndexed { n, i -> i.ratingKey!! to (n !in bad) }.toMap()
     }
 }

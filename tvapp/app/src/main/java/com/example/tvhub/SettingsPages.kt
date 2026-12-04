@@ -330,8 +330,12 @@ fun GeneralSettings(live: LiveViewModel) {
             Opt.set("playlist_interval", it.toInt())
         }
         SettingsDivider()
-        SwitchRow("Refresh every hour, on the hour", LiveViewModel.HOURLY, true, "1:00, 2:00, 3:00... so event channel names stay current",
-            note = "Event channels (\"NFL 04: Chiefs vs Bills\") change their names during the day. At the top of every hour TV Hub downloads the channel list again in the background. What you're watching keeps playing.") {
+        SwitchRow("Sync event channel names", LiveViewModel.EVENT_SYNC, true, "Every 5 minutes, only the event categories",
+            note = "Event channels (\"NFL 04: Chiefs vs Bills\") rename themselves during the day. TV Hub asks your provider for just the event categories' names every 5 minutes (Xtream Codes), so the guide and Sports always show today's games. M3U playlists get a quiet refresh every 30 minutes instead. What you're watching keeps playing.") {
+            live.startHourly()
+        }
+        SettingsDivider()
+        SwitchRow("Also refresh the whole list every hour", LiveViewModel.HOURLY, false, "On the hour: new and removed channels too") {
             live.startHourly()
         }
         SettingsDivider()

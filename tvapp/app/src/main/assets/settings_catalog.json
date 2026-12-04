@@ -5,7 +5,7 @@
   "kind": "choice",
   "key": "kids_age",
   "default": "Kids.age",
-  "note": "Plex titles are limited to G / TV-Y / TV-G … up to the age you pick. Unrated titles are hidden."
+  "note": "Plex titles are limited to G / TV-Y / TV-G … up to the age you pick, and must also look like kids content. Unrated titles are hidden."
  },
  {
   "section": "Language mode",

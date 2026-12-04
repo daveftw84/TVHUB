@@ -642,9 +642,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val movies = ArrayList<PlexItem>(); val shows = ArrayList<PlexItem>()
             val ratings = java.net.URLEncoder.encode(Kids.ratingCsv(), "UTF-8")
-            for (lib in libraries.filter { it.type == "movie" || it.type == "show" }) {
+            val all = libraries.filter { it.type == "movie" || it.type == "show" }
+            for (lib in all.filter { Kids.libraryAllowed(it, all) }) {
                 val items = io { PlexApi.page(s, clientId, "/library/sections/${lib.id}/all?contentRating=$ratings&sort=addedAt:desc", 0, 2000).items }
-                    .getOrNull().orEmpty().filter { Kids.ratingOk(it.contentRating) }
+                    .getOrNull().orEmpty().filter { Kids.safe(it) }
                 if (lib.type == "movie") movies += items else shows += items
             }
             // "Only PBS stuff": keep titles from that studio / network (or with it in the title).
@@ -657,6 +658,16 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             // Spanish mode: Spanish titles first for the kids too.
             if (LangMode.on) { movies.sortBy { if (LangMode.hasModeAudio(this@PlexViewModel, it)) 0 else 1 }; shows.sortBy { if (LangMode.hasModeAudio(this@PlexViewModel, it)) 0 else 1 } }
             kidsMovies = movies; kidsShows = shows
+            // With the AI key, Claude double-checks titles it hasn't seen (mis-rated grown-up shows slip past ratings).
+            val unseen = (movies + shows).filter { Kids.aiVerdict(it.ratingKey) == null }.take(150)
+            if (unseen.isNotEmpty() && AiPicks.apiKey.isNotEmpty()) {
+                val verdicts = io { KidsScreen.check(unseen) }.getOrNull().orEmpty()
+                if (verdicts.isNotEmpty()) {
+                    Kids.setAiVerdicts(verdicts)
+                    kidsMovies = kidsMovies.filter { Kids.safe(it) }; kidsShows = kidsShows.filter { Kids.safe(it) }
+                    PlexIndex.kidsKeys = (kidsMovies + kidsShows).mapNotNull { it.ratingKey }.toSet()
+                }
+            }
         }
     }
 

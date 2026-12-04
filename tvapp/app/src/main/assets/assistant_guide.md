@@ -127,11 +127,11 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
   the user's playlist and guide (falls back to name matching without an Anthropic key).
 - The scene tool answers "how did they score?" / "what did I miss?" from ESPN's play-by-play for the game on screen.
 
-## Hourly playlist refresh
-- Settings > Live TV > Playlist updates and guide > Refresh every hour, on the hour (on by default): at 1:00, 2:00,
-  3:00... (local time, 45 s after the hour) TV Hub downloads the channel list again in the background so event channel
-  names ("NFL 04: Chiefs vs Bills") stay current. Playback isn't interrupted; the channel on screen just gets its new
-  name. A failed download keeps the old list. Separate from "Playlist update interval", which does a full reload.
+## Event channel names stay current
+- Settings > Live TV > Playlist updates and guide > Sync event channel names (on): every 5 minutes TV Hub asks the
+  provider for just the event categories' channel names (Xtream Codes), so event channels ("NFL 04: Chiefs vs Bills")
+  show today's game in the guide, Sports and Live TV. M3U playlists get a quiet full refresh every 30 minutes instead.
+  Playback isn't interrupted. "Also refresh the whole list every hour" (off) re-downloads everything on the hour.
 
 ## Channels and categories TV Hub makes by itself
 - Dynamic categories in Live TV (Settings > Live TV > Playlist updates and guide > ✨ Dynamic categories, on by
@@ -156,6 +156,8 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
   Menu (or ⇄) changes that frame's game or removes it. Each game uses the best channel from your playlist.
 
 ## Games
+- Moonlight (Games > Cloud gaming) is a separate free app: pressing it downloads and installs it. Your PC also needs a
+  streaming host (Apollo or Sunshine); TV Hub for Windows › Servers › Apollo sets it up.
 - Second screen (DS games): game menu > "📱 Phone as the bottom screen". The TV shows the top screen big; the phone that
   opens the link shows the bottom screen styled like the console, with touch, plus the buttons. Share play's split
   options also have "✨ Auto" (finds a split-screen game's dividing line and gives each player their part).
@@ -195,6 +197,11 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
   Shield's AI-enhanced upscaling (Shield settings > Display & Sound) are what's available.
 
 ## Kid Mode
+- Kids' Plex titles pass every check: the age rating, a kids library (automatic: libraries named Kids / Family /
+  Cartoons / Animation when you have them; pick them in Settings > Kid Mode), no grown-up words in the title or story,
+  no grown-up genres (romance, horror, thriller, crime, erotic), a kids genre for ages up to 8, and with the AI key
+  Claude double-checks new titles (mis-rated adult web series are caught). Grown-ups can press 🚫 Hide from kids on any
+  title's page; Settings > Kid Mode shows how many are hidden.
 - Kids' Home: a greeting for the time of day, giant wiggly buttons (Cartoons on TV, Shows, Movies, Videos, Games,
   Music, Story Time, Ask me anything) with how much is in each, their own ⭐ favorites channel (the shows they watch
   most, playing like TV), cartoons on now with what's next, themed shelves made from their Plex shows (Superheroes,

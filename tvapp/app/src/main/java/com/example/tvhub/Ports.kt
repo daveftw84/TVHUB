@@ -224,15 +224,17 @@ fun PortsScreen(vm: GamesViewModel, onClose: () -> Unit) {
         }
         items(shown, key = { it.id }) { p ->
             val inst = remember(p.id, AppLauncher.changed) { Ports.installed(ctx, p) }
-            OutlinedCard(onClick = { open = p }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
-                Column(Modifier.padding(14.dp)) {
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+            OutlinedCard(onClick = { open = p }, shape = shape, modifier = Modifier.fillMaxWidth().focusRing(shape, 1.015f)) {
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(p.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         if (inst != null) Text("✓ Installed", color = Color(0xFF81C784), style = MaterialTheme.typography.bodySmall)
                     }
                     Text(p.category + " · " + when (p.mp.type) { "online" -> "🌐 Online multiplayer (up to ${p.mp.max}) · in TV Hub's lobby"; "local" -> "🎮 Local multiplayer (${p.mp.max})"; else -> "Single player" },
                         style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAB4C8))
-                    Text(p.about, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                    Text(p.about, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }

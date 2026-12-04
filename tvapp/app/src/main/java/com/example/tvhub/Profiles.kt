@@ -18,6 +18,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -166,7 +168,7 @@ object Profiles {
 fun ProfileAvatar(p: Profiles.Profile, size: Int = 56) {
     Box(Modifier.size(size.dp).clip(CircleShape).background(Color(p.color)), contentAlignment = Alignment.Center) {
         Text(p.name.take(1).uppercase(), style = if (size > 60) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
-            color = Color.White, fontWeight = FontWeight.Bold)
+            color = if (Color(p.color).luminance() > 0.6f) Color(0xFF1A1A2E) else Color.White, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -202,22 +204,31 @@ fun ProfilePicker(onDone: () -> Unit) {
             dismissButton = { androidx.compose.material3.TextButton(onClick = { exitFor = null }) { Text("Cancel") } },
         )
     }
-    Column(Modifier.fillMaxSize().background(Color.Black).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center) {
-        Text("Who's watching?", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    // Its own window, so the remote's focus is here and not on the screen underneath (OK used to press hidden buttons).
+    val first = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDone,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { first.requestFocus() } }
+    Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF0B1230), Color.Black))).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text("Who's watching?", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
         Spacer(Modifier.height(32.dp))
+        val list = Profiles.all.distinctBy { it.id }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            items(Profiles.all.distinctBy { it.id }, key = { it.id }) { p ->
-                Column(Modifier.focusRing(RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { pick(p) }.padding(12.dp),
+            items(list, key = { it.id }) { p ->
+                val start = p.id == Profiles.activeId || (list.none { it.id == Profiles.activeId } && p == list.first())
+                Column(Modifier.then(if (start) Modifier.focusRequester(first) else Modifier).focusRing(RoundedCornerShape(16.dp), 1.1f)
+                    .clip(RoundedCornerShape(16.dp)).clickable { pick(p) }.padding(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     ProfileAvatar(p, 96)
                     Spacer(Modifier.height(10.dp))
-                    Text(p.name, style = MaterialTheme.typography.titleMedium)
+                    Text(p.name, style = MaterialTheme.typography.titleMedium, color = Color.White)
                     Text(listOfNotNull("🔒".takeIf { p.pinHash != null }, "Kids".takeIf { p.kids }).joinToString(" "),
                         style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
                 }
             }
         }
+    }
     }
     pinFor?.let { p -> PinDialog(p, onCancel = { pinFor = null }) { (ctx as? Activity)?.let { Profiles.switchTo(it, p) } } }
 }

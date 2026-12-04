@@ -1081,6 +1081,14 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
                         else MyChannels.make(if (full.type == "movie") src.label else full.title, src)
                     }
                 }
+                // Grown-ups: keep this title away from kids profiles, whatever its rating says.
+                if (!Profiles.kids && Profiles.all.any { it.kids }) {
+                    val k = if (full.type == "episode" || full.type == "season") full.showKey ?: full.ratingKey else full.ratingKey
+                    val hidden = k in Kids.blocked
+                    RoundAction(if (hidden) "👶" else "🚫", if (hidden) "Allow for kids" else "Hide from kids") {
+                        Kids.block(k, !hidden); vm.showNotice(if (hidden) "Kids can see it again (if its rating fits)." else "Hidden from kids profiles.")
+                    }
+                }
                 RoundAction("⋮", "More") { more = true }
             }
         }

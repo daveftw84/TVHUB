@@ -192,7 +192,7 @@ object PlexApi {
     }
 
     /** Kid mode: movies and shows rated for the kids' age (seasons and episodes follow their show). */
-    private fun kidsOk(i: PlexItem): Boolean = !Profiles.kids || i.type !in setOf("movie", "show") || Kids.ratingOk(i.contentRating)
+    private fun kidsOk(i: PlexItem): Boolean = !Profiles.kids || i.type !in setOf("movie", "show") || Kids.safe(i)
 
     fun page(s: PlexServer, clientId: String, path: String, start: Int, size: Int): PlexPageResult {
         val sep = if (path.contains('?')) '&' else '?'

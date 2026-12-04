@@ -1079,6 +1079,7 @@ fun CloudGamingRow(modifier: Modifier) {
                 val status = when (s.name) {
                     "Xbox Game Pass" -> if (Opt.str("xcloud_mode", "tvhub") == "tvhub" || !installed) "Plays in TV Hub with Better xCloud" else "Opens the Xbox app"
                     "GeForce NOW" -> if (installed) "Opens the GeForce NOW app" else "Plays in TV Hub's built-in player"
+                    "Moonlight" -> if (installed) "Installed: press to play" else "Separate free app: press to download and install it"
                     else -> if (installed) "Installed" else "Not installed yet: opens its download"
                 }
                 Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
@@ -1090,7 +1091,7 @@ fun CloudGamingRow(modifier: Modifier) {
                 if (s.name == "Moonlight") {
                     var pcs by remember { mutableStateOf<List<String>?>(null) }
                     LaunchedEffect(Unit) { pcs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CloudGaming.findGamingPcs(ctx) } }
-                    Text(when { pcs == null -> "Looking for gaming PCs…"; pcs!!.isEmpty() -> "No gaming PC found on this Wi-Fi (install Sunshine on your PC)"
+                    Text(when { pcs == null -> "Looking for gaming PCs…"; pcs!!.isEmpty() -> "Your PC also needs a streaming host: TV Hub for Windows › Servers › Apollo sets it up (none found on this Wi-Fi yet)"
                         else -> "Found: " + pcs!!.joinToString(", ") }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

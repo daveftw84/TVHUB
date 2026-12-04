@@ -134,6 +134,21 @@ object XtreamApi {
         }
     }
 
+    /**
+     * Current names of the channels in some categories only (by category name): "xc:<stream id>" -> name.
+     * Light enough to run every few minutes, so event channels ("NFL 04: Chiefs vs Bills") always show today's game.
+     */
+    fun namesIn(a: Account, groups: Set<String>): Map<String, String> {
+        val cats = JSONArray(api(a, "get_live_categories")).let { arr -> (0 until arr.length()).map { arr.getJSONObject(it) } }
+            .filter { it.optString("category_name").trim() in groups }.map { it.optString("category_id") }
+        val out = HashMap<String, String>()
+        for (id in cats) {
+            val arr = JSONArray(api(a, "get_live_streams&category_id=" + enc(id)))
+            for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); val sid = o.optString("stream_id"); if (sid.isNotEmpty()) out["xc:$sid"] = o.optString("name").trim() }
+        }
+        return out
+    }
+
     /** The provider's guide for its channels. */
     fun guideUrl(a: Account) = "${normalize(a.server)}/xmltv.php?username=${enc(a.user)}&password=${enc(a.pass)}"
 }

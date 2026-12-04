@@ -348,7 +348,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     fun startHourly() {
         // Event channels rename themselves through the day: refresh the channel list quietly at the top of every hour.
         hourlyJob?.cancel()
-        if (Opt.bool(HOURLY, true)) hourlyJob = viewModelScope.launch {
+        startEventSync()
+        if (Opt.bool(HOURLY, false)) hourlyJob = viewModelScope.launch {
             while (true) {
                 // Next top of the hour in local time (works in half-hour time zones too), plus 45 s so providers have updated.
                 val cal = java.util.Calendar.getInstance().apply {
@@ -363,6 +364,49 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     }
     private var refreshPlaylistJob: Job? = null
     private var hourlyJob: Job? = null
+    private var eventSyncJob: Job? = null
+    private val eventGroupWords = Regex("(?i)event|ppv|pay.?per.?view|sunday ticket|game ?pass|espn\\+|peacock|dazn|flo ?sports|fanatiz|league pass|center ice|mlb\\.tv|ncaa|ufc|boxing|fight")
+
+    /** Event categories: named like one, or where many channels carry an event in their name. */
+    fun eventGroups(list: List<Channel> = allChannels): Set<String> =
+        list.groupBy { it.origGroup ?: it.group }.filter { (g, chs) ->
+            eventGroupWords.containsMatchIn(g) || chs.count { EventName.event(it.name) != null } >= maxOf(2, chs.size * 3 / 10)
+        }.keys
+
+    /**
+     * Keeps event channel names current without reloading the playlist: every few minutes, only the event categories are
+     * asked for their channel names (Xtream Codes). M3U playlists can't be asked for part of the list, so those get a quiet
+     * full refresh every 30 minutes instead (only when they have event channels).
+     */
+    fun startEventSync() {
+        eventSyncJob?.cancel()
+        if (!Opt.bool(EVENT_SYNC, true)) return
+        eventSyncJob = viewModelScope.launch {
+            var tick = 0
+            while (true) {
+                delay(5 * 60_000L); tick++
+                runCatching { syncEventTitles(fullForM3u = tick % 6 == 0) }
+            }
+        }
+    }
+
+    suspend fun syncEventTitles(fullForM3u: Boolean = true) {
+        val pl = Playlists.active ?: return
+        val groups = eventGroups()
+        if (groups.isEmpty()) return
+        if (pl.type != "xc") { if (fullForM3u) quietRefresh(); return }
+        val xc = XtreamApi.Account(pl.server.trim(), pl.user.trim(), pl.pass)
+        val names = withContext(Dispatchers.IO) { XtreamApi.namesIn(xc, groups) }
+        if (names.isEmpty()) return
+        var changed = false
+        val updated = allChannels.map { c -> val n = c.uid?.let { names[it] }; if (n != null && n.isNotEmpty() && n != c.name) { changed = true; c.copy(name = n) } else c }
+        if (!changed) return
+        allChannels = updated
+        current?.let { c -> updated.firstOrNull { it.key == c.key }?.let { current = it } }
+        EventEpg.forget()
+        guideUpdatedAt = System.currentTimeMillis()
+        withContext(Dispatchers.Default) { runCatching { LiveThemes.rebuild(this@LiveViewModel) } }
+    }
 
     /**
      * Downloads the playlist again without touching what's playing or the guide: new event names ("NFL 04: Chiefs vs
@@ -956,7 +1000,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun normalizeTitle(t: String) = t.lowercase().replace(Regex("\\(.*?\\)|\\[.*?]|\\b(new|live|hd)\\b"), "").filter { it.isLetterOrDigit() }
 
-    companion object { const val HOUR = 3_600_000L; const val HOURLY = "playlist_hourly" }
+    companion object { const val HOUR = 3_600_000L; const val HOURLY = "playlist_hourly"; const val EVENT_SYNC = "event_title_sync" }
 
     // Last, so every property above is ready before the first load (it uses several of them).
     init {

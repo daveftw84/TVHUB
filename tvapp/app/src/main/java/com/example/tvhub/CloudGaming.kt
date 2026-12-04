@@ -83,6 +83,22 @@ object CloudGaming {
             return "Download DroidDeck (the .apk) from its releases page. It needs a recent Snapdragon phone or handheld."
         }
         if (s.name == "Moonlight" && installed(ctx, s) == null) {
+            // Moonlight is its own app (it can't be built into TV Hub): download it from its GitHub releases and install it.
+            if (!Updater.canInstall(ctx)) { Updater.allowInstalls(ctx); return "Allow \"Install unknown apps\" for TV Hub, then press Moonlight again." }
+            Thread {
+                val ok = runCatching {
+                    val (_, url) = Ports.findApk("moonlight-stream/moonlight-android") ?: error("no apk")
+                    val f = java.io.File(ctx.cacheDir, "ports/moonlight.apk")
+                    Ports.download(url, f) { }
+                    Updater.install(ctx, f)
+                }.isSuccess
+                if (!ok) android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.limelight")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+            }.start()
+            return "Downloading Moonlight… Android will ask to install it."
+        }
+        if (s.name == "Moonlight-store" && installed(ctx, s) == null) {
             return try {
                 ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.limelight")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 "Moonlight isn't installed: opening its store page."
