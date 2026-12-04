@@ -6,4 +6,5 @@ contextBridge.exposeInMainWorld('desktop', {
   openPath: (p) => ipcRenderer.invoke('open-path', p),
   gpu: () => ipcRenderer.invoke('gpu'),
   service: (action) => ipcRenderer.invoke('service', action),
+  ringClose: () => ipcRenderer.invoke('ring-close'),
 });

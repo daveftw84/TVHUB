@@ -254,6 +254,7 @@ fun MyChannelsScreen(plex: PlexViewModel, onClose: () -> Unit) {
     editing?.let { d -> ChannelEditor(plex, d) { editing = null }; return }
 
     BackHandler(onBack = onClose)
+    FullVideoOn()
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -450,7 +451,7 @@ private fun ChannelTv(plex: PlexViewModel, live: List<Channel>, d: MyChannels.De
     var current by remember(d.id) { mutableStateOf<MyChannels.Slot?>(null) }
     var info by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf<String?>(null) }
-    val player = remember { ExoPlayer.Builder(ctx).build().apply { playWhenReady = true } }
+    val player = remember { ExoPlayer.Builder(ctx).build().apply { playWhenReady = true }.also { RingDoor.track(it) } }
     val focus = remember { FocusRequester() }
     DisposableEffect(Unit) { onDispose { player.release() } }
     BackHandler(onBack = onClose)

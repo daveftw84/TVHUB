@@ -21,12 +21,36 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.compose.animation.core.*
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.onFocusChanged
 
-private val KidColors = listOf(Color(0xFFFF6B6B), Color(0xFFFFB347), Color(0xFF4ECDC4), Color(0xFF6C5CE7), Color(0xFF00B894), Color(0xFFFD79A8))
+val KidColors = listOf(Color(0xFFFF6B6B), Color(0xFFFFB347), Color(0xFF4ECDC4), Color(0xFF6C5CE7), Color(0xFF00B894), Color(0xFFFD79A8))
+
+/** Themed shelves made from the kids' Plex shows and movies (title and summary words), shown when 3+ titles fit. */
+private val KidShelves = listOf(
+    "🦸 Superheroes" to Regex("super ?hero|spider|batman|superman|avenger|marvel|justice|hero|power ranger|pj masks", RegexOption.IGNORE_CASE),
+    "🐾 Animal friends" to Regex("animal|dog|puppy|cat\\b|kitten|bear|lion|tiger|panda|bunny|rabbit|pig|peppa|bluey|paw|zoo|jungle|wild|dino", RegexOption.IGNORE_CASE),
+    "🚗 Things that go" to Regex("\\bcars?\\b|truck|train|thomas|plane|rocket|race|racing|blaze|robot|transform|vehicle|tractor", RegexOption.IGNORE_CASE),
+    "👑 Princesses & magic" to Regex("princess|frozen|fairy|magic|wizard|witch|unicorn|mermaid|castle|kingdom|dragon|enchant", RegexOption.IGNORE_CASE),
+    "🎓 Learn & explore" to Regex("learn|abc|alphabet|number|count|science|school|explore|curious|sesame|numberblock|alphablock|word|reading|nature|planet|space", RegexOption.IGNORE_CASE),
+    "😂 Silly & funny" to Regex("funny|silly|laugh|joke|prank|minion|sponge|looney|goofy|wacky|comedy", RegexOption.IGNORE_CASE),
+    "🌊 Big adventures" to Regex("adventure|quest|journey|island|ocean|sea|pirate|treasure|explorer|moana|nemo", RegexOption.IGNORE_CASE),
+)
+
+private fun greeting(): Pair<String, String> {
+    val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    return when (h) {
+        in 5..11 -> "Good morning" to "☀️"
+        in 12..16 -> "Good afternoon" to "🌈"
+        in 17..19 -> "Good evening" to "🌙"
+        else -> "Sleepy time soon" to "⭐"
+    }
+}
 
 /**
- * Kid mode's home: big friendly buttons and rows of cartoons on TV right now, kids movies and shows from
- * Plex (rated for their age), and videos from YouTube channels a grown-up approved.
+ * Kid mode's home: a cheerful greeting, giant bouncy buttons, their own favorites channel, cartoons on TV right now,
+ * themed shelves (superheroes, animals, things that go...), movies, Story Time books and approved videos.
  */
 @Composable
 fun KidsHome(
@@ -38,67 +62,89 @@ fun KidsHome(
     LaunchedEffect(plex.server, plex.libraries) { plex.loadKids() }
     LaunchedEffect(Unit) { if ("youtube" in Kids.allowed) tube.loadFeed() }
     val pad = if (tv) 40.dp else 16.dp
-    LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF2D1B69), Color(0xFF1B3A6B), Color(0xFF0F2A44)))),
-        contentPadding = PaddingValues(bottom = 32.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Hi${Profiles.active?.name?.let { ", $it" } ?: ""}! 👋", color = Color.White, fontSize = if (tv) 38.sp else 30.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.weight(1f))
-                Text("🙂 Switch", color = Color.White, modifier = Modifier.focusRing(RoundedCornerShape(50)).clip(RoundedCornerShape(50))
-                    .background(Color(0x33FFFFFF)).clickable(onClick = onSwitchProfile).padding(horizontal = 16.dp, vertical = 8.dp))
+    val chans = remember(live.channels) { live.channels.distinctBy { it.key }.sortedByDescending { it.name.contains("kid", true) }.take(40) }
+    val everything = remember(plex.kidsShows, plex.kidsMovies) { plex.kidsShows + plex.kidsMovies }
+    val shelves = remember(everything) {
+        KidShelves.map { (name, re) -> name to everything.filter { re.containsMatchIn(it.title) || re.containsMatchIn(it.summary.orEmpty()) }.take(40) }
+            .filter { it.second.size >= 3 }
+    }
+    val favChannel = MyChannels.all.firstOrNull { it.id == "fav_" + AutoChannels.profileId() }
+    val books = remember(KidsAi.open) { if (KidsAi.available) KidsAi.shelf().take(12) else emptyList() }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF3A1C8C), Color(0xFF1E4D9B), Color(0xFF0E3A5C))))) {
+        KidSky()
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+            item {
+                val (hello, sky) = greeting()
+                Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Bouncy(sky, if (tv) 56.sp else 42.sp)
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text("$hello${Profiles.active?.name?.let { ", $it" } ?: ""}!", color = Color.White, fontSize = if (tv) 40.sp else 28.sp, fontWeight = FontWeight.Black)
+                        Text("What do you want to do today?", color = Color(0xDDFFFFFF), fontSize = if (tv) 20.sp else 16.sp)
+                    }
+                    Text("🙂 Switch", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.focusRing(RoundedCornerShape(50), 1.08f).clip(RoundedCornerShape(50))
+                        .background(Color(0x33FFFFFF)).clickable(onClick = onSwitchProfile).padding(horizontal = 18.dp, vertical = 10.dp))
+                }
             }
-        }
-        // Big buttons for what they're allowed to use.
-        item {
-            val tiles = listOfNotNull(
-                Triple("📺", "Cartoons on TV", "LIVE").takeIf { "live" in Kids.allowed },
-                Triple("🎬", "Movies & Shows", "LIBRARY").takeIf { "plex" in Kids.allowed },
-                Triple("▶️", "Videos", "YOUTUBE").takeIf { "youtube" in Kids.allowed },
-                Triple("🎮", "Games", "GAMES").takeIf { "games" in Kids.allowed },
-                Triple("🎵", "Music", "MUSIC").takeIf { "music" in Kids.allowed },
-                Triple("📚", "Story Time", "AI:story").takeIf { KidsAi.available },
-                Triple("🦉", "Ask me anything", "AI:ask").takeIf { KidsAi.available },
-            )
-            LazyRow(contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(tiles.size) { i ->
-                    val (icon, label, tab) = tiles[i]
-                    Column(Modifier.size(if (tv) 190.dp else 140.dp, if (tv) 150.dp else 120.dp).focusRing(RoundedCornerShape(24.dp), 1.1f)
-                        .clip(RoundedCornerShape(24.dp)).background(KidColors[i % KidColors.size]).clickable { if (tab.startsWith("AI:")) KidsAi.open = tab.removePrefix("AI:") else onGoTab(tab) }.padding(12.dp),
-                        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(icon, fontSize = if (tv) 54.sp else 42.sp)
-                        Text(label, color = Color.White, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, fontSize = if (tv) 20.sp else 16.sp)
+            // Giant buttons for what they're allowed to use, with how much is in each.
+            item {
+                val tiles = listOfNotNull(
+                    KidTileDef("📺", "Cartoons on TV", if (chans.isNotEmpty()) "${chans.size} channels" else "", "LIVE").takeIf { "live" in Kids.allowed },
+                    KidTileDef("🍿", "Shows", if (plex.kidsShows.isNotEmpty()) "${plex.kidsShows.size} shows" else "", "LIBRARY").takeIf { "plex" in Kids.allowed },
+                    KidTileDef("🎬", "Movies", if (plex.kidsMovies.isNotEmpty()) "${plex.kidsMovies.size} movies" else "", "LIBRARY").takeIf { "plex" in Kids.allowed },
+                    KidTileDef("▶️", "Videos", "", "YOUTUBE").takeIf { "youtube" in Kids.allowed },
+                    KidTileDef("🎮", "Games", "", "GAMES").takeIf { "games" in Kids.allowed },
+                    KidTileDef("🎵", "Music", "Sing along", "MUSIC").takeIf { "music" in Kids.allowed },
+                    KidTileDef("📚", "Story Time", "Make a book", "AI:story").takeIf { KidsAi.available },
+                    KidTileDef("🦉", "Ask me anything", "Why is the sky blue?", "AI:ask").takeIf { KidsAi.available },
+                )
+                LazyRow(contentPadding = PaddingValues(horizontal = pad, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    items(tiles.size) { i ->
+                        val t = tiles[i]
+                        KidTile(t, KidColors[i % KidColors.size], tv) { if (t.go.startsWith("AI:")) KidsAi.open = t.go.removePrefix("AI:") else onGoTab(t.go) }
                     }
                 }
             }
-        }
-        if ("live" in Kids.allowed) {
-            // Channels named for kids first (PBS KIDS before the PBS stations).
-            val chans = live.channels.distinctBy { it.key }.sortedByDescending { it.name.contains("kid", true) }.take(40)
-            item {
+            // Their own channel: the shows they watch most, playing like real TV.
+            if (favChannel != null && "plex" in Kids.allowed) item {
+                Row(Modifier.padding(horizontal = pad, vertical = 14.dp).fillMaxWidth().focusRing(RoundedCornerShape(26.dp), 1.03f).clip(RoundedCornerShape(26.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFFFF6B6B), Color(0xFFFFB347), Color(0xFFFFE066))))
+                    .clickable { MyChannels.watchFromLive?.invoke(favChannel) }.padding(horizontal = 24.dp, vertical = if (tv) 20.dp else 14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Bouncy("⭐", if (tv) 46.sp else 36.sp)
+                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                        Text(favChannel.name, color = Color(0xFF3A1C00), fontWeight = FontWeight.Black, fontSize = if (tv) 26.sp else 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Your favorite shows, playing one after another", color = Color(0xCC3A1C00), fontSize = if (tv) 16.sp else 13.sp)
+                    }
+                    Text("▶ Watch", color = Color.White, fontWeight = FontWeight.Black, fontSize = if (tv) 22.sp else 17.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF3A1C8C)).padding(horizontal = 18.dp, vertical = 8.dp))
+                }
+            }
+            if ("live" in Kids.allowed) item {
                 KidRow(if (Kids.focus.isNotEmpty()) "📺 ${Kids.focus} on TV right now" else "📺 On TV right now", pad) {
                     if (chans.isEmpty()) item { KidEmpty(if (live.allChannels.isEmpty()) "Loading channels…" else "No kids channels found in your playlist.") }
-                    items(chans) { ch ->
-                        val now = live.nowNext(ch).first
-                        Column(Modifier.width(if (tv) 220.dp else 170.dp).focusRing(RoundedCornerShape(18.dp), 1.08f).clip(RoundedCornerShape(18.dp))
-                            .background(Color(0x22FFFFFF)).clickable { onWatchChannel(ch) }.padding(10.dp)) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Color.White), contentAlignment = Alignment.Center) {
-                                if (ch.logo != null) AsyncImage(model = ch.logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(10.dp))
-                                else Text(live.nameOf(ch), color = Color.Black, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                            }
-                            Text(now?.title ?: live.nameOf(ch), color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 6.dp))
+                    items(chans) { ch -> KidChannelCard(live, ch, tv) { onWatchChannel(ch) } }
+                }
+            }
+            if ("plex" in Kids.allowed) {
+                val f = Kids.focus.takeIf { it.isNotEmpty() }?.let { "$it " } ?: ""
+                item { KidRow("🍿 ${f}Cartoons & Shows", pad) { if (plex.kidsShows.isEmpty()) item { KidEmpty("No ${f}shows for this age on Plex yet.") }; items(plex.kidsShows.take(60)) { m -> KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) } } } }
+                shelves.forEach { (name, list) -> item { KidRow(name, pad) { items(list) { m -> KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) } } } } }
+                item { KidRow("🎬 ${f}Movies", pad) { if (plex.kidsMovies.isEmpty()) item { KidEmpty("No ${f}movies for this age on Plex yet.") }; items(plex.kidsMovies.take(60)) { m -> KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) } } } }
+            }
+            if (books.isNotEmpty()) item {
+                KidRow("📖 My story books", pad) {
+                    items(books.size) { i ->
+                        val b = books[i]
+                        Column(Modifier.width(if (tv) 170.dp else 130.dp).height(if (tv) 200.dp else 160.dp).focusRing(RoundedCornerShape(18.dp), 1.1f).clip(RoundedCornerShape(18.dp))
+                            .background(Brush.verticalGradient(listOf(KidColors[(i + 2) % KidColors.size], KidColors[(i + 3) % KidColors.size])))
+                            .clickable { KidsAi.open = "story" }.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                            Text("📖", fontSize = 40.sp)
+                            Text(b.title, color = Color.White, fontWeight = FontWeight.Black, maxLines = 3, overflow = TextOverflow.Ellipsis, fontSize = if (tv) 18.sp else 15.sp)
                         }
                     }
                 }
             }
-        }
-        if ("plex" in Kids.allowed) {
-            val f = Kids.focus.takeIf { it.isNotEmpty() }?.let { "$it " } ?: ""
-            item { KidRow("🍿 ${f}Cartoons & Shows", pad) { if (plex.kidsShows.isEmpty()) item { KidEmpty("No ${f}shows for this age on Plex yet.") }; items(plex.kidsShows.take(60)) { m -> KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) } } } }
-            item { KidRow("🎬 ${f}Movies", pad) { if (plex.kidsMovies.isEmpty()) item { KidEmpty("No ${f}movies for this age on Plex yet.") }; items(plex.kidsMovies.take(60)) { m -> KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) } } } }
-        }
-        if ("youtube" in Kids.allowed) {
-            item {
+            if ("youtube" in Kids.allowed) item {
                 KidRow("▶️ Videos", pad) {
                     if (tube.feed.isEmpty()) item { KidEmpty(if (Kids.activeTube.isEmpty()) "A grown-up can pick video channels in Settings > Kid Mode." else "Loading videos…") }
                     items(tube.feed.take(40)) { v -> TubeCard(v, if (tv) 260.dp else 200.dp) { onOpenTube(v) } }
@@ -108,10 +154,68 @@ fun KidsHome(
     }
 }
 
+private data class KidTileDef(val icon: String, val label: String, val sub: String, val go: String)
+
+/** A giant colourful button; its picture wiggles when it's selected. */
+@Composable
+private fun KidTile(t: KidTileDef, color: Color, tv: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val wiggle = rememberInfiniteTransition(label = "wiggle")
+    val angle by wiggle.animateFloat(-8f, 8f, infiniteRepeatable(tween(260), RepeatMode.Reverse), label = "a")
+    Column(Modifier.size(if (tv) 210.dp else 150.dp, if (tv) 180.dp else 132.dp)
+        .onFocusChanged { focused = it.hasFocus }
+        .focusRing(RoundedCornerShape(28.dp), 1.12f).clip(RoundedCornerShape(28.dp))
+        .background(Brush.linearGradient(listOf(color, color.copy(red = color.red * 0.75f, green = color.green * 0.75f, blue = (color.blue * 0.75f + 0.2f).coerceAtMost(1f)))))
+        .clickable(onClick = onClick).padding(12.dp),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(t.icon, fontSize = if (tv) 64.sp else 46.sp, modifier = Modifier.graphicsLayer { rotationZ = if (focused) angle else 0f; scaleX = if (focused) 1.15f else 1f; scaleY = scaleX })
+        Text(t.label, color = Color.White, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, fontSize = if (tv) 22.sp else 16.sp, maxLines = 2)
+        if (t.sub.isNotEmpty()) Text(t.sub, color = Color(0xE6FFFFFF), fontSize = if (tv) 14.sp else 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+    }
+}
+
+/** An emoji that gently bobs up and down. */
+@Composable
+private fun Bouncy(emoji: String, size: androidx.compose.ui.unit.TextUnit) {
+    val t = rememberInfiniteTransition(label = "bob")
+    val y by t.animateFloat(0f, -10f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "y")
+    Text(emoji, fontSize = size, modifier = Modifier.graphicsLayer { translationY = y })
+}
+
+/** Faint stars and clouds drifting behind everything. */
+@Composable
+private fun KidSky() {
+    val t = rememberInfiniteTransition(label = "sky")
+    val drift by t.animateFloat(0f, 1f, infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Reverse), label = "d")
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = maxWidth; val h = maxHeight
+        listOf(Triple("⭐", 0.08f, 0.18f), Triple("☁️", 0.62f, 0.08f), Triple("✨", 0.88f, 0.42f), Triple("🌟", 0.30f, 0.70f), Triple("☁️", 0.80f, 0.85f), Triple("⭐", 0.50f, 0.50f)).forEachIndexed { i, (e, x, y) ->
+            Text(e, fontSize = 48.sp, modifier = Modifier.offset(x = w * (x + (if (i % 2 == 0) drift else -drift) * 0.05f), y = h * y).graphicsLayer { alpha = 0.12f })
+        }
+    }
+}
+
+@Composable
+private fun KidChannelCard(live: LiveViewModel, ch: Channel, tv: Boolean, onClick: () -> Unit) {
+    val (now, next) = live.nowNext(ch)
+    Column(Modifier.width(if (tv) 240.dp else 180.dp).focusRing(RoundedCornerShape(20.dp), 1.08f).clip(RoundedCornerShape(20.dp))
+        .background(Color(0x2EFFFFFF)).clickable(onClick = onClick).padding(10.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+            if (ch.logo != null) AsyncImage(model = ch.logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(12.dp))
+            else Text(live.nameOf(ch), color = Color.Black, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text("● LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                .clip(RoundedCornerShape(50)).background(Color(0xFFE53935)).padding(horizontal = 7.dp, vertical = 2.dp))
+        }
+        Text(now?.title ?: live.nameOf(ch), color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp))
+        if (next != null) Text("Next: ${next.title}", color = Color(0xB3FFFFFF), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 @Composable
 private fun KidRow(title: String, pad: androidx.compose.ui.unit.Dp, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     Column(Modifier.padding(top = 20.dp)) {
-        Text(title, color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = pad))
+        Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 26.sp, modifier = Modifier.padding(horizontal = pad))
         LazyRow(contentPadding = PaddingValues(horizontal = pad, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
@@ -123,9 +227,9 @@ private fun KidEmpty(text: String) {
 
 @Composable
 private fun KidPoster(img: String?, title: String, tv: Boolean, onClick: () -> Unit) {
-    val w = if (tv) 150.dp else 118.dp
+    val w = if (tv) 160.dp else 118.dp
     Column(Modifier.width(w)) {
-        Box(Modifier.width(w).aspectRatio(2f / 3f).focusRing(RoundedCornerShape(18.dp), 1.1f).clip(RoundedCornerShape(18.dp))
+        Box(Modifier.width(w).aspectRatio(2f / 3f).focusRing(RoundedCornerShape(22.dp), 1.12f).clip(RoundedCornerShape(22.dp))
             .background(Color(0x33FFFFFF)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
             Text(title, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(6.dp))
             if (img != null) AsyncImage(model = img, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

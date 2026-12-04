@@ -60,7 +60,7 @@ const PAGES = {
   home: ["🏠", "Home", home], watch: ["🎬", "Watch (Plex)", watch], live: ["📺", "Live TV", live], files: ["📁", "PC folders", files],
   sports: ["🏟", "Sports", sports], assistant: ["✨", "Assistant", assistant], requests: ["➕", "Requests", requests],
   dubbing: ["🗣", "Dubbing", dubbing], video: ["🖥", "Video & upscaling", video], playlists: ["📝", "Playlists", playlists],
-  devices: ["📱", "TVs & backups", devicesPage], servers: ["🧩", "Servers", servers], ai: ["🔑", "AI & keys", aiPage],
+  devices: ["📱", "TVs & backups", devicesPage], ring: ["🔔", "Doorbell", ringPage], servers: ["🧩", "Servers", servers], ai: ["🔑", "AI & keys", aiPage],
   settings: ["⚙", "Settings", settingsPage],
 };
 function menuOrder() {
@@ -409,6 +409,41 @@ async function aiPage() {
     try { const text = await (await fetch(rawUrl(src))).text(); const r = await post("/translate", { text, to: $("#tsl").value });
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([r.text])); a.download = src.split(/[\\/]/).pop().replace(/(\.\w+)$/, `.${$("#tsl").value}$1`); a.click(); $("#tsm").textContent = "Done: saved to Downloads."; }
     catch (e) { $("#tsm").textContent = e.message; } };
+}
+
+// --- Ring doorbell: sign in once here; every TV Hub at home then pauses and shows the camera when someone rings.
+async function ringPage() {
+  const r = await api("/ring");
+  const cams = r.cameras.map((c) => `<li>${c.doorbell ? "🔔" : "📷"} ${esc(c.name)}${c.battery != null ? ` <span class="meta">· battery ${c.battery}%</span>` : ""}</li>`).join("");
+  view.innerHTML = `<h1>Doorbell</h1><p class="meta">When someone rings your Ring doorbell, every TV, phone and this PC pauses what's playing (TV Hub, and on this PC Spotify, browsers, Netflix…) and shows the camera live. It resumes when you close it.</p>
+    <div class="grid" style="margin-top:12px">
+    ${r.signedIn ? `<div class="card"><h3>Ring: ${r.status === "on" ? "connected ✓" : esc(r.status)}</h3>${r.error ? `<p class="meta">${esc(r.error)}</p>` : ""}
+        <ul>${cams || "<li class='meta'>No cameras yet</li>"}</ul>
+        <div class="row"><button class="btn primary small" id="rtest">🔔 Test (pretend someone rang)</button><button class="btn small" id="rout">Sign out</button></div></div>`
+      : `<div class="card"><h3>Sign in to Ring</h3>
+        <label class="f">Email<input id="remail" type="email" autocomplete="username"></label>
+        <label class="f">Password<input id="rpass" type="password" autocomplete="current-password"></label>
+        <div id="r2" hidden><p class="meta" id="r2p"></p><label class="f">Code<input id="rcode" inputmode="numeric"></label></div>
+        <div class="row"><button class="btn primary" id="rgo">Sign in</button></div><p class="meta" id="rmsg">Your password is only sent to Ring; the hub keeps the sign-in token (encrypted by Windows).</p></div>`}
+    <div class="card"><h3>When someone rings</h3>
+      <div>${check("ringPc", "Pop up the camera on this PC", true)}</div>
+      <div>${check("ringResume", "Resume what was playing after closing", true)}</div>
+      <div><label class="tog"><input type="checkbox" id="rmotion" ${r.motion ? "checked" : ""}> Also for motion (not just the doorbell)</label></div>
+      <button class="btn primary small" id="rsave" style="margin-top:8px">Save</button>
+      <p class="meta">TVs and phones: Settings › Doorbell on each (on by default once this PC hub is paired).</p></div></div>`;
+  const go2 = $("#rgo");
+  if (go2) go2.onclick = async () => {
+    $("#rmsg").textContent = "Signing in…";
+    try {
+      const res = $("#r2").hidden ? await post("/ring/login", { email: $("#remail").value.trim(), password: $("#rpass").value })
+        : await post("/ring/verify", { code: $("#rcode").value });
+      if (res.need2fa) { $("#r2").hidden = false; $("#r2p").textContent = res.prompt; go2.textContent = "Verify"; $("#rmsg").textContent = ""; $("#rcode").focus(); return; }
+      toast("Signed in to Ring"); ringPage();
+    } catch (e) { $("#rmsg").textContent = e.message; }
+  };
+  const t = $("#rtest"); if (t) t.onclick = async () => { try { const o = await post("/ring/test"); toast("Ringing " + o.camera); } catch (e) { toast(e.message); } };
+  const o = $("#rout"); if (o) o.onclick = async () => { await post("/ring/logout"); ringPage(); };
+  $("#rsave").onclick = async () => { await post("/ring/motion", { on: $("#rmotion").checked }); await saveFields(view.querySelectorAll(".card")[view.querySelectorAll(".card").length - 1]); };
 }
 
 // --- Settings, including the menu.

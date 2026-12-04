@@ -14,6 +14,7 @@ const devices = require('./devices');
 const steam = require('./steam');
 const cores = require('./cores');
 const webapp = require('./webapp');
+const ring = require('./ring');
 
 const PORT = () => +store.get('port', 8793);
 let UI_DIR = path.join(__dirname, '..', 'ui');
@@ -99,6 +100,13 @@ async function handle(req, res) {
   if (await webapp.route(req, res, parts, u, send, json, serveFile, WEB_DIR, privateIp)) return;
   if (parts[0] === 'web') return serveFile(res, WEB_DIR, parts.slice(1).join('/') || 'index.html');
 
+  // Ring live picture and snapshots: the token is part of the path (HLS players drop ?t= on segments).
+  if (parts[0] === 'ring' && parts[1] === 's') {
+    const ok = devices.byToken(parts[2]) || (local(req) && parts[2] === store.get('adminToken'));
+    if (!ok) return send(res, 401, { error: 'Pair first' });
+    return ring.serveLive(res, parts[3], parts[4] || 'stream.m3u8', send);
+  }
+
   // ---- the PC window
   if (parts[0] === 'api') {
     if (!local(req) || req.headers['x-admin'] !== store.get('adminToken') && q('admin') !== store.get('adminToken')) return send(res, 403, { error: 'No' });
@@ -133,6 +141,15 @@ async function handle(req, res) {
     if (parts[1] === 'backup' && req.method === 'POST') { devices.saveBackup(dev.id, await readBody(req)); return send(res, 200, { ok: true }); }
     if (parts[1] === 'backups' && !parts[2]) return send(res, 200, devices.backups());
     if (parts[1] === 'backups') { try { return send(res, 200, fs.readFileSync(devices.backupFile(parts[2], parts[3])), 'application/octet-stream'); } catch (e) { return send(res, 404, { error: e.message }); } }
+  }
+  if (parts[0] === 'ring') {
+    try {
+      if (parts[1] === 'events') return send(res, 200, await ring.wait(+(q('after') || 0), +(q('wait') || 0)));
+      if (parts[1] === 'status') return send(res, 200, ring.info());
+      if (parts[1] === 'live' && req.method === 'POST') { await ring.startLive(parts[2]); return send(res, 200, { hls: `/ring/s/${token}/${parts[2]}/stream.m3u8` }); }
+      if (parts[1] === 'live' && req.method === 'DELETE') { ring.stopLive(parts[2]); return send(res, 200, { ok: true }); }
+      if (parts[1] === 'test' && req.method === 'POST') return send(res, 200, ring.test());
+    } catch (e) { return send(res, 500, { error: e.message }); }
   }
   if (u.pathname === '/services') return send(res, 200, await services.forDevices());
   if (u.pathname === '/request' && req.method === 'POST') { try { return send(res, 200, await services.request(await json(req))); } catch (e) { return send(res, 500, { error: e.message }); } }
@@ -210,6 +227,15 @@ async function admin(req, res, p, u, q) {
       if (b === 'custom' && req.method === 'DELETE') { cores.removeCustom(q('os'), q('arch'), q('name')); return ok(); }
       if (b === 'all') return ok(await cores.installAll((await json(req)).arch));
     }
+    if (a === 'ring') {
+      if (!b) return ok(ring.info());
+      if (b === 'login') { const o = await json(req); return ok(await ring.login(o.email, o.password)); }
+      if (b === 'verify') return ok(await ring.verify((await json(req)).code));
+      if (b === 'logout') { ring.logout(); return ok(); }
+      if (b === 'motion') { ring.setMotion((await json(req)).on); return ok(); }
+      if (b === 'test') return ok(ring.test());
+      if (b === 'events') return ok(await ring.wait(+(q('after') || 0), +(q('wait') || 0)));
+    }
     if (a === 'vpn') return ok(services.vpn());
     if (a === 'friends-id') {
       if (!store.get('friendId')) { store.set('friendId', require('crypto').randomBytes(12).toString('hex')); store.set('friendKey', require('crypto').randomBytes(24).toString('hex')); }
@@ -257,8 +283,9 @@ function start(opts = {}) {
   udp.on('error', () => {});
   udp.bind(PORT());
   services.startBuiltins(SERVER_DIR);
+  ring.start().catch(() => {});   // Ring doorbells, when signed in
   return server;
 }
-function stop() { if (server) server.close(); if (udp) udp.close(); for (const k of Object.keys(services.children)) services.stopChild(k); }
+function stop() { ring.stop(); if (server) server.close(); if (udp) udp.close(); for (const k of Object.keys(services.children)) services.stopChild(k); }
 
 module.exports = { start, stop, PORT };

@@ -84,6 +84,7 @@ object MusicPlayer {
                     }
                 })
             }
+        exo?.let { RingDoor.track(it) }
         recent = load("music_recent")
         liked = load("music_liked")
     }

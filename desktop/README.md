@@ -16,6 +16,9 @@ networks), so TVs can reach it on port 8793.
 | TVs: pairing, each TV's settings and menus (change them from the PC), copy settings between TVs, backups | Daily encrypted backups to the PC, restore on any TV |
 | Servers: install and connect Plex, Sonarr, Radarr, Prowlarr, NZBGet; Jellyseerr and RomM (Docker); Apollo for Moonlight | Catalog (8792) and game lobbies (8790) run inside the app |
 
+Doorbell: sign in to Ring on the Doorbell page. When someone rings, every TV Hub pauses and shows the camera live, and
+the PC pops it up on top and pauses whatever is playing (Spotify, browsers, Netflix...) until you close it.
+
 Pair a TV: TV Hub on the TV › Settings › Network › PC hub › Find my PC, then type the code from TVs & backups.
 
 Notes

@@ -147,7 +147,7 @@ object NativeRooms {
 
     fun host(ctx: Context, p: Ports.Port, password: String) {
         close()
-        val base = OnlineRooms.server(ctx).ifEmpty { status = "Set your game server first (Settings > App Behavior > Game server)."; return }
+        val base = OnlineRooms.server(ctx).ifEmpty { status = "Set your game server first (Settings > App Behavior > Your TV Hub server)."; return }
         val mp = p.mp
         val url = base.replaceFirst("http", "ws") + "/host?game=" + enc(p.title) + "&console=" + enc("Native · " + p.category) + "&name=" + enc(CastHub.deviceName) +
             "&password=" + enc(password) + "&fid=" + Friends.myId + "&native=" + enc(mp.native ?: p.id) + "&gport=" + mp.gport + "&max=" + mp.max +

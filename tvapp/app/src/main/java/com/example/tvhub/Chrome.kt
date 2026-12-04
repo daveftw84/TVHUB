@@ -40,7 +40,8 @@ fun TvSideMenu(items: List<SideItem>, focus: androidx.compose.ui.focus.FocusRequ
     Column(
         Modifier.fillMaxHeight().width(108.dp)
             .onFocusChanged { onFocused(it.hasFocus) }
-            .background(Brush.horizontalGradient(listOf(Color(0xF0080B16), Color(0xC0080B16))))
+            .background(if (Profiles.kids) Brush.verticalGradient(listOf(Color(0xFF3A1C8C), Color(0xFF1E4D9B), Color(0xFF0E3A5C)))
+                else Brush.horizontalGradient(listOf(Color(0xF0080B16), Color(0xE6080B16))))
             // Scrolls with the remote, so every section (Settings at the bottom too) can be reached on any screen size.
             .verticalScroll(rememberScrollState())
             .padding(vertical = 14.dp),
@@ -73,12 +74,23 @@ private fun SideMenuItem(item: SideItem, focus: androidx.compose.ui.focus.FocusR
                 .padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(item.color.copy(alpha = if (item.selected || focused) 1f else 0.22f)),
+            Box(Modifier.size(if (Profiles.kids) 42.dp else 34.dp).clip(RoundedCornerShape(if (Profiles.kids) 21.dp else 11.dp)).background(item.color.copy(alpha = if (item.selected || focused) 1f else 0.22f)),
                 contentAlignment = Alignment.Center) {
                 Icon(item.icon, contentDescription = item.label, tint = if (item.selected || focused) Color.White else item.color, modifier = Modifier.size(20.dp))
             }
-            Text(item.label, color = if (item.selected || focused) Color.White else Color(0xFFB0B6C3), fontSize = 11.sp,
+            Text(item.label, color = if (item.selected || focused || Profiles.kids) Color.White else Color(0xFFB0B6C3), fontSize = if (Profiles.kids) 13.sp else 11.sp,
                 fontWeight = if (item.selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
         }
     }
+}
+
+/**
+ * Players that fill the screen outside the usual sections (My Channels, sport mixes, recordings...) call [FullVideoOn]
+ * so the TV side menu steps out of the way while they play.
+ */
+object FullVideo { var count by androidx.compose.runtime.mutableIntStateOf(0) }
+
+@Composable
+fun FullVideoOn() {
+    androidx.compose.runtime.DisposableEffect(Unit) { FullVideo.count++; onDispose { FullVideo.count-- } }
 }

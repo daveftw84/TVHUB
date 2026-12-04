@@ -10,7 +10,10 @@ Music and their games. It doesn't provide channels, movies or games itself.
 Home (rows mixed from Plex, Trakt, Live TV, apps), Live TV (full-screen like a cable box: ◀ opens the channel list,
 OK shows info), Guide (TV guide grid), Library (Plex, Netflix style; the Trakt page), YouTube, Music, Sports, Games,
 Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can be hidden in Settings > App Behavior.
-- On a TV, Back opens the side menu from anywhere (Back again on the menu at Home leaves the app as usual).
+- Back retraces your steps: on a TV the first Back opens the side menu, then each Back goes to the section you
+  were in before (Library -> Live TV -> Home). On Home, press Back twice to leave TV Hub.
+- Scrolling on TV glides (a smooth spring) and keeps room around the focused item; Home rows keep the focused card
+  at the left. Full-screen players (My Channels, sport mixes, recordings, files) hide the side menu.
 - Language: the 🌐 button at the top of Home (also in the side menu, first-start pages and the top of Settings)
   switches to English, Español, Hindi, Tamil, Telugu, Malayalam, Bengali, Punjabi, Korean, Chinese, Japanese or Thai
   in one tap. Español also changes the menus.
@@ -192,12 +195,28 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
   Shield's AI-enhanced upscaling (Shield settings > Display & Sound) are what's available.
 
 ## Kid Mode
+- Kids' Home: a greeting for the time of day, giant wiggly buttons (Cartoons on TV, Shows, Movies, Videos, Games,
+  Music, Story Time, Ask me anything) with how much is in each, their own ⭐ favorites channel (the shows they watch
+  most, playing like TV), cartoons on now with what's next, themed shelves made from their Plex shows (Superheroes,
+  Animal friends, Things that go, Princesses & magic, Learn & explore, Silly & funny, Big adventures), movies, their
+  Story Time books and approved videos. The TV side menu turns rainbow coloured for kids.
 - With the AI key, kids' Home has 📚 Story Time (an illustrated picture book about anything they ask for, drawn by
   Claude, read aloud, where they choose what happens next; finished books stay on "My books") and 🦉 Ask me anything
   (kid-safe short answers, read aloud; 🎤 to ask by voice). Grown-ups find Story Time in Library's pill row.
 Kids profiles (Settings > Profiles) see only kids content: live channels with kids words in the name/group, Plex
 titles rated for the age, approved YouTube channels, games and music if allowed. A focus word (e.g. PBS) limits
 everything to that brand. Leaving needs the exit PIN. Parents can see what kids watched.
+
+## Ring doorbell
+- Sign in to Ring once in TV Hub for Windows (Doorbell page; Ring sends a code the first time). When someone rings,
+  every paired TV and phone pauses what's playing (TV Hub, and other apps like Netflix or Spotify through audio
+  focus) and shows the door camera live on top (a snapshot first while the live picture starts); the PC pops up the
+  camera always-on-top and pauses Spotify, browsers and other players through Windows' media controls. Closing it
+  (or after 90 s; Keep open stops that) resumes everything.
+- Settings > Connections > Network & PC hub > Doorbell: on/off, also for motion, resume after closing, how long the
+  camera stays, "Allow showing over other apps" (so it opens over other apps; otherwise a notification), Test.
+- Needs the PC hub (Ring has no public API; the PC uses the same library Home Assistant uses). Live view uses the
+  doorbell's battery, so it hangs up 45 s after nobody is watching.
 
 ## PC hub (TV Hub for Windows)
 - A Windows app (download tvhub-windows-setup.exe from the TV Hub releases) that is the full TV Hub on a PC and a hub
@@ -266,7 +285,8 @@ everything to that brand. Leaving needs the exit PIN. Parents can see what kids 
 ## TV Hub server bundle (server folder, docker compose)
 lobby :8790 (online game rooms), web :8080 (TV Hub for browsers), translate :5000 (LibreTranslate), dubber :8791
 (AI dubbing), catalog :8792 (Plex catalog with IDs and audio languages; online subtitles), minecraft :19132/udp.
-Settings > App Behavior > Game server sets the address; the others default to the same host.
+Settings > App Behavior > Your TV Hub server sets the address; AI dubbing (8791), LibreTranslate (5000) and the catalog
+(8792) default to the same host (their fields show the address they'll use when left empty).
 
 ## Playback settings that matter for buffering
 - Buffer size (Settings > Media Player): Extra Small 2-10 s, Small 8-25 s, Default 15-50 s, Big 30-90 s, Extra Big

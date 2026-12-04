@@ -5,6 +5,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -37,13 +38,37 @@ object Spotlight {
     val on: Boolean get() = Opt.bool(KEY, true)
 }
 
-/** Keeps the focused item near the start of a row (and the focused row near the top) while scrolling smoothly. */
+/**
+ * Keeps the focused item near the start of a row (and the focused row near the top). A critically damped spring, so
+ * holding an arrow key glides instead of stuttering through half-finished animations. Items already sitting at the
+ * pivot don't move, and the first items of a row stay where they are.
+ */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 val PivotScroll = object : BringIntoViewSpec {
-    override val scrollAnimationSpec: AnimationSpec<Float> = tween(420, easing = FastOutSlowInEasing)
+    override val scrollAnimationSpec: AnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 420f)
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val pivot = containerSize * 0.04f
-        return offset - pivot
+        val d = offset - pivot
+        return if (kotlin.math.abs(d) < 2f) 0f else d
+    }
+}
+
+/**
+ * The TV default for every other screen: scroll only when the focused item gets near an edge, then keep 18% of
+ * room around it (so you can see what's next), with the same smooth spring.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+val TvScroll = object : BringIntoViewSpec {
+    override val scrollAnimationSpec: AnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 480f)
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        if (size >= containerSize) return offset   // taller than the screen: show its start
+        val margin = minOf(containerSize * 0.18f, (containerSize - size) / 2f)
+        val end = offset + size
+        return when {
+            offset < margin -> offset - margin
+            end > containerSize - margin -> end - (containerSize - margin)
+            else -> 0f
+        }
     }
 }
 

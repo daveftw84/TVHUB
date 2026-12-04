@@ -42,6 +42,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -121,11 +122,11 @@ fun App() {
             val onLiveTabs = tab == Tab.LIVE || tab == Tab.GUIDE
             // A video playing full screen (Live TV, Plex or YouTube) pauses the music.
             val videoActive = (onLiveTabs && vm.current != null && !vm.listMode) || (plex.playing != null && tab == Tab.LIBRARY) ||
-                (tube.playing != null && tab == Tab.YOUTUBE)
+                (tube.playing != null && tab == Tab.YOUTUBE) || FullVideo.count > 0
             LaunchedEffect(videoActive) { if (videoActive) MusicPlayer.pause() }
             // TV: a video on screen fills it; the side menu comes back when the player closes.
             val tvFullVideo = (tab == Tab.LIVE && vm.current != null && !vm.listMode) || (plex.playing != null && tab == Tab.LIBRARY) ||
-                (tube.playing != null && tab == Tab.YOUTUBE)
+                (tube.playing != null && tab == Tab.YOUTUBE) || FullVideo.count > 0
             // Never let the screen sleep while a video plays (phones dim and lock otherwise).
             val keepAwake = videoActive || plex.playing != null || tube.playing != null || CastHub.castTitle != null
             DisposableEffect(keepAwake) {
@@ -352,16 +353,36 @@ fun App() {
             // On a phone it goes Home first. Screens with their own Back (players, pages, dialogs) come first.
             val menuFocus = remember { androidx.compose.ui.focus.FocusRequester() }
             var menuFocused by remember { mutableStateOf(false) }
-            androidx.activity.compose.BackHandler(enabled = if (tv) !tvFullVideo && !(menuFocused && tab == Tab.HOME) else tab != Tab.HOME) {
+            // Sections you came through, so Back retraces your steps (Library -> Live TV -> Home) instead of jumping Home.
+            val history = remember { mutableStateListOf<Tab>() }
+            var shownTab by remember { mutableStateOf(tab) }
+            var goingBack by remember { mutableStateOf(false) }
+            LaunchedEffect(tab) {
+                if (tab != shownTab) {
+                    if (!goingBack) { history.remove(tab); history.add(shownTab); while (history.size > 12) history.removeAt(0) }
+                    goingBack = false; shownTab = tab
+                }
+            }
+            var lastBack by remember { mutableStateOf(0L) }
+            androidx.activity.compose.BackHandler(enabled = !(tv && tvFullVideo)) {
                 when {
                     tv && !menuFocused -> runCatching { menuFocus.requestFocus() }
-                    else -> tab = Tab.HOME
+                    history.isNotEmpty() -> { goingBack = true; tab = history.removeAt(history.lastIndex) }
+                    tab != Tab.HOME -> tab = Tab.HOME
+                    System.currentTimeMillis() - lastBack < 2500 -> (ctx as? android.app.Activity)?.moveTaskToBack(true)
+                    else -> {
+                        lastBack = System.currentTimeMillis()
+                        android.widget.Toast.makeText(ctx, Ui.tr("Press Back again to leave TV Hub"), android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
             if (tv) {
                 // TV: side menu, driven by the remote's arrow keys. Sections first; extras after them; Settings last.
+                // Calm, springy scrolling everywhere: the focused item glides into view with some room around it.
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides TvScroll) {
                 Row(Modifier.fillMaxSize()) {
-                    val tabs = Tab.values().filter { !Profiles.blocks(it.name) }.map { t -> SideItem(t.label, t.icon, tabColor(t.name), tab == t) { tab = t } }
+                    val tabs = Tab.values().filter { !Profiles.blocks(it.name) }.mapIndexed { i, t ->
+                        SideItem(t.label, t.icon, if (Profiles.kids) KidColors[i % KidColors.size] else tabColor(t.name), tab == t) { tab = t } }
                     val extras = if (Profiles.kids) emptyList() else listOf(
                         SideItem("Apps", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFF90CAF9), AppsUi.open != null) { AppsUi.open = "all" },
                         SideItem(Friends.friends.count { it.online }.let { if (it > 0) "Friends · $it" else "Friends" }, HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFF80CBC4), Friends.panel) { Friends.panel = true },
@@ -373,6 +394,7 @@ fun App() {
                             tabs.filter { it.label != Tab.SETTINGS.label } + extras + tabs.filter { it.label == Tab.SETTINGS.label },
                         menuFocus) { menuFocused = it }
                     body(Modifier.weight(1f).fillMaxHeight())
+                }
                 }
             } else {
                 // Phone/tablet: a floating bar (Home, Live TV, Library, Sports, More).

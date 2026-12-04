@@ -91,13 +91,14 @@ fun RecordingsScreen() {
 fun SimplePlayer(uri: Uri) {
     val context = LocalContext.current
     val player = remember {
-        ExoPlayer.Builder(context).build().apply {
+        ExoPlayer.Builder(context).build().also { RingDoor.track(it) }.apply {
             setMediaItem(MediaItem.fromUri(uri))
             prepare()
             playWhenReady = true
         }
     }
     DisposableEffect(Unit) { onDispose { player.release() } }
+    FullVideoOn()
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } },

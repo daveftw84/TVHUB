@@ -104,7 +104,7 @@ object Party {
     private fun connect(ctx: Context, joinCode: String?, name: String, serverOverride: String? = null) {
         leave()
         server = serverOverride?.takeIf { it.isNotBlank() } ?: OnlineRooms.server(ctx)
-        if (server.isEmpty()) { status = "Set your game/lobby server first (Settings > App Behavior > Game server)."; return }
+        if (server.isEmpty()) { status = "Set your game/lobby server first (Settings > App Behavior > Your TV Hub server)."; return }
         status = if (joinCode == null) "Starting a party…" else "Joining $joinCode…"
         val url = server.replaceFirst("http", "ws") + "/party?name=" + java.net.URLEncoder.encode(name, "UTF-8") + (joinCode?.let { "&code=$it" } ?: "")
         socket = Net.client(0).newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {

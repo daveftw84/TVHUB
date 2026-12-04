@@ -23,7 +23,7 @@ object OnlineRooms {
                     /** A native port's id (sm64coopdx…) when the game runs in its own app with its own netcode. */
                     val native: String? = null)
 
-    /** The server's address: Settings > App Behavior > Game server, else the built-in default (assets/game_server.txt). */
+    /** The server's address: Settings > App Behavior > Your TV Hub server, else the built-in default (assets/game_server.txt). */
     fun server(ctx: Context): String {
         val typed = Opt.str("game_server", "").trim()
         val def = runCatching { ctx.assets.open("game_server.txt").bufferedReader().use { it.readText() }.trim() }.getOrDefault("")
@@ -50,7 +50,7 @@ object OnlineRooms {
 
     /** Minecraft (Bedrock): adds your server to Minecraft's server list and opens it there. */
     fun openMinecraft(ctx: Context): String? {
-        val host = server(ctx).substringAfter("://").substringBefore("/").substringBefore(":").ifEmpty { return "Set your game server first (Settings > App Behavior > Game server)." }
+        val host = server(ctx).substringAfter("://").substringBefore("/").substringBefore(":").ifEmpty { return "Set your game server first (Settings > App Behavior > Your TV Hub server)." }
         val pm = ctx.packageManager
         val installed = runCatching { pm.getPackageInfo("com.mojang.minecraftpe", 0); true }.getOrDefault(false)
         if (!installed) {
@@ -95,7 +95,7 @@ object OnlineRooms {
     fun open(ctx: Context, game: String, console: String, password: String, reserved: Int, private: Boolean = false, view: Boolean = false) {
         close()
         viewOnly = view
-        val base = server(ctx).ifEmpty { status = "Set your game server first (Settings > App Behavior > Game server)."; return }
+        val base = server(ctx).ifEmpty { status = "Set your game server first (Settings > App Behavior > Your TV Hub server)."; return }
         val ws = base.replaceFirst("http", "ws") + "/host?game=" + enc(game) + "&console=" + enc(console) + "&name=" + enc(CastHub.deviceName) +
             "&password=" + enc(password) + "&reserved=" + reserved + "&split=" + GameShare.split + "&fid=" + Friends.myId +
             (if (private) "&private=1" else "") + (if (view) "&view=1" else "")

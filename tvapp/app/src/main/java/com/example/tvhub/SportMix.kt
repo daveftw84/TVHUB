@@ -88,8 +88,9 @@ fun SportMixScreen(k: SportMix.Kind, live: LiveViewModel, onClose: () -> Unit) {
     val frames = remember { mutableStateListOf<SportMix.Game?>() }
     var sound by remember { mutableIntStateOf(0) }
     var picking by remember { mutableStateOf<Int?>(null) }
-    val players = remember { List(4) { ExoPlayer.Builder(ctx.applicationContext).setMediaSourceFactory(Net.mediaSources(ctx)).build() } }
+    val players = remember { List(4) { ExoPlayer.Builder(ctx.applicationContext).setMediaSourceFactory(Net.mediaSources(ctx)).build().also { RingDoor.track(it) } } }
     BackHandler { onClose() }
+    FullVideoOn()
     // The main Live TV picture would be a 5th stream: pause it while the mix plays.
     DisposableEffect(Unit) {
         live.player.playWhenReady = false

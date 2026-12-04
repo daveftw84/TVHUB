@@ -261,11 +261,11 @@ fun LibraryLookSettings() {
             plexAi.aiStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
-    SettingsHeader("Game server")
+    SettingsHeader("Your TV Hub server")
     SettingsCard {
         var srv by remember { mutableStateOf(Opt.str("game_server", "")) }
         Column(Modifier.padding(horizontal = 22.dp, vertical = 12.dp)) {
-            Text("Your TV Hub server (the server folder in the repo): online game lobbies and the Minecraft realm.", style = MaterialTheme.typography.bodySmall)
+            Text("The server you run from the server folder: online game lobbies, friends, the Minecraft realm, and (unless you set them separately) AI dubbing, translation and the catalog.", style = MaterialTheme.typography.bodySmall)
             androidx.compose.material3.OutlinedTextField(srv, { srv = it; Opt.set("game_server", it.trim()) }, singleLine = true,
                 label = { Text("Server address") }, placeholder = { Text(OnlineRooms.server(lctx).ifEmpty { "myserver.example.com" }) }, modifier = Modifier.fillMaxWidth())
         }
@@ -326,11 +326,46 @@ fun NetworkSettings() {
             Text("Your TV Hub server's catalog: the Plex library with IMDb / TVDB / Trakt IDs and audio languages, and online subtitles. Nothing is saved on this device. Restart TV Hub after changing it.",
                 style = MaterialTheme.typography.bodySmall)
             androidx.compose.material3.OutlinedTextField(hub, { hub = it; Opt.set("hub_server", it.trim()) }, singleLine = true,
-                label = { Text("TV Hub server (catalog)") }, placeholder = { Text("your game server, port 8792") }, modifier = Modifier.fillMaxWidth())
+                label = { Text("TV Hub server (catalog)") }, placeholder = { Text(serverHint(8792)) }, modifier = Modifier.fillMaxWidth())
         }
     }
     PcHubSettings()
+    DoorbellSettings()
     WebHostSettings()
+}
+
+@Composable
+fun DoorbellSettings() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    SettingsHeader("Doorbell")
+    SettingsCard {
+        SwitchRow("🔔 Ring doorbell", RingDoor.KEY, true, if (PcHub.paired) "Pause and show the camera when someone rings" else "Needs TV Hub for Windows (Settings › PC hub)",
+            note = "Sign in to Ring once in TV Hub for Windows (Doorbell page). When someone rings, this TV or phone pauses whatever is playing, even in other apps, and shows the door camera live on top. Closing it resumes what you were watching.") {
+            if (it) RingDoor.start(ctx)
+        }
+        SettingsDivider()
+        SwitchRow("Also for motion", RingDoor.MOTION, false, "Show the camera when it sees movement, not only when the bell rings")
+        SettingsDivider()
+        SwitchRow("Resume after closing", RingDoor.RESUME, true, "Start the video or music again when the camera closes")
+        SettingsDivider()
+        ChoiceRow("Close the camera after", RingDoor.AUTO_CLOSE + "_s", "90", listOf("30" to "30 seconds", "60" to "1 minute", "90" to "90 seconds", "180" to "3 minutes", "600" to "10 minutes")) {
+            Opt.set(RingDoor.AUTO_CLOSE, it.toInt())
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 29 && !android.provider.Settings.canDrawOverlays(ctx)) {
+            SettingsDivider()
+            RowBase("Allow showing over other apps", "So the camera opens even while you're in Netflix or YouTube",
+                "Without it you get a notification instead when TV Hub isn't open (unless TV Hub is the home screen).", {
+                    runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + ctx.packageName))
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }) {}
+        }
+        SettingsDivider()
+        var msg by remember { mutableStateOf<String?>(null) }
+        RowBase("Test the doorbell", msg ?: RingDoor.hubStatus?.let { "Ring on the PC: $it" } ?: "Pretend someone rang", null, {
+            msg = "Asking the PC…"; scope.launch { msg = RingDoor.test() }
+        }) {}
+    }
 }
 
 @Composable
@@ -368,7 +403,7 @@ fun PlayerBehaviorSettings() {
         var dubs by remember { mutableStateOf(Opt.str("dub_server", "")) }
         Column(Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) {
             androidx.compose.material3.OutlinedTextField(dubs, { dubs = it; Opt.set("dub_server", it.trim()) }, singleLine = true,
-                label = { Text("AI dubbing server (optional)") }, placeholder = { Text("your game server, port 8791") }, modifier = Modifier.fillMaxWidth())
+                label = { Text("AI dubbing server (optional)") }, placeholder = { Text(serverHint(8791)) }, modifier = Modifier.fillMaxWidth())
         }
         SettingsDivider()
         ChoiceRow("AI translate subtitles to", "translate_to", "off", LiveTranslate.languages,
@@ -377,7 +412,7 @@ fun PlayerBehaviorSettings() {
         var trs by remember { mutableStateOf(Opt.str("translate_server", "")) }
         Column(Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) {
             androidx.compose.material3.OutlinedTextField(trs, { trs = it; Opt.set("translate_server", it.trim()) }, singleLine = true,
-                label = { Text("LibreTranslate server (optional)") }, placeholder = { Text("your game server, port 5000") }, modifier = Modifier.fillMaxWidth())
+                label = { Text("LibreTranslate server (optional)") }, placeholder = { Text(serverHint(5000)) }, modifier = Modifier.fillMaxWidth())
         }
         SettingsDivider()
         SwitchRow("Auto frame rate (AFR)", Afr.KEY, false, "Match the TV's refresh rate to the video",
@@ -532,4 +567,11 @@ enum class HomeCategory(val label: String) {
     SPORTS_NOW("Live Sports"),
     FOLLOWED_TEAMS("Followed Sport Teams"),
     GAMES("Games"),
+}
+
+/** What an empty server field falls back to: the paired PC, else your TV Hub server's address on [port]. */
+fun serverHint(port: Int): String {
+    if (PcHub.paired && port != 8792) return "Empty: uses your paired PC"
+    val host = Opt.str("game_server", "").trim().substringAfter("://").substringBefore("/").substringBefore(":")
+    return if (host.isEmpty()) "Empty: uses your TV Hub server (set it above)" else "Empty: uses http://$host:$port"
 }

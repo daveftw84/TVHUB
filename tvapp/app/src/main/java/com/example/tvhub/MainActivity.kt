@@ -34,7 +34,11 @@ class MainActivity : ComponentActivity() {
         AppLauncher.watch(this)
         lifecycleScope.launch { Friends.loop() }
         lifecycleScope.launch { Updater.loop(this@MainActivity) }
+        RingDoor.start(this)   // Ring doorbell through the PC hub
     }
+
+    override fun onStart() { super.onStart(); AppVisible.foreground = true }
+    override fun onStop() { super.onStop(); AppVisible.foreground = false }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)

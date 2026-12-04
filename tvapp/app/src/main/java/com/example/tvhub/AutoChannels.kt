@@ -18,7 +18,7 @@ object AutoChannels {
     private const val PLAYS = "auto_show_plays"     // {profileId: {showKey: count}}
     private const val DONE = "auto_lib_channels_v1"
 
-    private fun profileId() = Profiles.active?.id ?: "me"
+    fun profileId() = Profiles.active?.id ?: "me"
 
     /** Plex play of an episode or movie: counts its show for this profile. */
     fun played(item: PlexItem) {

@@ -208,6 +208,12 @@ Use your own Anthropic key, or pair with **TV Hub for Windows** and every TV use
 
 ---
 
+### A Home that kids love
+
+Kids get their own Home: a hello for the time of day, giant wiggly buttons, their own favorites channel, cartoons on
+now with what's next, and shelves made from your Plex shows (Superheroes, Animal friends, Things that go, Princesses &
+magic, Learn & explore). Even the TV side menu turns rainbow.
+
 ### Story Time and Ask me anything (for kids)
 
 Kids ask for a story about anything ("a dinosaur who loves pancakes") and get an illustrated picture book, written and
@@ -264,6 +270,13 @@ link. Anything outside TV Hub (an Android game, a native port) can be shared to 
 For DS games a phone or tablet becomes the bottom screen, styled like the console, with touch: the TV shows the top
 screen. Every guest can touch the picture on their phone like a Wii U GamePad, and "Auto" split finds a split-screen
 game's dividing line so each player sees their own part.
+
+
+## Ring doorbell
+
+Someone at the door? Every TV and phone with TV Hub pauses what's playing, even Netflix or Spotify, and shows the
+Ring camera live on top. Your PC does the same. Close it and everything picks up where it was. Sign in to Ring once
+in TV Hub for Windows.
 
 ## Watch party
 

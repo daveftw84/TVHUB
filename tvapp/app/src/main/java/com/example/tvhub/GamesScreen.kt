@@ -1050,7 +1050,7 @@ private fun GamesHome(vm: GamesViewModel, onGame: (Game) -> Unit) {
                     TextButton(onClick = { refresh++ }, modifier = Modifier.focusRing(ButtonShape)) { Text("⟳") }
                 }
                 when {
-                    OnlineRooms.server(ctx).isEmpty() -> Text("Add your game server in Settings > App Behavior > Game server to see online games.",
+                    OnlineRooms.server(ctx).isEmpty() -> Text("Add your game server in Settings > App Behavior > Your TV Hub server to see online games.",
                         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
                     rooms == null -> Text("Looking…", modifier = Modifier.padding(horizontal = 16.dp))
                     rooms!!.isEmpty() -> Text("No one is hosting right now. Start a game, open its menu > Multiplayer > Open online room.",

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Front door</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font: 16px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  #snap, video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #top { position: absolute; left: 0; right: 0; top: 0; padding: 16px 20px; display: flex; align-items: center; gap: 14px;
+         background: linear-gradient(#000c, #0000); }
+  #bell { font-size: 34px; animation: ring 0.5s ease-in-out 6; transform-origin: 50% 10%; }
+  @keyframes ring { 0%, 100% { transform: rotate(0) } 25% { transform: rotate(18deg) } 75% { transform: rotate(-18deg) } }
+  h1 { margin: 0; font-size: 22px; } .meta { opacity: .75; font-size: 14px; }
+  #bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 20px; display: flex; gap: 10px; justify-content: flex-end;
+         background: linear-gradient(#0000, #000c); }
+  button { font: inherit; padding: 10px 18px; border-radius: 10px; border: 0; background: #2a3142; color: #fff; cursor: pointer; }
+  button.primary { background: #3d7bff; } button:focus-visible { outline: 3px solid #fff; }
+  #state { position: absolute; left: 20px; bottom: 22px; }
+</style>
+</head>
+<body>
+<img id="snap" alt="">
+<video id="video" autoplay muted playsinline></video>
+<div id="top"><span id="bell">🔔</span><div><h1 id="title">Someone's at the door</h1><div class="meta" id="when"></div></div></div>
+<div id="state" class="meta">Connecting to the camera…</div>
+<div id="bar"><button id="sound">🔊 Sound</button><button id="keep">Keep open</button><button id="close" class="primary">Close</button></div>
+<script src="vendor/hls.min.js"></script>
+<script>
+"use strict";
+const ADMIN = location.hash.slice(1);
+const q = new URLSearchParams(location.search);
+const cam = q.get("cam"), name = q.get("name") || "Ring";
+const $ = (s) => document.querySelector(s);
+$("#title").textContent = q.get("kind") === "motion" ? `Motion at ${name}` : `Someone's at ${name}`;
+$("#when").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const base = `/ring/s/${encodeURIComponent(ADMIN)}/${encodeURIComponent(cam)}`;
+const close = () => (window.desktop && desktop.ringClose ? desktop.ringClose() : window.close());
+$("#close").onclick = close;
+$("#close").focus();
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+
+// A still picture while the live stream starts (refreshed every few seconds).
+let live = false;
+const snap = () => { if (!live) $("#snap").src = `${base}/snapshot.jpg?${Date.now()}`; };
+snap(); const snapTimer = setInterval(snap, 4000);
+
+// The live picture: the hub turns Ring's stream into HLS; the first pieces take a few seconds to appear.
+const video = $("#video");
+function startHls() {
+  if (!window.Hls || !Hls.isSupported()) { video.src = `${base}/stream.m3u8`; return; }
+  const hls = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 2, manifestLoadingMaxRetry: 30, manifestLoadingRetryDelay: 1000, levelLoadingMaxRetry: 30 });
+  hls.loadSource(`${base}/stream.m3u8`);
+  hls.attachMedia(video);
+  hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) { hls.destroy(); setTimeout(startHls, 1500); } });
+}
+video.addEventListener("playing", () => { live = true; clearInterval(snapTimer); $("#snap").hidden = true; $("#state").textContent = "● Live"; });
+startHls();
+$("#sound").onclick = () => { video.muted = !video.muted; $("#sound").textContent = video.muted ? "🔊 Sound" : "🔇 Mute"; };
+
+// Closes by itself after a while unless you keep it open.
+let left = 90;
+const timer = setInterval(() => { if (--left <= 0) close(); else if (left <= 15) $("#keep").textContent = `Keep open (${left})`; }, 1000);
+$("#keep").onclick = () => { clearInterval(timer); $("#keep").textContent = "Kept open"; $("#keep").disabled = true; };
+</script>
+</body>
+</html>

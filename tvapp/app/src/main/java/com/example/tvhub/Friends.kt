@@ -71,7 +71,7 @@ object Friends {
 
     private fun connect() {
         if (socket != null) return
-        val base = OnlineRooms.server(app).ifEmpty { status = "Set your game server (Settings > App Behavior > Game server) to use friends."; return }
+        val base = OnlineRooms.server(app).ifEmpty { status = "Set your game server (Settings > App Behavior > Your TV Hub server) to use friends."; return }
         val id = myId
         val url = base.replaceFirst("http", "ws") + "/me?id=$id&key=${enc(Opt.str(KEY, ""))}&name=${enc(CastHub.deviceName)}&app=${kind(app)}"
         socket = Net.client(0).newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {

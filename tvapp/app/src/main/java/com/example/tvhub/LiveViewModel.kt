@@ -19,7 +19,7 @@ import org.json.JSONObject
 
 class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = AppPrefs(app)
-    val player: ExoPlayer = buildPlayer(app)
+    val player: ExoPlayer = buildPlayer(app).also { RingDoor.track(it) }
 
     /** The Live TV player, built with Settings > Playback: buffer size, real-time streams, user agent, captions. */
     private fun buildPlayer(app: Application): ExoPlayer {

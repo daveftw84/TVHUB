@@ -395,6 +395,44 @@
   "note": "Looks up server names with Cloudflare instead of your internet provider. Helps when channels or guides won't load or start slowly because of your provider's DNS. Restart TV Hub after changing it."
  },
  {
+  "section": "Doorbell",
+  "title": "🔔 Ring doorbell",
+  "kind": "switch",
+  "key": "ring_on",
+  "default": "true",
+  "note": "Sign in to Ring once in TV Hub for Windows (Doorbell page). When someone rings, this TV or phone pauses whatever is playing, even in other apps, and shows the door camera live on top. Closing it resumes what you were watching."
+ },
+ {
+  "section": "Doorbell",
+  "title": "Also for motion",
+  "kind": "switch",
+  "key": "ring_motion",
+  "default": "false",
+  "subtitle": "Show the camera when it sees movement, not only when the bell rings"
+ },
+ {
+  "section": "Doorbell",
+  "title": "Resume after closing",
+  "kind": "switch",
+  "key": "ring_resume",
+  "default": "true",
+  "subtitle": "Start the video or music again when the camera closes"
+ },
+ {
+  "section": "Doorbell",
+  "title": "Close the camera after",
+  "kind": "choice",
+  "key": "ring_auto_close_s",
+  "default": "90",
+  "choices": {
+   "30": "30 seconds",
+   "60": "1 minute",
+   "90": "90 seconds",
+   "180": "3 minutes",
+   "600": "10 minutes"
+  }
+ },
+ {
   "section": "Player Behavior",
   "title": "Video player",
   "kind": "choice",
