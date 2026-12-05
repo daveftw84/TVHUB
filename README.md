@@ -360,8 +360,8 @@ can watch in a browser** at `http://<device>/app` (a QR code is shown):
 - **Prompt caching** on every Claude request (Android and the PC hub).
 - **The right model for each AI feature**: Haiku 5.5 for sorting and translating, Sonnet 5.5 for the assistant and
   anything that searches the web, Opus 5.5 only for the kids safety check; changeable per feature (Settings › App
-  Behavior › AI models). Menus come pre-translated, so they need no AI. The PC hub shows the month's AI spending and
-  can stop at a cap.
+  Behavior › AI models). Menus come pre-translated (all 3,000+ texts are in Spanish in the app), so they need no AI.
+  The PC hub shows the month's AI spending and can stop at a cap.
 
 ## Server bundle
 
@@ -387,7 +387,8 @@ updates** and **Update automatically**. Allow "Install unknown apps" for TV Hub 
 ## Privacy and keys
 
 Everything is your own accounts and keys: Plex, Trakt, Anthropic, ElevenLabs, MDBList, Fanart.tv, Twitch. Keys
-stay on your devices (encrypted on the PC). The lobby server only knows room names, friend codes and presence.
+stay on your devices (encrypted on the PC). The lobby server only knows room names, friend codes and presence, and
+holds a private message only until your friend's TV Hub is online to receive it.
 
 ## Honest limits
 

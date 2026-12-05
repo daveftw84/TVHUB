@@ -286,9 +286,10 @@ fun AppProfilesSection() {
     if (!Profiles.kids) OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("👤+  Add profile") }
     if (Profiles.all.size > 1) {
         var ask by remember { mutableStateOf(Profiles.askAtStart) }
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().focusRing().clickable { ask = !ask; Profiles.askAtStart = ask }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
             Text("Ask who's watching when TV Hub opens", modifier = Modifier.weight(1f))
-            Switch(checked = ask, onCheckedChange = { ask = it; Profiles.askAtStart = it })
+            Switch(checked = ask, onCheckedChange = null)
         }
     }
     if (adding) ProfileEditor(null, onClose = { adding = false })
@@ -314,16 +315,16 @@ private fun ProfileEditor(p: Profiles.Profile?, onClose: () -> Unit) {
                 OutlinedTextField(value = pin, onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) pin = it }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(), label = { Text(if (p?.pinHash != null) "New PIN (blank keeps it)" else "PIN") },
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
-                if (p?.pinHash != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Remove PIN", modifier = Modifier.weight(1f)); Switch(checked = clearPin, onCheckedChange = { clearPin = it })
+                if (p?.pinHash != null) Row(Modifier.focusRing().clickable { clearPin = !clearPin }, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Remove PIN", modifier = Modifier.weight(1f)); Switch(checked = clearPin, onCheckedChange = null)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.focusRing().clickable { kids = !kids }, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Kids profile")
                         Text("Hides Live TV, Guide, Sports, YouTube and Recordings; Settings stay locked.", style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFFAAAAAA))
                     }
-                    Switch(checked = kids, onCheckedChange = { kids = it })
+                    Switch(checked = kids, onCheckedChange = null)
                 }
                 if (p != null && p.id != Profiles.activeId && Profiles.all.size > 1) {
                     TextButton(onClick = { Profiles.remove(ctx, p); onClose() }) { Text("Delete profile", color = Color(0xFFFF6B6B)) }

@@ -188,7 +188,7 @@ fun HomeScreen(
                     if (Playlists.all.size > 1) {
                         var pick by remember { mutableStateOf(false) }
                         Text((Playlists.active?.name ?: "Playlist") + "  ⌄", style = MaterialTheme.typography.labelMedium, color = Color(0xFF7FA6FF),
-                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { pick = true }.padding(vertical = 2.dp))
+                            modifier = Modifier.focusRing(RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).clickable { pick = true }.padding(vertical = 2.dp))
                         androidx.compose.material3.DropdownMenu(expanded = pick, onDismissRequest = { pick = false }) {
                             Playlists.all.forEach { p ->
                                 androidx.compose.material3.DropdownMenuItem(text = { Text(p.name + if (p.id == Playlists.active?.id) "  ✓" else "") },
@@ -621,7 +621,7 @@ private fun FollowedTeams(onSearchLive: (String) -> Unit) {
             Text("Follow your first team to stay on top of their fixtures", color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             Text("Add a Team", color = Color(0xFF4D8DFF), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().clickable { adding = true }.padding(8.dp))
+                modifier = Modifier.fillMaxWidth().focusRing().clickable { adding = true }.padding(8.dp))
         } else {
             Spacer(Modifier.height(10.dp))
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -93,6 +93,8 @@ PvP is on in survival by default. Change world settings in `docker-compose.yml` 
 
 ## Notes
 
-- The lobby keeps nothing on disk: rooms disappear when the host closes the game. Passwords are hashed in memory.
+- Rooms live in memory only: they disappear when the host closes the game. Passwords are hashed in memory.
+- Friends (codes and lists) are saved in `data/lobby`. A private message is kept there only until the friend's TV Hub
+  is online to receive it (200 per person at most), then deleted.
 - Game pictures are relayed through the lobby at about 10 frames a second, so it suits turn-based, puzzle,
   party and slower action games best; for fast games, play on the same Wi-Fi (direct, no lag added).

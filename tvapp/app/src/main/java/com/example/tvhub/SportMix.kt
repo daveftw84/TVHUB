@@ -171,6 +171,6 @@ private fun MixFrame(p: ExoPlayer, g: SportMix.Game?, sound: Boolean, modifier: 
                 color = Color.White, style = MaterialTheme.typography.labelMedium)
         }
         Text("⇄", color = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).background(Color(0x99000000), RoundedCornerShape(50))
-            .clickable { onChange() }.padding(horizontal = 10.dp, vertical = 4.dp))
+            .focusRing(RoundedCornerShape(50)).clickable { onChange() }.padding(horizontal = 10.dp, vertical = 4.dp))
     }
 }

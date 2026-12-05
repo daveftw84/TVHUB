@@ -189,7 +189,7 @@ fun ChoiceRow(title: String, key: String, def: String, options: List<Pair<String
 fun SwitchRow(title: String, key: String, def: Boolean, subtitle: String? = null, note: String? = null, onChange: (Boolean) -> Unit = {}) {
     val on = Opt.bool(key, def)
     RowBase(title, subtitle, note, { Opt.set(key, !on); onChange(!on) }) {
-        Switch(checked = on, onCheckedChange = { Opt.set(key, it); onChange(it) })
+        Switch(checked = on, onCheckedChange = null)   // the row toggles it: one focus stop per setting on TV
     }
 }
 
@@ -281,7 +281,7 @@ fun LibraryLookSettings() {
         var msg by remember { mutableStateOf<String?>(null) }
         RowBase("Use TV Hub as the home screen", msg ?: "The Home button opens TV Hub; your apps are in an Apps row on Home",
             "Great with Kid Mode: kids can't press Home to leave.", { on = !on; msg = AppLauncher.set(lctx, on) }) {
-            Switch(checked = on, onCheckedChange = { on = it; msg = AppLauncher.set(lctx, it) })
+            Switch(checked = on, onCheckedChange = null)
         }
         SettingsDivider()
         SwitchRow("Show my apps on Home", AppLauncher.SHOW_ROW, false,
@@ -530,9 +530,9 @@ fun HomeCategoriesDialog(onClose: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 HomeCategory.values().forEach { c ->
-                    Row(Modifier.fillMaxWidth().clickable { hidden = if (c.name in hidden) hidden - c.name else hidden + c.name }.padding(vertical = 4.dp),
+                    Row(Modifier.fillMaxWidth().focusRing().clickable { hidden = if (c.name in hidden) hidden - c.name else hidden + c.name }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = c.name !in hidden, onCheckedChange = { hidden = if (it) hidden - c.name else hidden + c.name })
+                        Checkbox(checked = c.name !in hidden, onCheckedChange = null)   // the row is the one focus stop
                         Spacer(Modifier.width(12.dp))
                         Text(c.label, style = MaterialTheme.typography.bodyLarge)
                     }
@@ -622,7 +622,7 @@ fun PopupSettings() {
                 PhoneNotify.apps.filter { CallApps.installed(ctx, it.first) }.forEach { (pkg, name) ->
                     SettingsDivider()
                     val on = pkg in chosen
-                    RowBase(name, null, null, { PhoneNotify.toggle(pkg) }) { Switch(checked = on, onCheckedChange = { PhoneNotify.toggle(pkg) }) }
+                    RowBase(name, null, null, { PhoneNotify.toggle(pkg) }) { Switch(checked = on, onCheckedChange = null) }
                 }
             }
         }

@@ -38,8 +38,9 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
   (low). Features that search the web need Sonnet or Opus. Requests use prompt caching. Effort is how long Claude
   thinks before answering; it's billed like the answer, so lower is cheaper. The PC hub shows this month's AI spending
   and can stop at a monthly cap (TV Hub for Windows › AI).
-- Menus come translated in the app (Spanish is prepared when the app is built). "AI for untranslated menu text"
-  (off by default) only covers text added since; otherwise the device's own translator fills gaps.
+- Menus come translated in the app: every menu, setting and message (over 3,000 texts) is already in Spanish, with no
+  AI and no download. Text added in a later version is translated when the app is built; until then the device's own
+  translator fills it in ("AI for untranslated menu text", off by default, uses Claude for that instead).
 
 ## Live TV
 - Sources: Settings > Manage > Playlists. Xtream Codes (server, username, password) or M3U link/file. The provider's

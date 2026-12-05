@@ -95,7 +95,7 @@ private fun HomeSports(live: LiveViewModel, tv: Boolean, onWatch: (Channel) -> U
             text = {
                 Column {
                     chs.forEach { ch ->
-                        Text(live.nameOf(ch), modifier = Modifier.fillMaxWidth().clickable { pick = null; onWatch(ch) }.padding(vertical = 10.dp))
+                        Text(live.nameOf(ch), modifier = Modifier.fillMaxWidth().focusRing().clickable { pick = null; onWatch(ch) }.padding(vertical = 10.dp))
                     }
                 }
             },
@@ -142,7 +142,7 @@ private fun ChooseLeagues(onClose: () -> Unit) {
             Espn.SPORTS.forEach { s ->
                 item { Text("${s.emoji}  ${s.name}", fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 12.dp)) }
                 items(s.leagues, key = { s.name + it.path }) { l ->
-                    Row(Modifier.fillMaxWidth().clickable {
+                    Row(Modifier.fillMaxWidth().focusRing().clickable {
                         on = if (l.path in on) on - l.path else on + l.path
                         Opt.set(KEY, on); Opt.set(KEY + "_custom", true)
                     }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

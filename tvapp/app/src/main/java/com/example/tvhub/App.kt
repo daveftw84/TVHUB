@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -77,6 +79,16 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 
 @Composable
 fun App() {
+    // On a TV the remote's focus must be obvious from the sofa: every Material button, switch, menu item and plain
+    // clickable gets a stronger focus tint than Material's default (about 10%, hard to see on a TV).
+    val ripple = if (rememberIsTv()) RippleConfiguration(rippleAlpha = TV_RIPPLE) else LocalRippleConfiguration.current
+    androidx.compose.runtime.CompositionLocalProvider(LocalRippleConfiguration provides ripple) { AppContent() }
+}
+
+private val TV_RIPPLE = androidx.compose.material.ripple.RippleAlpha(draggedAlpha = 0.16f, focusedAlpha = 0.32f, hoveredAlpha = 0.08f, pressedAlpha = 0.16f)
+
+@Composable
+private fun AppContent() {
     // Settings > Appearance > Theme: OLED is pure black.
     val oled = Opt.str("theme", "dark") == "oled"
     MaterialTheme(colorScheme = if (oled) darkColorScheme(background = androidx.compose.ui.graphics.Color.Black,

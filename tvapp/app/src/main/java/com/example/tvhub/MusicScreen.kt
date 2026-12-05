@@ -379,7 +379,7 @@ private fun NowPlaying(vm: MusicViewModel) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(s.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(s.artist, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.clickable { vm.openArtist(s) })
+                modifier = Modifier.focusRing().clickable { vm.openArtist(s) })
             if (len > 0) {
                 Slider(value = pos.toFloat(), onValueChange = { MusicPlayer.player.seekTo(it.toLong()) }, valueRange = 0f..len.toFloat())
                 Text("${YouTube.duration(pos / 1000)} / ${YouTube.duration(len / 1000)}", style = MaterialTheme.typography.labelSmall)

@@ -204,7 +204,7 @@ fun KidModeSettings() {
             androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth().focusRing().clickable { Kids.toggleSource(id) }
                 .padding(horizontal = 22.dp, vertical = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text(label, modifier = androidx.compose.ui.Modifier.weight(1f))
-                androidx.compose.material3.Switch(checked = on, onCheckedChange = { Kids.toggleSource(id) })
+                androidx.compose.material3.Switch(checked = on, onCheckedChange = null)
             }
         }
         // Which Plex libraries kids get (automatic picks kids / family / cartoon libraries when you have them).

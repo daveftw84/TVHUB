@@ -217,7 +217,7 @@ fun SettingsScreen(live: LiveViewModel) {
                         Text("App Version: ${runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""}",
                             style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(18.dp))
                         SettingsDivider()
-                        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().clickable {
+                        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().focusRing().clickable {
                             clip.setText(androidx.compose.ui.text.AnnotatedString(deviceId))
                         }.padding(18.dp)) {
                             Text("Device ID:\n$deviceId", fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
