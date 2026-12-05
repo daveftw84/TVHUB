@@ -1115,7 +1115,7 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
             }
         }
 
-        (full.summary ?: media.summary)?.let { summary ->
+        (vm.detailOverview ?: full.summary ?: media.summary)?.let { summary ->
             item {
                 Text("Overview", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(start = 16.dp, top = 8.dp))

@@ -453,6 +453,20 @@ object TraktApi {
         return Rating(o.optDouble("rating", 0.0), o.optInt("votes"))
     }
 
+    /**
+     * A movie's or show's story in [lang] (two letters) from Trakt's translations (no AI), or null when there's none.
+     * Spanish prefers Latin America: Mexico, then any other country, then Spain.
+     */
+    fun overviewIn(clientId: String, kind: String, imdb: String, lang: String): String? {
+        val arr = JSONArray(get(clientId, "/$kind/$imdb/translations/$lang"))
+        val all = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+            .filter { !it.isNull("overview") && it.optString("overview").isNotBlank() }
+        fun country(o: JSONObject) = if (o.isNull("country")) "" else o.optString("country").lowercase()
+        val pick = if (lang == "es") all.firstOrNull { country(it) == "mx" } ?: all.firstOrNull { country(it) != "es" } ?: all.firstOrNull()
+            else all.firstOrNull()
+        return pick?.optString("overview")?.trim()
+    }
+
     /** IDs body for sync calls: {"movies":[{"ids":{...}}]} or {"shows":[...]}. */
     private fun syncBody(id: TraktId, extra: JSONObject.() -> Unit = {}): JSONObject {
         val ids = JSONObject()

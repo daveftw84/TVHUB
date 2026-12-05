@@ -1881,6 +1881,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     var detailTrakt by mutableStateOf<DetailTrakt?>(null)
         private set
+    /** The open title's story in the viewer's language (Spanish app, language modes), from Trakt; null = Plex's own. */
+    var detailOverview by mutableStateOf<String?>(null)
+        private set
+    private var overviewFor: String? = null
     var onWatchlist by mutableStateOf<Boolean?>(null)
         private set
     private var watchlistKeys: Set<String>? = null
@@ -1901,6 +1905,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun loadDetailTrakt(item: PlexItem) {
         detailTrakt = null
+        detailOverview = null
+        overviewFor = item.ratingKey
         onWatchlist = null
         inCollection = null
         if (item.type != "movie" && item.type != "show") return
@@ -1913,6 +1919,12 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             val imdb = full.imdb ?: return@launch
             val isShow = item.type == "show"
             val kind = if (isShow) "shows" else "movies"
+            LangMode.storyLang?.let { lang ->
+                launch {
+                    val story = io { TraktApi.overviewIn(key, kind, imdb, lang) }.getOrNull()
+                    if (story != null && overviewFor == rk) detailOverview = story
+                }
+            }
             val id = TraktId(item.title, imdb, full.tmdb, full.tvdb, isShow)
             val rating = io { TraktApi.rating(key, kind, imdb) }.getOrNull()
             detailTrakt = DetailTrakt(id, rating, emptyList())

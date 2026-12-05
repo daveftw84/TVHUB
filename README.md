@@ -56,8 +56,8 @@ TV Hub doesn't sell or provide channels, movies or games. It plays what you alre
   decoders and tunnelling adapt to the device (Fire TV Stick vs Shield).
 - **Language-aware.** Spanish, Indian (Hindi, Tamil, Telugu, Malayalam, Kannada, Bengali, Punjabi, Marathi, Gujarati)
   and Asian (Korean, Chinese, Thai, Japanese) modes put that language first everywhere: channels, Plex titles with that
-  audio (played in it), subtitles, free public channels as a backup, the region's streaming apps. The interface
-  itself can be Spanish.
+  audio (played in it), subtitles, free public channels as a backup, the region's streaming apps, and movie and show
+  descriptions in that language (from Trakt's translations, no AI). The interface itself can be Spanish.
 - **Kid Mode** profiles with age ratings, approved YouTube channels, a focus word (e.g. "PBS"), an exit PIN and a
   watch log for parents.
 - **It updates itself.** TV Hub checks GitHub for new versions and installs them over itself, keeping your settings.

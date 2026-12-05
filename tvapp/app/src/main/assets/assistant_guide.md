@@ -99,7 +99,8 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
   language (online, or translated) for everything else; live TV in other languages gets subtitles automatically or
   when asked. The mode's streaming apps (ViX; YuppTV, JioHotstar, ZEE5, Sony LIV; Viki, iQIYI, WeTV) lead the
   Streaming Apps row. Works with Kid Mode. The whole interface is in Spanish when App language is Spanish or Auto
-  with Spanish mode.
+  with Spanish mode. Movie and show descriptions (title page, Home spotlight, Library billboard) come in the mode's
+  language (Spanish: Latin American first) from Trakt's translations when Trakt has one; no AI.
 - Free public channels (iptv-org, the same open list Famelack shows): with a language mode on, free-to-air channels
   in that language are added as "Free · <language>" groups; when a playlist channel is down, TV Hub tries the same
   channel from the free list. Switch: "Free public channels as a backup".

@@ -82,6 +82,8 @@ object LangMode {
         "in" -> runCatching { Opt.str(IN_LANG, "hi") }.getOrDefault("hi")
         else -> mode!!.id
     }
+    /** The language movie and show stories are shown in (from Trakt, no AI): the mode's, or Spanish when the app is in Spanish. */
+    val storyLang: String? get() = if (on) lang.takeIf { it != "en" } else if (Ui.spanish) "es" else null
     /** Every language that counts as "in the mode" (Indian mode accepts all Indian languages, the chosen one first). */
     val langs: List<String> get() = if (mode?.id == "in") listOf(lang) + indianLanguages.map { it.first }.filter { it != lang } else listOf(lang)
 

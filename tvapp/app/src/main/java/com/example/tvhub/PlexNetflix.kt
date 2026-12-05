@@ -133,7 +133,8 @@ fun NetflixHome(vm: PlexViewModel) {
                         hero.duration.takeIf { it > 0 && hero.type == "movie" }?.let { "${it / 3_600_000}h ${(it / 60_000) % 60}m" },
                         hero.genres.take(3).joinToString(" • ").ifEmpty { null }).joinToString("  ·  ")
                     if (meta.isNotEmpty()) Text(meta, color = Color(0xFFDDDDDD), style = MaterialTheme.typography.bodyMedium)
-                    if (tv) hero.summary?.let { Text(it, color = Color(0xFFCCCCCC), maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis,
+                    if (tv) storyIn(when (hero.type) { "movie" -> "movies"; "show" -> "shows"; else -> null }, hero.imdb, hero.summary)?.let {
+                        Text(it, color = Color(0xFFCCCCCC), maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)) }
                     Row(Modifier.padding(top = 12.dp).onFocusChanged { heroFocused = it.hasFocus }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         HeroButton("▶  Play", primary = true, modifier = Modifier.focusRequester(playFocus)) {

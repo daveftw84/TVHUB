@@ -22,11 +22,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * The TV Home's spotlight, Netflix style: the title you're on fills the top of the screen (its backdrop fading in
@@ -94,6 +97,23 @@ fun SpotlightBackdrop(plex: PlexViewModel, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * A title's story in the viewer's language (Spanish app, or a language mode) from Trakt's translations, no AI;
+ * [fallback] (the source's own story) until it arrives or when Trakt has none. [kind]: movies or shows.
+ */
+@Composable
+fun storyIn(kind: String?, imdb: String?, fallback: String?): String? {
+    val ctx = LocalContext.current
+    val lang = LangMode.storyLang
+    val story by produceState<String?>(null, kind, imdb, lang) {
+        value = null
+        if (lang != null && kind != null && imdb != null) value = withContext(Dispatchers.IO) {
+            runCatching { TraktApi.overviewIn(TraktAccount.clientId(ctx), kind, imdb, lang) }.getOrNull()
+        }
+    }
+    return story ?: fallback
+}
+
 /** Logo (or title), details and story of the focused title, sliding in as it changes. */
 @Composable
 fun SpotlightInfo(plex: PlexViewModel, modifier: Modifier = Modifier) {
@@ -108,6 +128,8 @@ fun SpotlightInfo(plex: PlexViewModel, modifier: Modifier = Modifier) {
                 onError = { logoOk = false }, modifier = Modifier.height(96.dp).fillMaxWidth())
             else Text(t.title, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val i = t.item
+            val kind = when (i?.type) { "movie" -> "movies"; "show" -> "shows"; null -> t.traktId?.let { if (it.isShow) "shows" else "movies" }; else -> null }
+            val story = storyIn(kind, imdbOf(t), t.overview ?: i?.summary)
             val meta = listOfNotNull(
                 i?.year?.takeIf { it > 0 }?.toString(),
                 i?.contentRating?.takeIf { it.isNotBlank() },
@@ -125,7 +147,7 @@ fun SpotlightInfo(plex: PlexViewModel, modifier: Modifier = Modifier) {
             if (t.progress > 0f) Box(Modifier.width(220.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
                 Box(Modifier.fillMaxWidth(t.progress).fillMaxHeight().background(Color(0xFFE50914)))
             }
-            (t.overview ?: i?.summary)?.takeIf { it.isNotBlank() }?.let {
+            story?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.bodyLarge, color = Color(0xFFE8E8E8), maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
