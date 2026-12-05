@@ -2478,7 +2478,7 @@
 "When a movie or a show's last episode ends, a similar title starts after 15 seconds unless you press Back",
 "When a reminder notification is shown before the event starts (guide or sport event)",
 "When a screen becomes the main one, play its audio and mute the others.",
-"When your TV Hub server tests your own panel's channels (weekly, and the broken ones every few hours), channels that don't work are left out until a test finds them working again. Event categories are never hidden. It also fills in missing guide links and categories. Applies the next time the playlist loads.",
+"When your TV Hub server tests your own panel's channels (daily, and the broken ones every few hours), channels that don't work are left out until a test finds them working again. Event categories are never hidden. It also fills in missing guide links and categories. Applies the next time the playlist loads.",
 "Where I left off",
 "Where do I go from here?",
 "Who's watching?",

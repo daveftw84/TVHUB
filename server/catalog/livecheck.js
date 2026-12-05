@@ -1,7 +1,8 @@
 // TV Hub live channel check for your own Xtream Codes / XUI panel.
 //
 // - Tests every live channel on the panel like a viewer would (one connection at a time by default): a full test
-//   every CHECK_DAYS days (7, never more than 30), and the channels found down again every RECHECK_HOURS (6).
+//   every day at CHECK_HOUR_UTC (10:00 UTC, the middle of the night in the Americas; CHECK_DAYS sets more days between
+//   full tests, never more than 30), and the channels found down again every RECHECK_HOURS (6).
 // - A channel that's down is hidden in TV Hub apps until a test finds it working again. Event categories (PPV, UFC,
 //   "NFL 04: …" placeholders) are never tested or hidden: they're often dark between events.
 // - Before anything is hidden, a failing channel is tried a second time. If more than half of a full test fails, the
@@ -15,8 +16,8 @@
 //   POST /live/check?key=ADMIN_KEY[&kind=recheck] starts a test now.
 //
 // Environment: XC_URL (panel address, e.g. http://panel.example.com:8080), XC_USER / XC_PASS (a test line that has
-// every bouquet), EPG_URL (optional; the panel's xmltv.php otherwise), CHECK_DAYS (7), RECHECK_HOURS (6),
-// CHECK_CONNECTIONS (1), PANEL_HOSTS (other addresses your playlists use, comma-separated), EVENT_WORDS (regex for
+// every bouquet), EPG_URL (optional; the panel's xmltv.php otherwise), CHECK_DAYS (1), CHECK_HOUR_UTC (10),
+// RECHECK_HOURS (6), CHECK_CONNECTIONS (1), PANEL_HOSTS (other addresses your playlists use, comma-separated), EVENT_WORDS (regex for
 // event category names), CHECK_UA (user agent), ADMIN_KEY.
 //
 // It doesn't look for replacement streams anywhere else: a hidden channel comes back when its own stream works again,
@@ -78,7 +79,9 @@ module.exports = function liveCheck({ DATA, log }) {
   const USER = process.env.XC_USER || '';
   const PASS = process.env.XC_PASS || '';
   const enabled = !!(process.env.XC_URL && USER && PASS);
-  const DAYS = Math.min(30, Math.max(1, +(process.env.CHECK_DAYS || 7)));
+  const DAYS = Math.min(30, Math.max(1, Math.round(+(process.env.CHECK_DAYS || 1)) || 1));
+  const START = +(process.env.CHECK_HOUR_UTC || 10);
+  const START_HOUR = Number.isFinite(START) ? Math.min(23, Math.max(0, Math.floor(START))) : 10;
   const RECHECK = Math.max(1, +(process.env.RECHECK_HOURS || 6)) * HOUR;
   const CONN = Math.min(8, Math.max(1, +(process.env.CHECK_CONNECTIONS || 1)));
   const UA = process.env.CHECK_UA || 'VLC/3.0.20 LibVLC/3.0.20';
@@ -279,6 +282,11 @@ module.exports = function liveCheck({ DATA, log }) {
         save();
         return;
       }
+      if (kind === 'full') {
+        st.fullHours = Math.round((Date.now() - now) / HOUR * 10) / 10;
+        if (Date.now() - now > DAYS * DAY - 3 * HOUR)
+          log(`live check: the full test took ${st.fullHours} hours, about as long as the time between tests. Raise CHECK_CONNECTIONS (up to the test line's connection limit) to finish sooner.`);
+      }
       for (const s of tests) {
         const r = results[s.id];
         const prev = st.streams[s.id] || {};
@@ -302,10 +310,22 @@ module.exports = function liveCheck({ DATA, log }) {
     }
   }
 
+  // When the next full test starts: at START_HOUR (UTC) once CHECK_DAYS have passed, so it doesn't drift through the
+  // day. After one that started off schedule (server down at that hour, a test started by hand) it's back on schedule
+  // at the next slot at least 10 hours later, or 26 hours later at most.
+  function nextFullAt() {
+    if (!st.lastFull) return 0;
+    const earliest = st.lastFull + DAYS * DAY - 14 * HOUR;
+    const d = new Date(earliest);
+    let slot = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), START_HOUR);
+    if (slot < earliest) slot += DAY;
+    return Math.min(slot, st.lastFull + DAYS * DAY + 2 * HOUR);
+  }
+
   function tick() {
     if (!enabled || running) return;
     const now = Date.now();
-    if (now - st.lastFull >= DAYS * DAY) run('full');
+    if (now >= nextFullAt()) run('full');
     else if (now - st.lastRecheck >= RECHECK && Object.values(st.streams).some((x) => x.down)) run('recheck');
   }
   if (enabled) { setTimeout(tick, 60_000); setInterval(tick, 10 * 60_000); }
@@ -324,7 +344,8 @@ module.exports = function liveCheck({ DATA, log }) {
     if (u.pathname === '/live/status') {
       const down = downIds();
       send(req, res, 200, {
-        running, lastFull: st.lastFull || null, nextFull: st.lastFull ? st.lastFull + DAYS * DAY : null, lastRecheck: st.lastRecheck || null,
+        running, lastFull: st.lastFull || null, nextFull: st.lastFull ? nextFullAt() : null, fullTestHours: st.fullHours ?? null,
+        lastRecheck: st.lastRecheck || null,
         channels: st.total, eventChannels: st.events, down: down.length, guideIdsFilled: Object.keys(st.epg).length, categoriesFilled: Object.keys(st.cats).length,
         downList: admin ? down.map((id) => ({ id, ...st.streams[id] })) : undefined,
       });

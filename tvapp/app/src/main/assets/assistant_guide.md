@@ -51,7 +51,7 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
   picture freezes for 12 seconds, it switches to the channel's next link (duplicates merged by the playlist manager) or
   reloads it. Links that failed today are tried last.
 - Hide channels that are down (Settings › General, shown when a TV Hub server is set): when the user's own TV Hub
-  server tests their own Xtream Codes / XUI panel (catalog service, weekly and the broken ones every 6 hours), channels
+  server tests their own Xtream Codes / XUI panel (catalog service, daily and the broken ones every 6 hours), channels
   that don't work are left out until a test finds them working; event categories are never hidden. It also fills in
   missing guide links and categories. TV Hub never looks for streams from other sources.
 - Catch-up: past programmes from the guide on channels the provider archives (Settings > Catch-Up).
@@ -333,8 +333,9 @@ lobby :8790 (online game rooms), web :8080 (TV Hub for browsers), translate :500
 (AI dubbing), catalog :8792 (Plex catalog with IDs and audio languages; online subtitles), minecraft :19132/udp.
 Settings > App Behavior > Your TV Hub server sets the address; AI dubbing (8791), LibreTranslate (5000) and the catalog
 (8792) default to the same host (their fields show the address they'll use when left empty). The catalog can also
-test the user's own Xtream Codes / XUI panel's live channels (XC_URL, XC_USER, XC_PASS): weekly (never more than a
-month), broken ones every 6 hours, event categories never; apps hide down channels until they work again.
+test the user's own Xtream Codes / XUI panel's live channels (XC_URL, XC_USER, XC_PASS): every channel daily
+(CHECK_HOUR_UTC, default 10:00 UTC), broken ones every 6 hours, event categories never; apps hide down channels until
+they work again. If a full test takes most of a day, raise CHECK_CONNECTIONS (up to the test line's connection limit).
 
 ## Playback settings that matter for buffering
 - Buffer size (Settings > Media Player): Extra Small 2-10 s, Small 8-25 s, Default 15-50 s, Big 30-90 s, Extra Big

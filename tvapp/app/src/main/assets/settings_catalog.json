@@ -180,7 +180,7 @@
   "kind": "switch",
   "key": "live_hide_down",
   "default": "true",
-  "note": "When your TV Hub server tests your own panel's channels (weekly, and the broken ones every few hours), channels that don't work are left out until a test finds them working again. Event categories are never hidden. It also fills in missing guide links and categories. Applies the next time the playlist loads."
+  "note": "When your TV Hub server tests your own panel's channels (daily, and the broken ones every few hours), channels that don't work are left out until a test finds them working again. Event categories are never hidden. It also fills in missing guide links and categories. Applies the next time the playlist loads."
  },
  {
   "section": "Playlists",

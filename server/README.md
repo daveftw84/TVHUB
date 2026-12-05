@@ -67,8 +67,13 @@ The `catalog` service can test every live channel on your panel and tell TV Hub 
 work again. Set `XC_URL`, `XC_USER` and `XC_PASS` (a test line that has every bouquet) in `docker-compose.yml`.
 
 - Every channel is tested like a viewer would watch it (one connection at a time unless you raise
-  `CHECK_CONNECTIONS`), every `CHECK_DAYS` days (7; never more than 30). Channels found down are tried again every
-  `RECHECK_HOURS` (6), and come back in the apps as soon as a test finds them working.
+  `CHECK_CONNECTIONS`) **every day**, starting at `CHECK_HOUR_UTC` (10:00 UTC, which is 2–3 AM Pacific and 5–6 AM
+  Eastern; `CHECK_DAYS` spaces the full tests further apart, up to 30 days). The first test starts a minute after the
+  server does. Channels found down are tried again every `RECHECK_HOURS` (6), and come back in the apps as soon as a
+  test finds them working.
+- A big lineup takes a while with one connection: roughly 1–5 seconds per working channel and about 40 seconds per
+  broken one (it's tried twice). `/live/status` shows `fullTestHours`; if a full test takes most of a day, raise
+  `CHECK_CONNECTIONS` up to your test line's connection limit.
 - Event categories (PPV, UFC, "NFL 04: …" placeholders) are never tested or hidden. Change what counts as an event
   category with `EVENT_WORDS` (a regular expression).
 - A failing channel gets a second try before it's called down. If more than half of a full test fails, the panel or

@@ -350,9 +350,9 @@ can watch in a browser** at `http://<device>/app` (a QR code is shown):
 
 - **Auto failover** (on by default): a live channel that buffers over 7 s or freezes switches to its next link
   (merged duplicates) or reloads; links that failed today are tried last.
-- **Down channels hidden** when your own TV Hub server tests your own Xtream Codes / XUI panel: weekly (never more
-  than a month), broken ones every 6 hours, never event categories; they come back once they work. Missing guide links
-  and categories are filled in.
+- **Down channels hidden** when your own TV Hub server tests your own Xtream Codes / XUI panel: every channel daily
+  (10:00 UTC by default, the middle of the night in the Americas), broken ones every 6 hours, never event categories;
+  they come back once they work. Missing guide links and categories are filled in.
 - **Plex never transcodes**: files play directly, and when a title has several versions the best one this TV can
   show is picked (4K only on 4K screens, Dolby Vision only where supported). Settings › Player Behavior shows what
   the TV supports.

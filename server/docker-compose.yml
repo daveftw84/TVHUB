@@ -81,7 +81,8 @@ services:
       - XC_USER=                                # a test line that has every bouquet
       - XC_PASS=
       - EPG_URL=                                # optional: your guide (the panel's xmltv.php otherwise)
-      - CHECK_DAYS=7                            # every channel tested this often (never more than 30)
+      - CHECK_DAYS=1                            # every channel tested every day (days between full tests, at most 30)
+      - CHECK_HOUR_UTC=10                       # starting at this hour, UTC (10 = 2-3 AM Pacific, 5-6 AM Eastern)
       - RECHECK_HOURS=6                         # channels found down are tried again this often
       - CHECK_CONNECTIONS=1                     # channels tested at once (the test line's connection limit)
       - PANEL_HOSTS=                            # other addresses your playlists use for this panel, comma-separated
