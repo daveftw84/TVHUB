@@ -8,6 +8,14 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    // Android's installer answers here when TV Hub's own update didn't install (a successful one restarts TV Hub).
+    private val installer = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
+        Updater.installResult(it.resultCode, it.data)
+    }
+
+    /** Opens Android's installer for TV Hub's update, so its answer comes back here (Updater.install). */
+    fun openInstaller(i: android.content.Intent) = installer.launch(i)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
@@ -35,6 +43,7 @@ class MainActivity : ComponentActivity() {
         AppShare.install(application)
         AppLauncher.watch(this)
         lifecycleScope.launch { Friends.loop() }
+        Updater.watch(application)
         lifecycleScope.launch { Updater.loop(this@MainActivity) }
         DeviceCaps.init(this)
         RingDoor.start(this)   // Ring doorbell through the PC hub
@@ -54,6 +63,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         CastHub.activity = java.lang.ref.WeakReference(this)
+        Updater.resumed(this)   // back from allowing "Install unknown apps": carry on with the update
     }
 
     // Button Mapper: remote buttons mapped to actions.

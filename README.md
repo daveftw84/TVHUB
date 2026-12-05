@@ -378,10 +378,22 @@ TV Hub can be the TV's home screen (on Fire TV, through an accessibility shortcu
 
 ## Updates
 
-TV Hub checks GitHub when it opens and every 6 hours, downloads the new version, checks its SHA-256, and Android asks
-once to install it over the old one (settings, sign-ins and downloads are kept). Settings > Updates has **Check for
-updates** and **Update automatically**. Allow "Install unknown apps" for TV Hub the first time. Versions before
-4.24 had no updater: install 4.24 once by hand.
+TV Hub checks GitHub when it opens, every 6 hours, and when you come back to it after an hour. With **Update
+automatically** on (the default) it downloads the new version in the background (resuming if the connection drops)
+and checks its SHA-256. Then:
+
+- **Android 12 and newer:** it installs by itself, with no prompt, once TV Hub hasn't been on screen or busy (music,
+  downloads, recordings, the VPN, screen sharing) for 5 minutes.
+- **Older Android (Fire TV, Shield) or while you're using it:** "TV Hub X is ready" pops up (never over a video), and
+  **Update now** opens Android's installer, which asks once.
+
+Settings, sign-ins and downloads are kept. Allow "Install unknown apps" for TV Hub once (Fire TV: Settings > My Fire
+TV > Developer options > Install unknown apps). Settings > Updates shows the last check, what's new, where that switch
+is on your device, and why an update failed (no internet, not enough space, or a build with a different signing key).
+
+Versions 4.24 to 4.41 downloaded updates but couldn't open Android's installer (a bug). Install 4.42 or newer by hand
+once, for example with Downloader and `https://github.com/daveftw84/TVHUB/releases/latest/download/tvhub.apk`. After
+that, updates install by themselves. Versions before 4.24 had no updater.
 
 ---
 

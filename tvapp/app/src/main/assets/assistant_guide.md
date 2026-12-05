@@ -362,10 +362,20 @@ they work again. If a full test takes most of a day, raise CHECK_CONNECTIONS (up
 - Most player settings apply after the player restarts (the assistant can restart it on the same channel).
 
 ## Updates
-TV Hub checks GitHub for a new version when it opens and every 6 hours (Settings > Updates: Check for updates,
-"Update automatically"). It downloads the new APK, checks it, and Android asks to install it (allow "Install unknown
-apps" for TV Hub once). Settings, sign-ins and downloads are kept. Versions before 4.24 had no updater: install 4.24
-once by hand from the releases page.
+TV Hub checks GitHub for a new version when it opens, every 6 hours, and when you come back to it after an hour
+(Settings > Updates: Check for updates; "Update automatically", on by default). It downloads the new APK in the
+background and checks it. Android 12 and newer: it installs by itself, no prompt, once TV Hub hasn't been on screen or
+busy (music, downloads, recordings, VPN, sharing) for 5 minutes. Older Android (Fire TV, Shield): "TV Hub X is ready"
+pops up (never over a video); Update now opens Android's installer, which asks once. Settings, sign-ins and downloads
+are kept. "Install unknown apps" must be allowed for TV Hub once. Fire TV: Settings > My Fire TV > Developer options >
+Install unknown apps (no Developer options: My Fire TV > About, press OK on the device name 7 times). Android TV and
+Google TV: Settings > Apps > Security & restrictions > Unknown sources. Shield: Settings > Device Preferences >
+Security & restrictions. Phones: Settings > Apps > Special app access > Install unknown apps.
+Settings > Updates shows the last check, what's new, and why an update failed: no internet, not enough space, or "a
+different signing key" (uninstall TV Hub once and install the newest tvhub.apk from the releases page). Versions
+4.24-4.41 couldn't open the installer (a bug): install 4.42 or newer by hand once from
+https://github.com/daveftw84/TVHUB/releases/latest/download/tvhub.apk (for example with Downloader). Before 4.24
+there was no updater.
 
 ## Pop-ups
 - Corner pop-ups show for a few seconds without pausing; Back closes the one showing. Kinds: the doorbell as a small

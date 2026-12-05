@@ -461,7 +461,7 @@ private fun AppContent() {
             if (Assistant.open && !Profiles.kids) AssistantPanel()
             PartyPanel()
             if (!Profiles.kids) FriendsPanel()
-            UpdateDialog()
+            if (!tvFullVideo && plex.playing == null && tube.playing == null) UpdateDialog()   // never over a video
             LangQuickDialog()
             // Bubble tips: what this screen's features do, the first time it opens (not over a playing video).
             if (!tvFullVideo && plex.playing == null && tube.playing == null && Assistant.open.not()) TipBubble(tab.label)

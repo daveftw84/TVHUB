@@ -880,7 +880,7 @@
   "kind": "switch",
   "key": "update_auto",
   "default": "true",
-  "subtitle": "Downloads new versions in the background and asks once to install (Android always asks)."
+  "subtitle": "Downloads new versions by itself. On Android 12 and newer they install while TV Hub isn't in use; on older Android, TV Hub asks and one press installs them."
  },
  {
   "section": "Web app for your Wi-Fi",

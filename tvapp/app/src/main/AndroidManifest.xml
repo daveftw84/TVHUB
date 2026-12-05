@@ -18,6 +18,8 @@
     <!-- Apps screen: "Uninstall" opens Android's own uninstall prompt -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 12+: TV Hub may install its own updates with no prompt (only itself, and only once "Install unknown apps" is allowed) -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Screen share: the picture of other apps, and the sound (Android counts capturing sound as recording; the microphone isn't used) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -204,6 +206,8 @@
             </intent-filter>
         </service>
         <receiver android:name=".RecordAlarm" android:exported="false" />
+        <!-- Android's answer to a quiet TV Hub update (Android 12+) -->
+        <receiver android:name=".UpdateReceiver" android:exported="false" />
         <!-- Phone: passes voice requests and remote buttons from the TV Hub watch app to the TV. -->
         <service android:name=".WatchRelayService" android:exported="true">
             <intent-filter>

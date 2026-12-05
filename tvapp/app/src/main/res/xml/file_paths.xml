@@ -3,4 +3,7 @@
     <external-path name="external" path="." />
     <external-files-path name="own" path="." />
     <files-path name="internal" path="." />
+    <!-- Downloaded APKs (TV Hub updates, Moonlight, game ports) wait in the cache: the installer opens them through here -->
+    <cache-path name="cache" path="." />
+    <external-cache-path name="external_cache" path="." />
 </paths>
