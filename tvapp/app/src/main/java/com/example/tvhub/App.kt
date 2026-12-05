@@ -482,7 +482,15 @@ private fun AppContent() {
                 tips = false
                 Opt.set("onboarded", true)
                 if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { notifyAsk.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+                // Straight into Support after the tutorial (a brand-new install has no playlist yet).
+                if (!Profiles.kids && Playlists.all.isEmpty() && Donate.configured(ctx)) SupportUi.open = true
             }
+            // On every later launch: open Support first, unless a live-TV playlist is already loaded. Never for kids.
+            LaunchedEffect(Unit) {
+                Playlists.load(ctx)
+                if (!tips && !Profiles.kids && Playlists.all.isEmpty() && Donate.configured(ctx)) SupportUi.open = true
+            }
+            if (!tvFullVideo && !picking && !Profiles.kids && SupportUi.open) SupportScreen { SupportUi.open = false }
 
             // A video cast here (DLNA apps, or a link from a phone) plays over everything; Back stops it.
             if (CastHub.castTitle != null) CastPlayerScreen()

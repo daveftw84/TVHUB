@@ -7,11 +7,13 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -130,26 +132,27 @@ object Backup {
 }
 
 /**
- * "Support TV Hub": opens the developer's PayPal donation page (monthly by default when the link is a
- * PayPal subscription/recurring link). The link lives in assets/donate_url.txt; the button hides without one.
- * Donating is optional and unlocks nothing.
+ * "Support TV Hub" in Settings: the developer sets where donations go (a PayPal email or hosted Donate link gives the
+ * per-feature breakdown; a plain paypal.me link also works but can't be tagged), and can open the full Support screen
+ * with a button for every feature. A bundled assets/donate_url.txt is used when nothing is set here. Optional; unlocks nothing.
  */
 @Composable
 fun SupportCard() {
     val ctx = LocalContext.current
-    val url = remember { runCatching { ctx.assets.open("donate_url.txt").bufferedReader().use { it.readText() }.trim() }.getOrDefault("") }
-    if (url.isEmpty()) return
+    var pay by remember { mutableStateOf(Opt.str(Donate.KEY, "")) }
     SettingsHeader("Support TV Hub")
     SettingsCard {
-        Column(Modifier.padding(horizontal = 22.dp, vertical = 12.dp)) {
-            Text("TV Hub is free. If you like it, a small monthly donation keeps updates coming.", style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = {
-                try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
-            }, modifier = Modifier.focusRing()) { Text("❤ Donate with PayPal") }
-            if (rememberIsTv()) {
-                val qr = remember(url) { SetupServer.qr(url) }
-                androidx.compose.foundation.Image(qr, contentDescription = "Scan to donate", modifier = Modifier.size(150.dp))
-                Text("On a TV: scan with your phone to donate.", style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("TV Hub is free. People can tip toward the features they love — a button for every feature — and PayPal " +
+                "shows you which features they picked. Set where donations go:", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(pay, { pay = it; Opt.set(Donate.KEY, it.trim()) }, singleLine = true,
+                label = { Text("PayPal email, donate link, or paypal.me handle") }, modifier = Modifier.fillMaxWidth())
+            Text("A PayPal email or hosted Donate button/link lets PayPal tag each donation with the feature's name, so you " +
+                "can see what people appreciate most. A paypal.me handle works too, but PayPal can't tag the feature on those.",
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { SupportUi.open = true }, modifier = Modifier.focusRing()) { Text("Open Support screen") }
+                if (Donate.configured(ctx)) TextButton(onClick = { Donate.open(ctx, null) }, modifier = Modifier.focusRing()) { Text("❤ Test donate") }
             }
         }
     }

@@ -93,6 +93,7 @@ fun SettingsScreen(live: LiveViewModel) {
                         SettingsDivider(); MenuRow("🎮", "Button Mapper", "Remote, controller and touch buttons") { go(SPage.BUTTONS) }
                         SettingsDivider(); MenuRow("⬇", "App updates", "Automatic updates") { go(SPage.UPDATES) }
                         SettingsDivider(); MenuRow("🛠", "Advanced & Backup", "Backups, logs, image cache, reset, export and import") { go(SPage.ADVANCED) }
+                        SettingsDivider(); MenuRow("❤", "Support TV Hub", "Tip toward the features you love") { SupportUi.open = true }
                         SettingsDivider(); MenuRow("ℹ", "About", "Version, support") { go(SPage.ABOUT) }
                     }
                 }

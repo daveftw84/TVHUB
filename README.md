@@ -395,6 +395,16 @@ Versions 4.24 to 4.41 downloaded updates but couldn't open Android's installer (
 once, for example with Downloader and `https://github.com/daveftw84/TVHUB/releases/latest/download/tvhub.apk`. After
 that, updates install by themselves. Versions before 4.24 had no updater.
 
+## Support TV Hub
+
+TV Hub is free. The **Support** screen (Settings › Support TV Hub, and on launch unless a playlist is already loaded)
+has a button for every feature; people tip toward the ones they love, and because each button tags the feature on the
+PayPal donation, you can see in your PayPal activity which features people appreciate most. On a TV each button shows a
+QR code to scan with a phone. Set where donations go in Settings › About › Support TV Hub — a PayPal email or hosted
+Donate link gives the per-feature breakdown; a paypal.me handle works too but can't be tagged. Donating is optional and
+unlocks nothing; kids' profiles never see it.
+
+
 ---
 
 ## Privacy and keys

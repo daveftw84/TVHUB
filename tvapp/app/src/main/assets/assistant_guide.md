@@ -377,6 +377,15 @@ different signing key" (uninstall TV Hub once and install the newest tvhub.apk f
 https://github.com/daveftw84/TVHUB/releases/latest/download/tvhub.apk (for example with Downloader). Before 4.24
 there was no updater.
 
+## Support TV Hub
+TV Hub is free. Settings > Support TV Hub (and the screen that opens on launch, unless a live-TV playlist is already
+loaded) has a donate button for every feature. Tipping is optional and unlocks nothing; kids' profiles never see it.
+On a TV each button shows a QR code to scan with a phone. The owner sets the PayPal destination in Settings > About >
+Support TV Hub; a PayPal email or hosted Donate link tags each donation with the feature's name (so the owner sees
+what people appreciate most), while a paypal.me handle can't be tagged. If someone asks why they see donate buttons:
+they're a way to support the free app, nothing is locked, and they can continue straight past the screen.
+
+
 ## Pop-ups
 - Corner pop-ups show for a few seconds without pausing; Back closes the one showing. Kinds: the doorbell as a small
   corner camera (Settings › Network › Doorbell › How it shows: Corner), Score pop-ups for favorite teams (Settings ›
