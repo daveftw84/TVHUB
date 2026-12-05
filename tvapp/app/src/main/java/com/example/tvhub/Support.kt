@@ -74,8 +74,12 @@ object Donate {
         val base = base(ctx, feature).ifBlank { return null }
         val item = feature?.let { "TV Hub — $it" }
         return when {
-            // Hosted donate button: its label is fixed on PayPal's side, so send it as-is (per-feature = its own button).
-            base.contains("hosted_button_id", true) -> base
+            // Hosted donate button: pass the feature as PayPal button variables so one button can still show which
+            // feature each tip was for (works when the button is set to accept passed variables).
+            base.contains("hosted_button_id", true) ->
+                if (feature == null) base
+                else base + (if (base.contains("?")) "&" else "?") +
+                    "item_name=" + Uri.encode(item) + "&item_number=" + Uri.encode(feature)
             // A donate URL with a business id: tag the feature on it.
             base.contains("paypal.com/donate", true) || base.contains("business=", true) ->
                 if (item == null || base.contains("item_name=", true)) base
