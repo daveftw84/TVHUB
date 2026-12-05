@@ -60,7 +60,8 @@ object Browser {
     private val VIDEO = Regex("(?i)^https?://[^\\s]+?\\.(m3u8|mpd|mp4|webm|ts)(\\?.*)?$")
     private val NOISE = Regex("(?i)(doubleclick|googlesyndication|adservice|/ads?/|vast|preroll|imasdk|tracking|analytics)")
     /** True for a request that looks like the page's video (not an ad, a segment or a tracker). */
-    fun isStream(u: String): Boolean = VIDEO.matches(u) && !NOISE.containsMatchIn(u) && !Regex("(?i)\\.ts(\\?|$)").containsMatchIn(u)
+    private val SEGMENT = Regex("(?i)\\.ts(\\?|$)")
+    fun isStream(u: String): Boolean = VIDEO.matches(u) && !NOISE.containsMatchIn(u) && !SEGMENT.containsMatchIn(u)
     /** A saved video: its link and the page it was on (many sites only play their video for their own page). */
     data class SavedVideo(val title: String, val url: String, val page: String?)
     fun saved(): List<SavedVideo> = runCatching { JSONArray(Opt.str(STREAMS, "[]")).let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o ->

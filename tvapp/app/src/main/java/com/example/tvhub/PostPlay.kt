@@ -66,6 +66,8 @@ fun PostPlayCard(vm: PlexViewModel, mode: PostMode, media: PlexItem, next: PlexI
         while (left > 0) { delay(1000); left-- }
         onGo(true)
     }
+    // Nobody answers "Are you still watching?": back to browsing after 10 minutes (no frozen picture on the TV all night).
+    if (mode == PostMode.STILL) LaunchedEffect(Unit) { delay(10 * 60_000L); onBrowse() }
     val go = remember { FocusRequester() }
     LaunchedEffect(mode) { runCatching { go.requestFocus() } }
     BackHandler { if (mode == PostMode.STILL) onBrowse() else onCredits() }

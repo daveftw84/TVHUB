@@ -449,7 +449,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             if (pl.type == "xc") XtreamApi.liveChannels(xc, Opt.bool(Opt.FORCE_HLS, false)) else M3uParser.fetch(pl.url.trim())
         }
         if (list.isEmpty()) return   // a failed download never empties Live TV
-        list = withContext(Dispatchers.IO) { LiveCheck.apply(app, list, eventGroups(list)) }
+        list = withContext(Dispatchers.IO) { LiveCheck.apply(getApplication(), list, eventGroups(list)) }
         if (LangMode.on && Opt.bool(LangMode.FREE, true)) {
             val own = list.map { it.url }.toHashSet()
             list = list + withContext(Dispatchers.IO) { runCatching { FreeChannels.forMode() }.getOrDefault(emptyList()) }.filter { it.url !in own }

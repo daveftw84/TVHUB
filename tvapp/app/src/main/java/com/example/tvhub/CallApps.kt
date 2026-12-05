@@ -64,18 +64,21 @@ fun VideoCallsDialog(onClose: () -> Unit) {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                 Text(if (tv) "TVs need a USB webcam for video calls (Google TV, Shield, Fire TV Cube). Calls keep going in a small window while you watch, where the app allows it."
                     else "Calls keep going in a small window (picture-in-picture) while you use TV Hub.", style = MaterialTheme.typography.bodySmall)
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                // The apps first (installed ones at the top): on a TV remote, the link box would pop the keyboard up on the way.
+                CallApps.apps.map { it to CallApps.installed(ctx, it.pkg) }
+                    .sortedWith(compareByDescending<Pair<CallApps.App, Boolean>> { it.second }.thenByDescending { !tv || it.first.tv })
+                    .forEach { (a, has) ->
+                        TextButton(onClick = { CallApps.open(ctx, a) }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
+                            Column(Modifier.weight(1f)) { Text((if (has) "Open " else "Get ") + a.name); Text(a.note, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                Text("FaceTime is Apple-only, but iPhone friends can send you a FaceTime link: it opens in a browser.", style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp))
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     OutlinedTextField(link, { link = it }, singleLine = true, label = { Text("Join a call link (FaceTime, Meet, Zoom, Teams…)") }, modifier = Modifier.weight(1f))
                     TextButton(onClick = { msg = CallApps.join(ctx, link) }, enabled = link.isNotBlank(), modifier = Modifier.focusRing(ButtonShape)) { Text("Join") }
                 }
-                Text("FaceTime is Apple-only, but iPhone friends can send you a FaceTime link: it opens in a browser.", style = MaterialTheme.typography.bodySmall)
                 msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                CallApps.apps.sortedByDescending { if (tv) it.tv else true }.forEach { a ->
-                    val has = remember(a.pkg) { CallApps.installed(ctx, a.pkg) }
-                    TextButton(onClick = { CallApps.open(ctx, a) }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
-                        Column(Modifier.weight(1f)) { Text((if (has) "Open " else "Get ") + a.name); Text(a.note, style = MaterialTheme.typography.bodySmall) }
-                    }
-                }
             }
         },
         confirmButton = { Button(onClick = onClose, modifier = Modifier.focusRing(ButtonShape)) { Text("Close") } },

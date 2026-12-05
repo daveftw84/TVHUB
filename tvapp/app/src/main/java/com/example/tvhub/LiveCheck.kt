@@ -30,14 +30,23 @@ object LiveCheck {
         return Report(strings("hosts"), strings("down"), map("epg"), map("categories"))
     }
 
-    /** The server's latest report, else the last one saved (so channels don't come back while the server is away). */
+    @Volatile private var failedAt = 0L
+
+    /**
+     * The server's latest report, else the last one saved (so channels don't come back while the server is away).
+     * Never holds up Live TV for long: 3 seconds at most, and an unreachable server isn't asked again for 30 minutes.
+     */
     private fun report(ctx: Context): Report? {
         val base = HubServer.base(ctx) ?: return null
-        val fresh = runCatching {
-            Net.client(8).newCall(Request.Builder().url("$base/live/report").build()).execute().use { r ->
-                if (!r.isSuccessful) null else r.body!!.string().also { parse(it); file(ctx).writeText(it) }
-            }
-        }.getOrNull()
+        val fresh = if (System.currentTimeMillis() - failedAt < 30 * 60_000L) null else runCatching {
+            Net.client().newBuilder().connectTimeout(3, java.util.concurrent.TimeUnit.SECONDS)
+                .callTimeout(3, java.util.concurrent.TimeUnit.SECONDS).build()
+                .newCall(Request.Builder().url("$base/live/report").build()).execute().use { r ->
+                    // 404: this server doesn't run the check (no panel set), so there's nothing to apply.
+                    if (r.code == 404) { file(ctx).delete(); "" } else if (!r.isSuccessful) null else r.body!!.string().also { parse(it); file(ctx).writeText(it) }
+                }
+        }.getOrNull().also { if (it == null) failedAt = System.currentTimeMillis() }
+        if (fresh == "") { cached = null; return null }
         return (fresh ?: runCatching { file(ctx).readText() }.getOrNull())?.let { runCatching { parse(it) }.getOrNull() }
             .also { cached = it }
     }

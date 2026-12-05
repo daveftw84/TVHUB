@@ -77,13 +77,13 @@ object PhoneNotify {
         if (runCatching { CastSend.post("${tv.base}/notify", body, 2500) }.isSuccess) tvBase = tv.base
     }
 
-    /** TV side: CastHub got one from a phone on this Wi-Fi. Runs on the main thread. */
+    /** TV side: CastHub got one from a phone on this Wi-Fi. Runs on the main thread. Kids' profiles only get calls. */
     fun show(o: JSONObject) {
         if (!Opt.bool(SHOW, true)) return
         val app = o.optString("app", "Phone")
         val title = o.optString("title").take(80)
         val text = o.optString("text")
         if (o.optBoolean("call")) Alerts.post("📞", "$title is calling", app, 20)
-        else Alerts.post("💬", "$app · $title", text.ifEmpty { Ui.tr("New message on your phone") }, if (text.isEmpty()) 6 else 10)
+        else if (!Profiles.kids) Alerts.post("💬", "$app · $title", text.ifEmpty { Ui.tr("New message on your phone") }, if (text.isEmpty()) 6 else 10)
     }
 }
