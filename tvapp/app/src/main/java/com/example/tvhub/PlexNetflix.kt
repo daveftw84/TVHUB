@@ -73,7 +73,8 @@ fun NetflixHome(vm: PlexViewModel) {
     var heroFocused by remember { mutableStateOf(false) }
     // TV: the title you rest on takes over the billboard (and plays its trailer), like the big streaming apps.
     var shownPreview by remember { mutableStateOf<PlexItem?>(null) }
-    LaunchedEffect(Previews.focused) { delay(700); if (tv) shownPreview = Previews.focused }
+    // About a second on a title starts its trailer: 0.4 s to take over the billboard, 0.6 s more for the trailer.
+    LaunchedEffect(Previews.focused) { delay(400); if (tv) shownPreview = Previews.focused }
     DisposableEffect(Unit) { onDispose { Previews.clear() } }
     LaunchedEffect(featured.size, heroFocused, shownPreview) {
         if (featured.size < 2) return@LaunchedEffect
@@ -103,8 +104,11 @@ fun NetflixHome(vm: PlexViewModel) {
                 if (compact && hero != null && Previews.on) {
                     var trailer by remember(hero.ratingKey) { mutableStateOf<String?>(null) }
                     LaunchedEffect(hero.ratingKey) {
-                        delay(1200)
-                        trailer = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Previews.trailer(vm, hero) }
+                        // Looks the trailer up while waiting, so it starts right at the 0.6 s mark.
+                        val since = System.currentTimeMillis()
+                        val url = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Previews.trailer(vm, hero) }
+                        delay((600L - (System.currentTimeMillis() - since)).coerceAtLeast(0L))
+                        trailer = url
                     }
                     trailer?.let { u -> key(u) { PreviewVideo(u, Modifier.fillMaxSize()) } }
                 }

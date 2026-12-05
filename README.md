@@ -330,7 +330,8 @@ can watch in a browser** at `http://<device>/app` (a QR code is shown):
   instead.
 - **What to watch next**: after a movie or a show's last episode, an unwatched title from Plex's related titles
   starts after 15 seconds unless you press Back.
-- **Autoplay previews**: rest on a title in the Library home and its trailer plays (muted) in the billboard.
+- **Autoplay previews**: rest on a title in the Library home for about a second and its trailer plays (muted) in
+  the billboard.
 - Each one has a switch in Settings › Player Behavior.
 
 ## Messages, calls and voice
