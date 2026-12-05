@@ -39,31 +39,52 @@ object SupportUi {
 
 object Donate {
     const val KEY = "paypal_donate"
+    private var btnDefault = ""
+    private var btnByFeature = emptyMap<String, String>()
+    private var btnLoaded = false
 
-    /** What the developer set (Settings), else the bundled file, else blank. */
-    fun base(ctx: Context): String {
-        val set = Opt.str(KEY, "").trim()
-        if (set.isNotEmpty()) return set
+    /** PayPal buttons from assets/donate_buttons.json: a "default" and a per-feature map (one hosted button per feature). */
+    private fun loadButtons(ctx: Context) {
+        if (btnLoaded) return
+        btnLoaded = true
+        runCatching {
+            val o = org.json.JSONObject(ctx.assets.open("donate_buttons.json").bufferedReader().use { it.readText() })
+            btnDefault = o.optString("default").trim()
+            val f = o.optJSONObject("features")
+            if (f != null) btnByFeature = f.keys().asSequence().associateWith { f.getString(it).trim() }
+        }
+    }
+
+    /**
+     * Where a donation for [feature] goes: that feature's own button if it has one, else the default button, else what
+     * the developer set in Settings, else the old single-link file. Blank when nothing is set.
+     */
+    fun base(ctx: Context, feature: String? = null): String {
+        loadButtons(ctx)
+        feature?.let { btnByFeature[it]?.takeIf { b -> b.isNotEmpty() }?.let { b -> return b } }
+        if (btnDefault.isNotEmpty()) return btnDefault
+        Opt.str(KEY, "").trim().takeIf { it.isNotEmpty() }?.let { return it }
         return runCatching { ctx.assets.open("donate_url.txt").bufferedReader().use { it.readText() }.trim() }.getOrDefault("")
     }
 
     fun configured(ctx: Context): Boolean = base(ctx).isNotEmpty()
 
-    /** The PayPal link for a donation, tagging [feature] on it when the destination supports it (not plain paypal.me). */
+    /** The PayPal link for a donation toward [feature]. Hosted buttons carry their own label; an email gets the feature tagged on. */
     fun url(ctx: Context, feature: String?): String? {
-        val base = base(ctx).ifBlank { return null }
+        val base = base(ctx, feature).ifBlank { return null }
         val item = feature?.let { "TV Hub — $it" }
-        fun tagged(u: String): String {
-            if (item == null || u.contains("item_name=", true)) return u
-            return u + (if (u.contains("?")) "&" else "?") + "item_name=" + Uri.encode(item)
-        }
         return when {
-            // Already a hosted donate URL: just add the feature tag.
-            base.contains("paypal.com/donate", true) || base.contains("business=", true) -> tagged(base)
-            // A bare PayPal email: build a hosted donate link (carries the feature tag).
+            // Hosted donate button: its label is fixed on PayPal's side, so send it as-is (per-feature = its own button).
+            base.contains("hosted_button_id", true) -> base
+            // A donate URL with a business id: tag the feature on it.
+            base.contains("paypal.com/donate", true) || base.contains("business=", true) ->
+                if (item == null || base.contains("item_name=", true)) base
+                else base + (if (base.contains("?")) "&" else "?") + "item_name=" + Uri.encode(item)
+            // A bare PayPal email: build a donate link that carries the feature tag.
             base.contains("@") && !base.contains("/") ->
-                tagged("https://www.paypal.com/donate?business=" + Uri.encode(base)) + "&currency_code=USD"
-            // A full link we were given (paypal.me or other): use as-is; PayPal can't tag the feature here.
+                "https://www.paypal.com/donate?business=" + Uri.encode(base) +
+                    (item?.let { "&item_name=" + Uri.encode(it) } ?: "") + "&currency_code=USD"
+            // A full link (paypal.me or other): use as-is; PayPal can't tag the feature here.
             base.startsWith("http", true) -> base
             // A paypal.me handle.
             else -> "https://paypal.me/" + base.trimStart('@', '/')

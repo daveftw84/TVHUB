@@ -143,12 +143,15 @@ fun SupportCard() {
     SettingsHeader("Support TV Hub")
     SettingsCard {
         Column(Modifier.padding(horizontal = 22.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("TV Hub is free. People can tip toward the features they love — a button for every feature — and PayPal " +
-                "shows you which features they picked. Set where donations go:", style = MaterialTheme.typography.bodySmall)
+            Text("TV Hub is free. People can tip toward the features they love — a button for every feature — and you see " +
+                "which features they picked in your PayPal activity.", style = MaterialTheme.typography.bodySmall)
+            Text(if (Donate.configured(ctx)) "Donations are set up and the buttons are live." else "No donation button is set yet.",
+                style = MaterialTheme.typography.bodySmall, color = if (Donate.configured(ctx)) Color(0xFF8BC34A) else Color(0xFFFFC107))
             OutlinedTextField(pay, { pay = it; Opt.set(Donate.KEY, it.trim()) }, singleLine = true,
-                label = { Text("PayPal email, donate link, or paypal.me handle") }, modifier = Modifier.fillMaxWidth())
-            Text("A PayPal email or hosted Donate button/link lets PayPal tag each donation with the feature's name, so you " +
-                "can see what people appreciate most. A paypal.me handle works too, but PayPal can't tag the feature on those.",
+                label = { Text("PayPal email or paypal.me (fallback)") }, modifier = Modifier.fillMaxWidth())
+            Text("Features get their own PayPal buttons from the app bundle (one hosted button per feature gives you a clean " +
+                "per-feature breakdown). This field is a fallback for features without their own button: a PayPal email lets " +
+                "PayPal tag the feature name on each tip; a paypal.me handle works but can't be tagged.",
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { SupportUi.open = true }, modifier = Modifier.focusRing()) { Text("Open Support screen") }
