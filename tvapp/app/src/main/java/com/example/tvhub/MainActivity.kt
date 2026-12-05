@@ -25,6 +25,8 @@ class MainActivity : ComponentActivity() {
         if (getSharedPreferences("tvhub", MODE_PRIVATE).getBoolean("cast_receive", true)) CastHub.start(this)
         Vpn.autoStart(this)
         Shortcuts.handle(intent)
+        VoiceControl.init(this)   // "Hey Google" / Alexa: pause, play, skip; "play ESPN on TV Hub"
+        VoiceControl.target(intent)?.let { Voice.pending = it }
         Party.handle(this, intent?.data)
         Shortcuts.setDefaults(this)
         setContent { App() }
@@ -45,6 +47,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         Shortcuts.handle(intent)
+        VoiceControl.target(intent)?.let { Voice.pending = it }
         Party.handle(this, intent.data)
     }
 
@@ -54,8 +57,11 @@ class MainActivity : ComponentActivity() {
     }
 
     // Button Mapper: remote buttons mapped to actions.
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        Buttons.onRemoteKey(event) || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        Binge.input()   // "Are you still watching?" only asks when nobody has pressed anything for a while
+        return Buttons.onRemoteKey(event) || super.dispatchKeyEvent(event)
+    }
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { Binge.input(); return super.dispatchTouchEvent(ev) }
 
     // Pressing Home while Live TV or a Plex video plays shrinks it to picture-in-picture.
     override fun onUserLeaveHint() {

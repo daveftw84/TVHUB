@@ -75,6 +75,17 @@ services:
       - OPENSUBTITLES_PASS=
       - SUBDL_API_KEY=                          # optional: subdl.com/panel/api
       - REFRESH_MIN=30
+      # Optional: test your own Xtream Codes / XUI panel's live channels. Down ones are hidden in TV Hub until they work
+      # again (event categories never are); missing guide ids and categories are filled in. See catalog/livecheck.js.
+      - XC_URL=                                 # your panel, e.g. http://panel.example.com:8080
+      - XC_USER=                                # a test line that has every bouquet
+      - XC_PASS=
+      - EPG_URL=                                # optional: your guide (the panel's xmltv.php otherwise)
+      - CHECK_DAYS=7                            # every channel tested this often (never more than 30)
+      - RECHECK_HOURS=6                         # channels found down are tried again this often
+      - CHECK_CONNECTIONS=1                     # channels tested at once (the test line's connection limit)
+      - PANEL_HOSTS=                            # other addresses your playlists use for this panel, comma-separated
+      - ADMIN_KEY=                              # for /live/status?key=… (down channels by name) and POST /live/check?key=…
     volumes:
       - ./data/catalog:/data
 

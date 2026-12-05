@@ -472,7 +472,7 @@ private fun YouTubePlayer(vm: YouTubeViewModel, v: TubeVideo) {
         return
     }
     var quality by remember { mutableStateOf(vm.maxQuality) }
-    val player = remember { ExoPlayer.Builder(ctx).build().also { Party.bind(it); RingDoor.track(it) } }
+    val player = remember { ExoPlayer.Builder(ctx).build().also { Party.bind(it); RingDoor.track(it); VoiceControl.track(it) } }
     DisposableEffect(player) { onDispose { Party.unbind(player) } }
     var showTools by remember { mutableStateOf(false) }
     var speed by remember { mutableStateOf(1f) }

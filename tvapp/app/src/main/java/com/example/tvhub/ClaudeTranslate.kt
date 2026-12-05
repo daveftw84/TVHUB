@@ -32,11 +32,9 @@ object ClaudeTranslate {
     fun batch(lines: List<String>, to: String, context: String = "subtitles of a movie or TV show"): List<String>? {
         if (lines.isEmpty()) return emptyList()
         val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
-            .model(AiPicks.MODEL)
+            .forTask(AiModels.Task.SUBTITLES)
             .maxTokens(16000L)
-            .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).format(JsonOutputFormat.builder().schema(schema).build()).build())
-            .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-            .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
+            .outputConfig(OutputConfig.builder().effort(AiModels.effort(AiModels.Task.SUBTITLES)).format(JsonOutputFormat.builder().schema(schema).build()).build())
             .system("You translate $context into natural, spoken ${name(to)}, the way professional subtitles read. Return exactly one translation per " +
                 "input line, in the same order, in the array t. Keep line breaks inside a line, names, and tags like <i></i> or {\\an8}. Keep lines short. " +
                 "If a line is already in ${name(to)} or is only sounds/music symbols, return it unchanged.")

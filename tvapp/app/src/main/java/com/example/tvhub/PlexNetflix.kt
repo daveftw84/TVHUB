@@ -71,22 +71,25 @@ fun NetflixHome(vm: PlexViewModel) {
     }
     var heroIndex by remember { mutableIntStateOf(0) }
     var heroFocused by remember { mutableStateOf(false) }
-    LaunchedEffect(featured.size, heroFocused) {
+    // TV: the title you rest on takes over the billboard (and plays its trailer), like the big streaming apps.
+    var shownPreview by remember { mutableStateOf<PlexItem?>(null) }
+    LaunchedEffect(Previews.focused) { delay(700); if (tv) shownPreview = Previews.focused }
+    DisposableEffect(Unit) { onDispose { Previews.clear() } }
+    LaunchedEffect(featured.size, heroFocused, shownPreview) {
         if (featured.size < 2) return@LaunchedEffect
-        while (true) { delay(9_000); if (!heroFocused) heroIndex = (heroIndex + 1) % featured.size }
+        while (true) { delay(9_000); if (!heroFocused && shownPreview == null) heroIndex = (heroIndex + 1) % featured.size }
     }
     val playFocus = remember { FocusRequester() }
     LaunchedEffect(featured.isNotEmpty()) { if (tv && featured.isNotEmpty()) try { playFocus.requestFocus() } catch (_: Exception) {} }
 
-    val cardW: Dp = if (tv) 132.dp else 108.dp
+    val cardW: Dp = if (tv) 118.dp else 108.dp   // TV: a bit smaller, so a full row fits under the billboard
     // TV: rows glide so the focused card stays at the left edge, like Netflix.
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
         (if (tv) PivotScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current)) {
-    LazyColumn(Modifier.fillMaxSize().background(NfBg), contentPadding = PaddingValues(bottom = 32.dp)) {
-        // Billboard
-        item {
-            Box(Modifier.fillMaxWidth().height(if (tv) 420.dp else 470.dp)) {
-                val hero = featured.getOrNull(heroIndex.coerceAtMost((featured.size - 1).coerceAtLeast(0)))
+    // Billboard. On a TV it stays at the top (compact) while the rows scroll below it.
+    val billboard: @Composable (Dp, Boolean) -> Unit = { boardH, compact ->
+            Box(Modifier.fillMaxWidth().height(boardH)) {
+                val hero = (if (tv) shownPreview else null) ?: featured.getOrNull(heroIndex.coerceAtMost((featured.size - 1).coerceAtLeast(0)))
                 Crossfade(targetState = hero, animationSpec = tween(700), label = "hero") { h ->
                     Box(Modifier.fillMaxSize()) {
                         var fan by remember(h) { mutableStateOf<Fanart.Art?>(null) }
@@ -95,6 +98,15 @@ fun NetflixHome(vm: PlexViewModel) {
                         val img = h?.let { if (tv) fan?.background ?: vm.backdrop(it) else vm.poster(it, 600) }
                         if (img != null) AsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
+                }
+                // Autoplay preview: the trailer from your Plex server, muted, after a moment on the title.
+                if (compact && hero != null && Previews.on) {
+                    var trailer by remember(hero.ratingKey) { mutableStateOf<String?>(null) }
+                    LaunchedEffect(hero.ratingKey) {
+                        delay(1200)
+                        trailer = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Previews.trailer(vm, hero) }
+                    }
+                    trailer?.let { u -> key(u) { PreviewVideo(u, Modifier.fillMaxSize()) } }
                 }
                 // Fades into the page, like Netflix.
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent, Color(0xAA141414), NfBg))))
@@ -114,14 +126,14 @@ fun NetflixHome(vm: PlexViewModel) {
                     val logo = fanLogo ?: hero.clearLogo?.let { vm.image(it, 600, 240) }
                     if (logo != null) AsyncImage(model = logo, contentDescription = hero.displayTitle, contentScale = ContentScale.Fit,
                         alignment = if (tv) Alignment.CenterStart else Alignment.Center,
-                        modifier = Modifier.padding(vertical = 6.dp).height(if (tv) 90.dp else 80.dp).fillMaxWidth())
-                    else Text(hero.displayTitle, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (tv) 40.sp else 34.sp, maxLines = 2,
+                        modifier = Modifier.padding(vertical = 6.dp).height(if (compact) 64.dp else if (tv) 90.dp else 80.dp).fillMaxWidth())
+                    else Text(hero.displayTitle, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (compact) 32.sp else if (tv) 40.sp else 34.sp, maxLines = 2,
                         overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = Shadow(Color.Black, blurRadius = 12f)))
                     val meta = listOfNotNull(hero.year.takeIf { it > 0 }?.toString(), hero.contentRating,
                         hero.duration.takeIf { it > 0 && hero.type == "movie" }?.let { "${it / 3_600_000}h ${(it / 60_000) % 60}m" },
                         hero.genres.take(3).joinToString(" • ").ifEmpty { null }).joinToString("  ·  ")
                     if (meta.isNotEmpty()) Text(meta, color = Color(0xFFDDDDDD), style = MaterialTheme.typography.bodyMedium)
-                    if (tv) hero.summary?.let { Text(it, color = Color(0xFFCCCCCC), maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    if (tv) hero.summary?.let { Text(it, color = Color(0xFFCCCCCC), maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)) }
                     Row(Modifier.padding(top = 12.dp).onFocusChanged { heroFocused = it.hasFocus }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         HeroButton("▶  Play", primary = true, modifier = Modifier.focusRequester(playFocus)) {
@@ -129,7 +141,7 @@ fun NetflixHome(vm: PlexViewModel) {
                         }
                         HeroButton("ⓘ  More Info") { vm.open(hero) }
                     }
-                    if (featured.size > 1) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (featured.size > 1 && !compact) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         featured.indices.forEach { i ->
                             Box(Modifier.size(if (i == heroIndex) 18.dp else 6.dp, 4.dp).clip(RoundedCornerShape(2.dp))
                                 .background(if (i == heroIndex) Color.White else Color(0x66FFFFFF)))
@@ -137,8 +149,8 @@ fun NetflixHome(vm: PlexViewModel) {
                     }
                 }
             }
-        }
-
+    }
+    val rows: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
         if (vm.hubContinue.isNotEmpty()) item {
             NfRow("Continue Watching") {
                 items(vm.hubContinue) { t -> WideCard(vm, t, tv) { openTitle(t) } }
@@ -223,6 +235,16 @@ fun NetflixHome(vm: PlexViewModel) {
             }
         }
     }
+    if (tv) BoxWithConstraints(Modifier.fillMaxSize().background(NfBg)) {
+        val boardH = maxHeight * 0.52f
+        Column(Modifier.fillMaxSize()) {
+            billboard(boardH, true)
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 32.dp), content = rows)
+        }
+    } else LazyColumn(Modifier.fillMaxSize().background(NfBg), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item { billboard(470.dp, false) }
+        rows()
+    }
     }
 
     traktCard?.let { t ->
@@ -282,7 +304,7 @@ private fun NfRow(title: String, note: String? = null, onSeeAll: (() -> Unit)? =
 @Composable
 private fun NfPoster(t: HubTitle, width: Dp, badge: String? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(6.dp)
-    Box(Modifier.width(width).aspectRatio(2f / 3f).focusRing(shape, 1.1f).clip(shape).background(Color(0xFF2A2A2A)).clickable(onClick = onClick)) {
+    Box(Modifier.width(width).aspectRatio(2f / 3f).onFocusChanged { if (it.isFocused) Previews.focus(t.item) }.focusRing(shape, 1.1f).clip(shape).background(Color(0xFF2A2A2A)).clickable(onClick = onClick)) {
         Text(t.title, color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.Center).padding(6.dp))
         t.poster?.let { AsyncImage(model = it, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         badge?.let {
@@ -304,7 +326,7 @@ private fun WideCard(vm: PlexViewModel, t: HubTitle, tv: Boolean, onClick: () ->
     val w = if (tv) 240.dp else 200.dp
     val shape = RoundedCornerShape(6.dp)
     Column(Modifier.width(w)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(shape, 1.06f).clip(shape).background(Color(0xFF2A2A2A)).clickable(onClick = onClick)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).onFocusChanged { if (it.isFocused) Previews.focus(t.item) }.focusRing(shape, 1.06f).clip(shape).background(Color(0xFF2A2A2A)).clickable(onClick = onClick)) {
             val img = t.item?.let { vm.landscape(it) } ?: t.poster
             img?.let { AsyncImage(model = it, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000)))))
@@ -323,7 +345,7 @@ private fun WideCard(vm: PlexViewModel, t: HubTitle, tv: Boolean, onClick: () ->
 @Composable
 private fun TopTenCard(n: Int, t: HubTitle, width: Dp, onClick: () -> Unit) {
     val shape = RoundedCornerShape(6.dp)
-    Row(Modifier.focusRing(shape, 1.06f).clip(shape).clickable(onClick = onClick), verticalAlignment = Alignment.Bottom) {
+    Row(Modifier.onFocusChanged { if (it.isFocused) Previews.focus(t.item) }.focusRing(shape, 1.06f).clip(shape).clickable(onClick = onClick), verticalAlignment = Alignment.Bottom) {
         Text("$n", color = Color(0xFF141414), fontWeight = FontWeight.Black, fontSize = (width.value * 0.9f).sp,
             style = TextStyle(shadow = Shadow(Color(0xFFBBBBBB), blurRadius = 3f)), modifier = Modifier.padding(end = 0.dp).offset(x = 6.dp))
         Box(Modifier.width(width).aspectRatio(2f / 3f).clip(shape).background(Color(0xFF2A2A2A))) {

@@ -735,6 +735,7 @@ private fun UniversalSearch(
     var tubeHits by remember { mutableStateOf<List<TubeVideo>>(emptyList()) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { try { focus.requestFocus() } catch (_: Throwable) {} }
+    LaunchedEffect(VoiceControl.searchText) { VoiceControl.searchText?.let { q = it; VoiceControl.searchText = null } }   // "Hey Google, search for …"
     LaunchedEffect(q) {
         kotlinx.coroutines.delay(300)
         if (q.trim().length < 2) {

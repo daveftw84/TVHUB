@@ -30,13 +30,29 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
 - Trakt: Settings > Trakt account shows a code and QR code (trakt.tv/activate). Gives recommendations, calendar,
   watchlist, history, lists, scrobbling, collection.
 - YouTube: sign in with Google in the YouTube section (subscriptions, history).
-- AI: Settings > App Behavior > AI, the user's Anthropic API key (this assistant, AI picks, translation helpers).
+- AI: Settings > App Behavior > AI, the user's Anthropic API key (this assistant, AI picks, translation helpers), or
+  none when paired with TV Hub for Windows (the PC's key is used). Settings > App Behavior > AI models picks the model and
+  effort per feature. Defaults: Sonnet 5.5 at low effort for this assistant, Game help, Event live updates, Kids
+  questions and Story Time; Opus 5.5 at medium effort for the Kids safety check; Haiku 5.5 (cheapest) for AI picks,
+  Sports channel matching (medium), Auto channels, Live TV themes, Playlist categories, Subtitle and Menu translation
+  (low). Features that search the web need Sonnet or Opus. Requests use prompt caching. Effort is how long Claude
+  thinks before answering; it's billed like the answer, so lower is cheaper. The PC hub shows this month's AI spending
+  and can stop at a monthly cap (TV Hub for Windows › AI).
+- Menus come translated in the app (Spanish is prepared when the app is built). "AI for untranslated menu text"
+  (off by default) only covers text added since; otherwise the device's own translator fills gaps.
 
 ## Live TV
 - Sources: Settings > Manage > Playlists. Xtream Codes (server, username, password) or M3U link/file. The provider's
   guide is used automatically for Xtream Codes; an XMLTV link can be set for M3U.
 - Groups: hide, reorder, favorites (Settings > Manage). Channels with the same tvg-id are kept apart.
 - Multiview: up to 9 screens (Settings > Screens). PiP: TV in the corner while browsing.
+- Auto stream failover (on by default, Settings › Player Behavior): if a channel buffers for over 7 seconds or the
+  picture freezes for 12 seconds, it switches to the channel's next link (duplicates merged by the playlist manager) or
+  reloads it. Links that failed today are tried last.
+- Hide channels that are down (Settings › General, shown when a TV Hub server is set): when the user's own TV Hub
+  server tests their own Xtream Codes / XUI panel (catalog service, weekly and the broken ones every 6 hours), channels
+  that don't work are left out until a test finds them working; event categories are never hidden. It also fills in
+  missing guide links and categories. TV Hub never looks for streams from other sources.
 - Catch-up: past programmes from the guide on channels the provider archives (Settings > Catch-Up).
 - Reminders (notification when a programme starts) and recordings (now, scheduled, or a series: every airing,
   including episodes that haven't aired yet; checked whenever the guide loads and hourly). Start early / end late
@@ -54,6 +70,17 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
   Download, "Download every episode, new ones too" (favorite shows: new episodes download by themselves every 6 hours
   while TV Hub runs), Trakt actions (rate, lists, watched).
 - Player ⋯ tools: speed, sleep timer, skip, fit/fill/zoom, lock, Subtitles online, TV in the corner, PiP.
+- When Plex is down: the list, search and rows still show from the TV Hub server's catalog (it keeps its own copy and
+  refreshes every 30 minutes); playing needs the Plex server. Without a TV Hub server, nothing is kept on the device, so
+  Library shows only Trakt / IMDb rows (marked NOT ON PLEX) until Plex answers.
+- Plays files directly (no transcoding) and picks the best version this TV handles: 4K only on a 4K screen, Dolby
+  Vision only where supported. Settings › Player Behavior › Prefer 4K versions, with what the TV supports listed.
+- Like the big streaming apps (Settings › Player Behavior): Autoplay next episode (10-second countdown on a card while
+  the video shrinks into the corner; "Watch credits" keeps watching, Back to browse leaves). After 3 episodes in a row,
+  or 90 minutes without pressing anything, it asks "Are you still watching?" instead (switch: Ask "Are you still
+  watching?"). After a movie or a show's last episode, "Recommend what to watch next" suggests an unwatched title from
+  Plex's related titles with a 15-second countdown (Back cancels). Autoplay previews: resting on a title in Library
+  home for about a second plays its trailer from Plex in the billboard, muted unless Preview sound is on.
 
 ## Subtitles and languages
 - Online subtitles (OpenSubtitles, SubDL, YIFY for movies, Addic7ed for TV) through the TV Hub server's catalog
@@ -85,6 +112,9 @@ Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can 
 - Files (side menu): Recordings, Downloads and folders the user adds (USB, device storage). Play, play in another
   player, open with, rename, delete, folder sizes, free space.
 - Web (side menu): a browser with bookmarks (Famelack TV, Pluto TV, Tubi, Plex free, Twitch, Google), full-screen video.
+  It spots the videos and live streams a page plays (HLS, DASH, MP4): a bar offers "▶ Play full screen" (TV Hub's
+  player, or the chosen external player), "+ Save" (Saved videos on the browser's start page) and Next for other
+  videos found. It only looks at the page you open; it doesn't search other sites.
 - Add-ons (Library > 🧩 Add-ons): Stremio add-ons by link (…/manifest.json or stremio://). Catalog rows, search, and
   streams for titles not on Plex ("Streams from add-ons" on Home cards). Only direct web streams play, no torrents.
 - Twitch: Settings > Services > Twitch (Client ID + Secret from dev.twitch.tv/console). "Live on Twitch" row on Home;
@@ -269,6 +299,14 @@ everything to that brand. Leaving needs the exit PIN. Parents can see what kids 
   The assistant's friends tool lists them, adds codes, shares the invite, invites by name or joins them.
 - TV Hub can't read contacts or friend lists from WhatsApp, Discord, Instagram etc.; "add from other apps" means
   sending your invite link through them.
+- Each profile has its own friend code, friends and messages (switching profile switches them).
+- 💬 Message on a friend: a private chat between the two of you (quick replies, typing). Messages wait on the lobby
+  server until the friend comes online (up to 200). A new message pops up in the corner as a chat bubble, even during a
+  video (Settings › App Behavior › Pop-ups › Chat bubbles from friends; never in Kid Mode).
+- 📞 Video calls (in Friends): opens Google Meet, Zoom, WhatsApp, Messenger, Instagram, Teams, Discord, Telegram,
+  Signal, Snapchat, Viber, LINE, KakaoTalk, imo or Webex (or their store page), or joins a call link. FaceTime is
+  Apple-only, but a FaceTime link from an iPhone opens in the browser. TVs need a USB webcam (Google TV, Shield, Fire TV
+  Cube). Calls keep going in a small window where the app supports picture-in-picture.
 
 ## Web app for your Wi-Fi
 - TV Hub for Windows › Web app, or on a TV/phone Settings > Network > Web app: anyone on the Wi-Fi opens
@@ -293,7 +331,9 @@ everything to that brand. Leaving needs the exit PIN. Parents can see what kids 
 lobby :8790 (online game rooms), web :8080 (TV Hub for browsers), translate :5000 (LibreTranslate), dubber :8791
 (AI dubbing), catalog :8792 (Plex catalog with IDs and audio languages; online subtitles), minecraft :19132/udp.
 Settings > App Behavior > Your TV Hub server sets the address; AI dubbing (8791), LibreTranslate (5000) and the catalog
-(8792) default to the same host (their fields show the address they'll use when left empty).
+(8792) default to the same host (their fields show the address they'll use when left empty). The catalog can also
+test the user's own Xtream Codes / XUI panel's live channels (XC_URL, XC_USER, XC_PASS): weekly (never more than a
+month), broken ones every 6 hours, event categories never; apps hide down channels until they work again.
 
 ## Playback settings that matter for buffering
 - Buffer size (Settings > Media Player): Extra Small 2-10 s, Small 8-25 s, Default 15-50 s, Big 30-90 s, Extra Big
@@ -324,6 +364,28 @@ TV Hub checks GitHub for a new version when it opens and every 6 hours (Settings
 apps" for TV Hub once). Settings, sign-ins and downloads are kept. Versions before 4.24 had no updater: install 4.24
 once by hand from the releases page.
 
+## Pop-ups
+- Corner pop-ups show for a few seconds without pausing; Back closes the one showing. Kinds: the doorbell as a small
+  corner camera (Settings › Network › Doorbell › How it shows: Corner), Score pop-ups for favorite teams (Settings ›
+  Sports), friends' chat bubbles, and phone notifications.
+- Phone notifications on the TV: on the phone, Settings › App Behavior › Pop-ups › Send my notifications to the TV,
+  allow notification access, and pick apps (WhatsApp, Messages, phone calls, Messenger, Telegram, Signal...). The TV
+  running TV Hub on the same Wi-Fi shows who it's from; the message text only if "Include the message text" is on.
+  The TV can turn them off (Notifications from phones).
+
+## Voice: Google Assistant, Alexa, watches
+- "Hey Google, pause / resume / stop / skip forward 30 seconds" (Google TV, Android TV, phones) and "Alexa, pause /
+  resume / rewind" (Fire TV) control the video playing in TV Hub (Live TV, Plex, YouTube, recordings, casts).
+- "Hey Google, play ESPN on TV Hub" or "search for Dune on TV Hub" works where the Assistant hands the request to apps:
+  an exact channel name plays it, then a Plex title with that exact name (movies resume), then a show on a channel now,
+  then the closest channel; otherwise the search opens with the words. "... on YouTube" plays a YouTube video. A watch
+  (Wear OS) uses the same matching. "Alexa, play ... on TV Hub" isn't supported (it needs Amazon's Video Skill
+  service); say "Alexa, open TV Hub" and use the microphone in TV Hub's search.
+
+## Picture-in-picture
+- Pressing Home while a video plays (Live TV, Plex, YouTube, recordings, files, web and add-on videos) keeps it in a
+  small window (Settings › App Behavior › On app minimize). Games keep running in it too. Video call apps use their own.
+
 ## Troubleshooting
 - Buffering: run diagnose_playback. If the connection speed is under ~1.5× the stream's bitrate, the connection is
   the limit: wired Ethernet or 5 GHz Wi-Fi, the provider's other server/region, or a VPN if the ISP throttles; a
@@ -339,9 +401,3 @@ once by hand from the releases page.
 - Plex won't load: sign in again; the Plex server must be online and shared with this account.
 - Fire TV: Google sign-in and ML Kit aren't available; translation uses the server's LibreTranslate.
 - Home button on Fire TV: Settings > Launcher turns on the Accessibility service that opens TV Hub.
-
-## 4.36
-- Live TV auto failover is on by default (Settings › Player Behavior › Auto stream failover): if a channel buffers for over 7 seconds or the picture freezes for 12 seconds, it switches to the channel's next link (merged duplicates) or reloads it. Links that failed today are tried last.
-- Plex plays files directly (no transcoding). When a title has several versions, TV Hub picks the best one this TV handles: 4K only on a 4K screen, Dolby Vision only where the screen and decoder support it. "Prefer 4K versions" can be turned off; the setting shows what the TV supports (4K, HDR10, Dolby Vision, HEVC, AV1, Dolby audio passthrough).
-- Corner pop-ups: the doorbell can show as a small corner camera without pausing (Settings › Network › Doorbell › How it shows), and Score pop-ups alert you when your teams (Settings › Sports) score, start or finish. Back closes a pop-up.
-- AI requests use prompt caching, so repeated questions are faster and cheaper.

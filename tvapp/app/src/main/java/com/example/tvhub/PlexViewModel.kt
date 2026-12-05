@@ -2293,6 +2293,23 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     fun subtitleUrl(sub: PlexSubtitle): String? = server?.let { PlexApi.subtitleUrl(it, sub.key) }
 
+    /**
+     * A title for "Hey Google, play …": one whose name is exactly what was said, from the saved copy of your
+     * libraries (or the only match). Null when it's unclear, so the search opens instead of a wrong guess playing.
+     */
+    suspend fun voiceFind(q: String): PlexItem? {
+        val hits = io { index.search(q, 40) }.getOrNull().orEmpty()
+            .filter { it.type == "movie" || it.type == "show" || it.type == "episode" }
+            .filter { !Profiles.kids || Kids.safe(it) }
+        fun n(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val want = n(q)
+        return hits.filter { n(it.title) == want }.let { same -> same.firstOrNull { it.type != "episode" } ?: same.firstOrNull() }
+            ?: hits.singleOrNull()
+    }
+
+    /** Movies and episodes play from where you left off; a show opens its page. */
+    fun voicePlay(item: PlexItem) { if (item.type == "show") open(item) else resume(item) }
+
     /** The next episode after [ep] (for auto-play), or null. */
     suspend fun nextEpisode(ep: PlexItem): PlexItem? {
         val s = server ?: return null
@@ -2301,6 +2318,20 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val leaves = io { PlexApi.page(s, clientId, "/library/metadata/$show/allLeaves", 0, 3000).items }.getOrNull() ?: return null
         val i = leaves.indexOfFirst { it.ratingKey == ep.ratingKey }
         return if (i >= 0) leaves.getOrNull(i + 1) else null
+    }
+
+    /**
+     * Something to watch after [item] ends (a movie or a show's last episode): the first unwatched title in Plex's
+     * "related" rows for it, kid-safe on a kids profile. Null when there's nothing.
+     */
+    suspend fun recommendAfter(item: PlexItem): PlexItem? {
+        val s = server ?: return null
+        val key = (if (item.type == "episode") item.showKey else item.ratingKey) ?: return null
+        val pool = io { PlexApi.related(s, clientId, key) }.getOrNull().orEmpty().flatMap { it.items }
+            .filter { (it.type == "movie" || it.type == "show") && it.ratingKey != key && it.ratingKey != item.ratingKey }
+            .filter { !Profiles.kids || Kids.safe(it) }
+            .distinctBy { it.ratingKey }
+        return pool.firstOrNull { if (it.type == "movie") it.viewCount == 0 else it.viewedLeafCount == 0 } ?: pool.firstOrNull()
     }
 
     /** Switches the player to another item (auto-play next). */

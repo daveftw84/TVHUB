@@ -118,7 +118,7 @@ async function handle(req, res) {
   const dev = devices.byToken(token) || (local(req) && token === store.get('adminToken') ? { id: 'pc', name: 'This PC' } : null);
   if (!dev) return send(res, 401, { error: 'Pair this TV with TV Hub for Windows first (Settings > PC hub).' });
 
-  if (parts[0] === 'claude') return ai.proxy(req, res, '/' + parts.slice(1).join('/') + u.search);
+  if (parts[0] === 'claude') return ai.proxy(req, res, '/' + parts.slice(1).join('/') + u.search, (dev && dev.name) || 'TV');
   if (u.pathname === '/translate' && req.method === 'POST') {
     const b = await json(req); const many = Array.isArray(b.q);
     try { const out = await ai.translate(many ? b.q : [b.q], b.target || b.to, b.context || 'subtitles or live TV captions'); return send(res, 200, { translatedText: many ? out : out[0] }); }
@@ -227,6 +227,7 @@ async function admin(req, res, p, u, q) {
       if (b === 'custom' && req.method === 'DELETE') { cores.removeCustom(q('os'), q('arch'), q('name')); return ok(); }
       if (b === 'all') return ok(await cores.installAll((await json(req)).arch));
     }
+    if (a === 'ai-usage') return ok({ ...ai.usage(), cap: +store.get('aiCapUsd', 0) });
     if (a === 'ring') {
       if (!b) return ok(ring.info());
       if (b === 'login') { const o = await json(req); return ok(await ring.login(o.email, o.password)); }

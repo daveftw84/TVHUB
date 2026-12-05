@@ -132,9 +132,12 @@ object Ui {
         if (fillJob?.isActive != true) fillJob = scope.launch { delay(1500); fill() }
     }
 
-    /** With a Claude key: translate every text of the app now (one time), so the whole interface is Spanish at once. */
+    /** Menus ship translated (built in at build time), so AI is only used here if a parent turns it on for text added since. */
+    private val aiOn: Boolean get() = AiPicks.apiKey.isNotEmpty() && Opt.bool("ui_ai", false)
+
+    /** With AI on: translate every text of the app now (one time), so the whole interface is Spanish at once. */
     private fun translateAll() {
-        if (AiPicks.apiKey.isEmpty()) return
+        if (!aiOn) return
         val todo = synchronized(dict) { known.filter { it !in dict } }
         if (todo.isEmpty()) return
         synchronized(missing) { missing.addAll(todo) }
@@ -145,7 +148,7 @@ object Ui {
         while (true) {
             val batch = synchronized(missing) { missing.take(120).also { missing.removeAll(it.toSet()) } }
             if (batch.isEmpty()) break
-            val got = runCatching { if (AiPicks.apiKey.isNotEmpty()) withClaude(batch) else onDevice(batch) }.getOrDefault(emptyMap())
+            val got = runCatching { if (aiOn) withClaude(batch) else onDevice(batch) }.getOrDefault(emptyMap())
             // Keep only translations that kept every {n} placeholder.
             val good = got.filter { (en, es) -> Regex("\\{\\d+\\}").findAll(en).map { it.value }.toSet() == Regex("\\{\\d+\\}").findAll(es).map { it.value }.toSet() && es.isNotBlank() }
             if (good.isNotEmpty()) {
@@ -173,11 +176,9 @@ object Ui {
 
     private fun withClaude(batch: List<String>): Map<String, String> {
         val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
-            .model(AiPicks.MODEL)
+            .forTask(AiModels.Task.MENUS)
             .maxTokens(16000L)
-            .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).format(JsonOutputFormat.builder().schema(schema).build()).build())
-            .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-            .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
+            .outputConfig(OutputConfig.builder().effort(AiModels.effort(AiModels.Task.MENUS)).format(JsonOutputFormat.builder().schema(schema).build()).build())
             .system("You translate the interface of TV Hub, a TV app (live TV, Plex, Trakt, YouTube, games), from English to natural Latin American Spanish, " +
                 "the way Netflix and Android TV word their Spanish menus. Return the translations in the same order, one per input. Keep {0}, {1}... " +
                 "placeholders, emoji, symbols (▶ ⋯ ‹ ›), line breaks and product names (TV Hub, Plex, Trakt, YouTube, Netflix, Xtream Codes, Fire TV, Shield, " +

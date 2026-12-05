@@ -1464,7 +1464,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                 .setLabel(sub.title)
                 .build()
         }
-        ExoPlayer.Builder(context).setMediaSourceFactory(Net.mediaSources(context)).build().also { RingDoor.track(it) }.apply {
+        ExoPlayer.Builder(context).setMediaSourceFactory(Net.mediaSources(context)).build().also { RingDoor.track(it); VoiceControl.track(it) }.apply {
             setMediaItem(MediaItem.Builder().setUri(url).setSubtitleConfigurations(subs).build())
             // Subtitle and audio language from Settings; Spanish libraries always play in Spanish.
             // AI translation needs subtitles to translate: pick a track even if subtitles are normally off.
@@ -1501,6 +1501,10 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
     fun duration() = if (player.duration > 0) player.duration else media.duration
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var nextUp by remember { mutableStateOf<PlexItem?>(null) }
+    // End of the video: next-episode countdown, a recommendation, or "Are you still watching?".
+    var post by remember { mutableStateOf<PostMode?>(null) }
+    var postDone by remember { mutableStateOf(false) }
+    var rec by remember { mutableStateOf<PlexItem?>(null) }
     var speed by remember { mutableStateOf(1f) }
     var sleepAt by remember { mutableStateOf(0L) }
     var showTools by remember { mutableStateOf(false) }
@@ -1520,10 +1524,17 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
         // Auto-play the next episode when this one ends.
         val listener = object : androidx.media3.common.Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == androidx.media3.common.Player.STATE_ENDED && prefs.autoPlayNext && media.type == "episode") {
-                    scope.launch {
+                if (state != androidx.media3.common.Player.STATE_ENDED) return
+                when (post) {
+                    PostMode.NEXT -> nextUp?.let { Binge.autoCount++; vm.playNow(it) }
+                    PostMode.STILL, PostMode.RECOMMEND -> {}   // the card decides
+                    null -> if (prefs.autoPlayNext && media.type == "episode") scope.launch {
                         val next = vm.nextEpisode(media)
-                        if (next != null) vm.playNow(next) else vm.back()
+                        when {
+                            next == null -> vm.back()
+                            Binge.shouldAsk() -> { nextUp = next; post = PostMode.STILL }
+                            else -> { Binge.autoCount++; vm.playNow(next) }
+                        }
                     }
                 }
             }
@@ -1538,6 +1549,26 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
     LaunchedEffect(Unit) {
         // Look up the next episode so "Next episode" can be shown near the end.
         if (media.type == "episode") nextUp = vm.nextEpisode(media)
+    }
+    // When the credits start (Plex's marker) or in the last seconds: the end card.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(500)
+            if (post != null || postDone || Pip.active) continue
+            val dur = duration(); val pos = player.currentPosition
+            if (dur <= 0 || pos <= 0) continue
+            val credits = media.markers.any { it.type == "credits" && it.start > dur * 0.7 && pos >= it.start }
+            val nearEnd = dur - pos in 1..(if (media.type == "episode") 25_000L else 20_000L)
+            if (!credits && !nearEnd) continue
+            val n = nextUp
+            if (media.type == "episode" && n != null) {
+                if (!prefs.autoPlayNext) postDone = true
+                else post = if (Binge.shouldAsk()) PostMode.STILL else PostMode.NEXT
+            } else if (Opt.bool(Binge.RECS, true) && !Party.active) {
+                rec = vm.recommendAfter(media)
+                if (rec != null) post = PostMode.RECOMMEND else postDone = true
+            } else postDone = true
+        }
     }
     LaunchedEffect(Unit) {
         while (true) {
@@ -1591,12 +1622,16 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
     }
     Box(Modifier.fillMaxSize()) {
         // The video, plus corner windows (Live TV channels or other Plex videos) in the chosen layout.
+        // The video shrinks into the corner while the end card shows.
+        val shrunk = post != null
+        val size by androidx.compose.animation.core.animateFloatAsState(if (shrunk) 0.36f else 1f, androidx.compose.animation.core.tween(450), label = "shrink")
+        Box(Modifier.align(Alignment.TopEnd).padding(if (shrunk) 28.dp else 0.dp).fillMaxWidth(size).fillMaxHeight(size)) {
         MultiView(enabled = !Pip.active) { m ->
             AndroidView(
                 modifier = m,
                 factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true }.applyOptions() },
                 update = {
-                    it.useController = !Pip.active && !locked   // no controls in the small window or when locked
+                    it.useController = !Pip.active && !locked && !shrunk   // no controls in the small window, when locked or shrunk
                     it.resizeMode = when (resize) {
                         1 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
                         2 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -1605,13 +1640,14 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                 },
             )
         }
+        }
         TranslatedCaptions(player)   // AI-translated subtitles, when turned on
         AiDubController(player, url, media.duration)   // AI voice in another language, when turned on
         VoiceDubber(player)   // the same on the device (text-to-speech), when there's no dubbing server
         LaunchedEffect(Corners.mainMuted) { player.volume = if (Corners.mainMuted) 0f else 1f }
         if (cornerPicker) CornerPickerDialog { cornerPicker = false }
         skipFor?.let { m ->
-            if (!Pip.active) {
+            if (!Pip.active && post == null) {
                 androidx.compose.material3.Button(
                     onClick = {
                         val n = nextUp
@@ -1622,8 +1658,19 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                 ) { Text(if (m.type == "credits") (if (nextUp != null) "Next episode ▶" else "Skip credits") else "Skip intro") }
             }
         }
+        post?.let { mode ->
+            if (!Pip.active) PostPlayCard(vm, mode, media, nextUp, rec,
+                onGo = { auto ->
+                    when (mode) {
+                        PostMode.NEXT, PostMode.STILL -> nextUp?.let { if (auto) Binge.autoCount++ else Binge.input(); vm.playNow(it) }
+                        PostMode.RECOMMEND -> rec?.let { r -> vm.back(); if (r.type == "movie") vm.playNow(r) else vm.open(r) }
+                    }
+                },
+                onCredits = { post = null; postDone = true },
+                onBrowse = { post = null; postDone = true; vm.back() })
+        }
         // Player tools: speed, sleep timer, next episode, picture-in-picture.
-        if (!Pip.active) Row(
+        if (!Pip.active && post == null) Row(
             Modifier.align(Alignment.TopEnd).padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

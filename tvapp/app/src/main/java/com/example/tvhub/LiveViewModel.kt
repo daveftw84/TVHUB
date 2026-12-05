@@ -19,7 +19,7 @@ import org.json.JSONObject
 
 class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = AppPrefs(app)
-    val player: ExoPlayer = buildPlayer(app).also { RingDoor.track(it) }
+    val player: ExoPlayer = buildPlayer(app).also { RingDoor.track(it); VoiceControl.track(it) }
 
     /** The Live TV player, built with Settings > Playback: buffer size, real-time streams, user agent, captions. */
     private fun buildPlayer(app: Application): ExoPlayer {
@@ -329,6 +329,9 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 allChannels = withContext(Dispatchers.IO) {
                     if (pl.type == "xc") XtreamApi.liveChannels(xc, Opt.bool(Opt.FORCE_HLS, false)) else M3uParser.fetch(pl.url.trim())
                 }
+                // Your TV Hub server's channel check (your own panel): down channels left out until they work again, never events.
+                allChannels = withContext(Dispatchers.IO) { LiveCheck.apply(app, allChannels, eventGroups(allChannels)) }
+                if (LiveCheck.hidden > 0) log("Left out ${LiveCheck.hidden} channels your TV Hub server found down")
                 groupIndex = if (Opt.bool("live_favorites_default", false) && favorites.isNotEmpty()) 1 else 0   // 1 = Favorites
                 // Free public channels in the language mode's language (iptv-org), after the playlist's own.
                 if (LangMode.on && Opt.bool(LangMode.FREE, true)) {
@@ -446,6 +449,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             if (pl.type == "xc") XtreamApi.liveChannels(xc, Opt.bool(Opt.FORCE_HLS, false)) else M3uParser.fetch(pl.url.trim())
         }
         if (list.isEmpty()) return   // a failed download never empties Live TV
+        list = withContext(Dispatchers.IO) { LiveCheck.apply(app, list, eventGroups(list)) }
         if (LangMode.on && Opt.bool(LangMode.FREE, true)) {
             val own = list.map { it.url }.toHashSet()
             list = list + withContext(Dispatchers.IO) { runCatching { FreeChannels.forMode() }.getOrDefault(emptyList()) }.filter { it.url !in own }

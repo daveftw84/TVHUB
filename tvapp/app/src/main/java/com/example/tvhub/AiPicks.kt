@@ -75,15 +75,12 @@ object AiPicks {
     fun build(profile: String, candidates: List<Candidate>): List<Row> {
         val list = candidates.joinToString("\n") { "${it.id}|${it.type}|${it.title}${if (it.year > 0) " (${it.year})" else ""}" }
         val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
-            .model(MODEL)
+            .forTask(AiModels.Task.PICKS)
             .maxTokens(16000L)
             .outputConfig(OutputConfig.builder()
-                .effort(OutputConfig.Effort.LOW)
+                .effort(AiModels.effort(AiModels.Task.PICKS))
                 .format(JsonOutputFormat.builder().schema(schema).build())
                 .build())
-            // If a request is ever declined, the server retries it on a fallback model instead of failing.
-            .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-            .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
             .system("You curate a Netflix-style home screen for one viewer. Using what they watch and like, make 6 rows of 10-20 titles each, " +
                 "picked only from the CANDIDATES list (use their numeric ids). Give each row a short, inviting, specific title the way Netflix " +
                 "does (\"Because you watched Severance\", \"Cozy Sunday mysteries\", \"Late-night sci-fi\") and a one-sentence reason. " +

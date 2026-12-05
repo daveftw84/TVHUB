@@ -394,6 +394,11 @@ async function aiPage() {
   view.innerHTML = `<h1>AI & keys</h1><p class="meta">Keys stay on this PC (encrypted by Windows). Paired TVs use them through the hub, so TVs need no keys of their own.</p>
     <div class="grid" style="margin-top:12px"><div class="card"><h3>Claude (Anthropic)</h3>${field("anthropicKey", "Anthropic API key", "password", "sk-ant-…")}
       <p class="meta">Used for the assistant on every TV, sports channel picks, game help, subtitle and caption translation, and the free dub's translation.</p></div>
+    <div class="card"><h3>AI spending this month</h3><div id="aiuse" class="meta">…</div>
+      ${field("aiCapUsd", "Monthly limit in US$ (0 = no limit)", "number")}
+      ${pick("aiModelLines", "Translation model", [["claude-haiku-5-5", "Haiku 5.5 (cheapest, default)"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-opus-5-5", "Opus 5.5"]], "claude-haiku-5-5")}
+      ${pick("aiModelAssistant", "PC assistant model", [["claude-sonnet-5-5", "Sonnet 5.5 (default)"], ["claude-opus-5-5", "Opus 5.5"]], "claude-sonnet-5-5")}
+      <p class="meta">Each TV picks its own model per feature (Settings › App Behavior › AI models); every request through this PC is counted here.</p></div>
     <div class="card"><h3>ElevenLabs</h3>${field("elevenKey", "ElevenLabs API key", "password")}
       <p class="meta">Dubs with the original actors' voices in the new language, keeping music and effects. Charged per minute by ElevenLabs; finished pieces are kept so rewatching is free.</p></div>
     <div class="card"><h3>Translation</h3>${pick("translateEngine", "Translate with", [["auto", "Claude (best)"], ["libre", "LibreTranslate (free)"]], "auto")}${field("libreUrl", "LibreTranslate address (optional)", "text", "http://server:5000")}</div>
@@ -403,6 +408,10 @@ async function aiPage() {
     <div class="row" style="margin-top:12px"><button class="btn primary" id="asave">Save</button></div>
     <div class="card" style="margin-top:16px;max-width:760px"><h3>Translate a subtitle file</h3><div class="row"><button class="btn small" id="tsf">Pick .srt / .vtt</button><input id="tsl" value="es" style="width:60px"><button class="btn primary small" id="tsgo">Translate</button></div><p class="meta" id="tsm"></p></div>`;
   $("#asave").onclick = () => saveFields(view);
+  api("/ai-usage").then((u) => {
+    const by = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} $${v.toFixed(2)}`).join(" · ") || "nothing yet";
+    $("#aiuse").innerHTML = `<b>$${u.usd.toFixed(2)}</b> in ${u.requests} requests${u.cap ? ` (limit $${u.cap})` : ""}<br>By model: ${by(u.byModel)}<br>By device: ${by(u.byDevice)}`;
+  }).catch(() => {});
   let src = null;
   $("#tsf").onclick = async () => { src = window.desktop && (await desktop.pickFile([{ name: "Subtitles", extensions: ["srt", "vtt"] }])); $("#tsm").textContent = src || ""; };
   $("#tsgo").onclick = async () => { if (!src) return; $("#tsm").textContent = "Translating…";

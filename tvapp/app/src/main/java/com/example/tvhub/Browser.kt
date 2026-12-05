@@ -55,6 +55,20 @@ object Browser {
     fun add(title: String, url: String) = save(marks().filter { it.url != url } + Mark(title.ifBlank { url }, url))
     fun remove(url: String) = save(marks().filter { it.url != url })
 
+    // ---- Stream finder: the videos the open page itself plays (HLS, DASH, MP4), to play full screen in TV Hub's player.
+    private const val STREAMS = "browser_streams"
+    private val VIDEO = Regex("(?i)^https?://[^\\s]+?\\.(m3u8|mpd|mp4|webm|ts)(\\?.*)?$")
+    private val NOISE = Regex("(?i)(doubleclick|googlesyndication|adservice|/ads?/|vast|preroll|imasdk|tracking|analytics)")
+    /** True for a request that looks like the page's video (not an ad, a segment or a tracker). */
+    fun isStream(u: String): Boolean = VIDEO.matches(u) && !NOISE.containsMatchIn(u) && !Regex("(?i)\\.ts(\\?|$)").containsMatchIn(u)
+    /** A saved video: its link and the page it was on (many sites only play their video for their own page). */
+    data class SavedVideo(val title: String, val url: String, val page: String?)
+    fun saved(): List<SavedVideo> = runCatching { JSONArray(Opt.str(STREAMS, "[]")).let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o ->
+        SavedVideo(o.getString("t"), o.getString("u"), o.optString("r").ifEmpty { null }) } } } }.getOrDefault(emptyList())
+    private fun store(list: List<SavedVideo>) = Opt.set(STREAMS, JSONArray(list.takeLast(50).map { JSONObject().put("t", it.title).put("u", it.url).put("r", it.page ?: "") }).toString())
+    fun saveStream(title: String, url: String, page: String?) = store(saved().filter { it.url != url } + SavedVideo(title.ifBlank { url }, url, page))
+    fun forgetStream(url: String) = store(saved().filter { it.url != url })
+
     /** Typed text to a web address: a link as is, anything else a search. */
     fun address(s: String): String {
         val t = s.trim()
@@ -76,6 +90,10 @@ fun BrowserScreen() {
     var progress by remember { mutableStateOf(100) }
     var marks by remember { mutableStateOf(Browser.marks()) }
     var full by remember { mutableStateOf<View?>(null) }
+    // Videos the page loads (found as it plays them), newest last.
+    val found = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var saved by remember { mutableStateOf(Browser.saved()) }
+    val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     var fullDone by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     val web = remember {
         WebView(ctx).apply {
@@ -94,7 +112,12 @@ fun BrowserScreen() {
                     runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, r.url).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     return true
                 }
-                override fun onPageStarted(v: WebView, u: String, f: Bitmap?) { url = u; typed = u }
+                override fun onPageStarted(v: WebView, u: String, f: Bitmap?) { url = u; typed = u; found.clear() }
+                override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): android.webkit.WebResourceResponse? {
+                    val u = r.url.toString()
+                    if (Browser.isStream(u)) main.post { if (u !in found) { found += u; while (found.size > 6) found.removeAt(0) } }
+                    return null   // never changes what the page loads
+                }
                 override fun onPageFinished(v: WebView, u: String) { title = v.title ?: "" }
             }
             webChromeClient = object : WebChromeClient() {
@@ -132,6 +155,15 @@ fun BrowserScreen() {
             TextButton(onClick = { url = ""; typed = "" }, modifier = Modifier.focusRing(ButtonShape)) { Text("⌂") }
         }
         if (progress < 100) LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+        // Stream finder: play the page's video full screen in TV Hub's player (remote-friendly), or keep it.
+        if (url.isNotEmpty() && found.isNotEmpty()) Row(Modifier.fillMaxWidth().background(Color(0xFF1F2A44)).padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("🎬 " + (if (found.size == 1) "Video found on this page" else "${found.size} videos found"), color = Color.White, modifier = Modifier.weight(1f))
+            val last = found.last()
+            TextButton(onClick = { VideoActivity.play(ctx, last, title.ifBlank { url }, page = url, ua = web.settings.userAgentString) }, modifier = Modifier.focusRing(ButtonShape)) { Text("▶ Play full screen") }
+            TextButton(onClick = { Browser.saveStream(title, last, url); saved = Browser.saved() }, modifier = Modifier.focusRing(ButtonShape)) { Text("+ Save") }
+            if (found.size > 1) TextButton(onClick = { found.add(0, found.removeAt(found.size - 1)) }, modifier = Modifier.focusRing(ButtonShape)) { Text("Next ›") }
+        }
         if (url.isEmpty()) {
             Text("Bookmarks", modifier = Modifier.padding(16.dp))
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -141,7 +173,16 @@ fun BrowserScreen() {
                     }
                 }
             }
-            Text("Tip: on a TV remote, ▲▼◀▶ move between links; OK opens. Long pages scroll with ▲▼.", color = Color(0xFF999999),
+            if (saved.isNotEmpty()) {
+                Text("Saved videos", modifier = Modifier.padding(16.dp))
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(saved, key = { it.url }) { m ->
+                        TextButton(onClick = { VideoActivity.play(ctx, m.url, m.title, page = m.page, ua = web.settings.userAgentString) }, modifier = Modifier.focusRing(ButtonShape)) { Text("▶ " + m.title.take(40)) }
+                    }
+                }
+            }
+            Text("Tip: on a TV remote, ▲▼◀▶ move between links; OK opens. Long pages scroll with ▲▼. When a page plays a video, " +
+                "\"Play full screen\" opens it in TV Hub's player.", color = Color(0xFF999999),
                 modifier = Modifier.padding(16.dp))
         } else {
             AndroidView({ (web.parent as? ViewGroup)?.removeView(web); web }, Modifier.fillMaxSize())

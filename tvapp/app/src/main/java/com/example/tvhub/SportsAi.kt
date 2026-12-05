@@ -54,10 +54,8 @@ object SportsAi {
             "Channels (index | name | group | guide):\n" + lines.joinToString("\n")
         val picks = runCatching {
             val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
-                .model(AiPicks.MODEL).maxTokens(4000L)
-                .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).format(JsonOutputFormat.builder().schema(schema).build()).build())
-                .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-                .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
+                .forTask(AiModels.Task.SPORTS).maxTokens(8000L)
+                .outputConfig(OutputConfig.builder().effort(AiModels.effort(AiModels.Task.SPORTS)).format(JsonOutputFormat.builder().schema(schema).build()).build())
                 .system("You find which IPTV channels show a sports game. Pick only channels that will really carry it: the listed national networks " +
                     "(match names like 'US: ESPN 2 HD' to ESPN2), the local affiliate of a broadcast network for the user's region or the teams' markets, " +
                     "regional sports networks of either team, league channels, and event/PPV channels whose name or guide entry is this game. " +

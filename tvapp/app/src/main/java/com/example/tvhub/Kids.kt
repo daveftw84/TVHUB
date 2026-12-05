@@ -309,8 +309,8 @@ object KidsScreen {
         if (list.isEmpty()) return emptyMap()
         val ageLabel = Kids.ages.firstOrNull { it.id == Kids.age }?.label ?: "kids"
         val text = list.mapIndexed { n, i -> "$n. ${i.title} (${i.year}) [${i.contentRating}] ${i.genres.joinToString(", ")}: ${i.summary.orEmpty().take(220)}" }.joinToString("\n")
-        val params = com.anthropic.models.messages.MessageCreateParams.builder().cacheControl(AiPicks.CACHE).model(AiPicks.MODEL).maxTokens(2000L)
-            .outputConfig(com.anthropic.models.messages.OutputConfig.builder().effort(com.anthropic.models.messages.OutputConfig.Effort.LOW)
+        val params = com.anthropic.models.messages.MessageCreateParams.builder().cacheControl(AiPicks.CACHE).forTask(AiModels.Task.KIDS_CHECK).maxTokens(8000L)
+            .outputConfig(com.anthropic.models.messages.OutputConfig.builder().effort(AiModels.effort(AiModels.Task.KIDS_CHECK))
                 .format(com.anthropic.models.messages.JsonOutputFormat.builder().schema(schema).build()).build())
             .system("You protect children in a family media app. The audience is: $ageLabel. For each numbered title, decide whether a parent " +
                 "would be comfortable with that child watching it unsupervised. Mark it unsafe if it is (or is likely to be) sexual, erotic or " +

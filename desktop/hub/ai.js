@@ -4,7 +4,9 @@
 const https = require('https');
 const store = require('./store');
 
-const MODEL = 'claude-opus-5-5';
+// Cheapest model that does each job well: Haiku translates, Sonnet runs the assistant (web search + tools).
+const MODELS = { lines: 'claude-haiku-5-5', assistant: 'claude-sonnet-5-5' };
+const MODEL = MODELS.assistant;
 let client = null, clientKey = null;
 function anthropic() {
   const key = store.get('anthropicKey');
@@ -13,10 +15,42 @@ function anthropic() {
   return client;
 }
 
+// ------------------------------------------------------------------------------------------- spending
+// What every request costs, from the usage Anthropic returns (US$ per million tokens; web search $10 per 1,000).
+const PRICES = {
+  haiku: { in: 0.10, out: 0.50, read: 0.01, write: 0.125 },
+  sonnet: { in: 2, out: 10, read: 0.10, write: 2.50 },
+  opus: { in: 4, out: 20, read: 0.20, write: 5 },
+};
+const month = () => new Date().toISOString().slice(0, 7);
+function usage() {
+  const u = store.get('aiUsage', null);
+  return u && u.month === month() ? u : { month: month(), usd: 0, requests: 0, byModel: {}, byDevice: {} };
+}
+function record(model, u, device) {
+  if (!u) return;
+  const tier = /haiku/.test(model) ? 'haiku' : /sonnet/.test(model) ? 'sonnet' : 'opus';
+  const p = PRICES[tier];
+  let inTok = u.input_tokens || 0;
+  // Haiku 5.5 costs 5x more when the whole prompt is over 100K tokens.
+  const prompt = inTok + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+  const k = tier === 'haiku' && prompt > 100000 ? 5 : 1;
+  const usd = k * (inTok * p.in + (u.output_tokens || 0) * p.out + (u.cache_read_input_tokens || 0) * p.read +
+    (u.cache_creation_input_tokens || 0) * p.write) / 1e6 + ((u.server_tool_use && u.server_tool_use.web_search_requests) || 0) * 0.01;
+  const t = usage();
+  t.usd += usd; t.requests++;
+  t.byModel[tier] = (t.byModel[tier] || 0) + usd;
+  if (device) t.byDevice[device] = (t.byDevice[device] || 0) + usd;
+  store.set('aiUsage', t);
+}
+/** The monthly limit in US$ (0 = none). Requests stop until next month once it's reached. */
+const capReached = () => { const cap = +store.get('aiCapUsd', 0); return cap > 0 && usage().usd >= cap; };
+
 /** Passes a TV's Claude request on to Anthropic with this PC's key (the TV signs in with its pairing token). */
-function proxy(req, res, subPath) {
+function proxy(req, res, subPath, device) {
   const key = store.get('anthropicKey');
   if (!key) { res.writeHead(503, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'No Anthropic key on the PC hub.' } })); }
+  if (capReached()) { res.writeHead(429, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'This month\'s AI budget on the PC hub is used up.' } })); }
   const headers = {};
   for (const [k, v] of Object.entries(req.headers)) {
     if (['host', 'x-api-key', 'authorization', 'connection', 'content-length', 'accept-encoding'].includes(k)) continue;
@@ -26,6 +60,11 @@ function proxy(req, res, subPath) {
   const up = https.request({ host: 'api.anthropic.com', path: subPath, method: req.method, headers }, (r) => {
     const h = { ...r.headers }; delete h['content-length'];
     res.writeHead(r.statusCode, h);
+    // Count the cost of plain (non-streamed) answers on the way through.
+    const json = String(r.headers['content-type'] || '').includes('json');
+    const chunks = [];
+    if (json) r.on('data', (c) => chunks.push(c));
+    r.on('end', () => { if (json) { try { const b = JSON.parse(Buffer.concat(chunks).toString('utf8')); if (b.usage) record(b.model || '', b.usage, device); } catch (_) {} } });
     r.pipe(res);
   });
   up.on('error', (e) => { if (!res.headersSent) res.writeHead(502); res.end(JSON.stringify({ type: 'error', error: { type: 'api_error', message: e.message } })); });
@@ -39,13 +78,14 @@ const langName = (c) => { try { return new Intl.DisplayNames(['en'], { type: 'la
 
 async function claudeLines(lines, to, context) {
   const r = await anthropic().messages.create({ cache_control: { type: 'ephemeral' },
-    model: MODEL, max_tokens: 16000,
+    model: store.get('aiModelLines', MODELS.lines), max_tokens: 16000,
     output_config: { effort: 'low', format: { type: 'json_schema', schema: {
       type: 'object', properties: { lines: { type: 'array', items: { type: 'string' } } }, required: ['lines'], additionalProperties: false } } },
     system: `You translate ${context} into ${langName(to)}. Keep each line's meaning, tone and slang natural for viewers; keep names; ` +
       'return exactly one translated line per input line, in the same order. Lines already in the target language stay as they are.',
     messages: [{ role: 'user', content: JSON.stringify(lines) }],
   });
+  record(r.model, r.usage, 'PC');
   const text = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   const out = JSON.parse(text).lines;
   if (!Array.isArray(out) || out.length !== lines.length) throw new Error('Translation came back with a different number of lines');
@@ -102,9 +142,11 @@ Be brief and practical; plain sentences, no markdown tables.`;
 async function assistant(messages, tools, runTool) {
   const c = anthropic();
   const convo = messages.slice(-30);
-  const defs = [{ type: 'web_search_20260209', name: 'web_search', max_uses: 4 }, ...tools];
+  const defs = [{ type: 'web_search_20260209', name: 'web_search', max_uses: 3 }, ...tools];
   for (let turn = 0; turn < 8; turn++) {
-    const r = await c.messages.create({ model: MODEL, max_tokens: 8000, cache_control: { type: 'ephemeral' }, system: GUIDE, tools: defs, messages: convo });
+    const r = await c.messages.create({ model: store.get('aiModelAssistant', MODELS.assistant), max_tokens: 8000, cache_control: { type: 'ephemeral' },
+      output_config: { effort: 'low' }, system: GUIDE, tools: defs, messages: convo });
+    record(r.model, r.usage, 'PC');
     convo.push({ role: 'assistant', content: r.content });
     if (r.stop_reason === 'pause_turn') continue;
     const calls = r.content.filter((b) => b.type === 'tool_use');
@@ -123,4 +165,4 @@ async function assistant(messages, tools, runTool) {
   return { text: 'That took too many steps; try asking in a smaller piece.', messages: convo };
 }
 
-module.exports = { proxy, translate, translateSubtitles, assistant, anthropic, MODEL, langName };
+module.exports = { proxy, translate, translateSubtitles, assistant, anthropic, MODEL, langName, usage, capReached };

@@ -207,6 +207,8 @@ fun AppBehaviorSettings() {
         ChoiceRow("App language", Ui.KEY, "auto", listOf("auto" to "Same as the device (Spanish in Spanish mode)", "en" to "English", "es" to "Español"),
             note = "Menus, settings and messages in Spanish. Titles, channel names and descriptions stay as your sources send them.") { Ui.changed() }
         SettingsDivider()
+        SwitchRow("AI for untranslated menu text", "ui_ai", false, "Menus come translated in the app; this only covers text added since (uses your AI key, Haiku)") { Ui.changed() }
+        SettingsDivider()
         ChoiceRow("On app load open", Opt.START_TAB, "HOME", listOf("HOME" to "Home", "LIVE" to "Live TV", "GUIDE" to "Guide",
             "LIBRARY" to "Library", "SPORTS" to "Sports", "YOUTUBE" to "YouTube", "MUSIC" to "Music", "GAMES" to "Games", "LAST" to "Where I left off"))
         SettingsDivider()
@@ -248,8 +250,9 @@ fun LibraryLookSettings() {
         Column(Modifier.padding(horizontal = 22.dp, vertical = 12.dp)) {
             Text("✨ AI Picks: Claude builds personal rows on Home from what you watch (Trakt history and ratings, Continue Watching, " +
                 "your Live TV shows, the time and season), choosing only titles on your Plex server, each with a reason.", style = MaterialTheme.typography.bodySmall)
-            Text("Uses your own Anthropic API key (console.anthropic.com > API keys; usage is billed to you, about a cent per refresh, twice a day). " +
-                "Only titles and viewing habits are sent, never sign-ins. Claude.ai chat subscriptions can't be used by other apps, so it's an API key.",
+            Text("Uses your own Anthropic API key (console.anthropic.com > API keys; usage is billed to you, well under a cent per refresh). " +
+                "Only titles and viewing habits are sent, never sign-ins. Claude.ai chat subscriptions can't be used by other apps, so it's an API key. " +
+                "Paired with TV Hub for Windows, the PC's key is used and this TV needs none.",
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA), modifier = Modifier.padding(top = 4.dp))
             androidx.compose.material3.OutlinedTextField(key, { key = it; Opt.set("anthropic_key", it.trim()) }, singleLine = true,
                 visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
@@ -261,6 +264,8 @@ fun LibraryLookSettings() {
             plexAi.aiStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
+    PopupSettings()
+    AiModelSettings()
     SettingsHeader("Your TV Hub server")
     SettingsCard {
         var srv by remember { mutableStateOf(Opt.str("game_server", "")) }
@@ -381,6 +386,16 @@ fun PlayerBehaviorSettings() {
         SwitchRow("Use that player for Live TV too", ExternalPlayer.LIVE, false, "Channels you pick open in the other player")
         SettingsDivider()
         SwitchRow("Auto stream failover", Opt.LIVE_RECONNECT, true, "Buffering over 7 seconds or a frozen picture switches to the channel's next link (or reloads it)")
+        SettingsDivider()
+        SwitchRow("Autoplay next episode", "auto_next", true, "A 10 second countdown when the credits start. Off: playback stops at the credits")
+        SettingsDivider()
+        SwitchRow("Ask \"Are you still watching?\"", Binge.STILL, true, "After 3 episodes in a row or 90 minutes without pressing a button")
+        SettingsDivider()
+        SwitchRow("Recommend what to watch next", Binge.RECS, true, "When a movie or a show's last episode ends, a similar title starts after 15 seconds unless you press Back")
+        SettingsDivider()
+        SwitchRow("Autoplay previews", Binge.PREVIEWS, true, "Trailers play in the Library billboard as you rest on a title")
+        SettingsDivider()
+        SwitchRow("Preview sound", Binge.PREVIEW_SOUND, false, "Previews start muted unless this is on")
         SettingsDivider()
         SwitchRow("Prefer 4K versions", DeviceCaps.PREFER_4K, true, "Plex titles with several versions play the best one this TV handles without transcoding: " + DeviceCaps.summary())
         SettingsDivider()
@@ -579,4 +594,37 @@ fun serverHint(port: Int): String {
     if (PcHub.paired && port != 8792) return "Empty: uses your paired PC"
     val host = Opt.str("game_server", "").trim().substringAfter("://").substringBefore("/").substringBefore(":")
     return if (host.isEmpty()) "Empty: uses your TV Hub server (set it above)" else "Empty: uses http://$host:$port"
+}
+
+/** App Behavior > Pop-ups: friends' messages, and phones' notifications on the TV. */
+@Composable
+fun PopupSettings() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val tv = rememberIsTv()
+    SettingsHeader("Pop-ups")
+    SettingsCard {
+        SwitchRow("Chat bubbles from friends", Friends.MSG_POPUPS, true, "A friend's message shows in the corner for a few seconds, even during a video (not in Kid Mode)")
+        SettingsDivider()
+        if (tv) {
+            SwitchRow("Notifications from phones", PhoneNotify.SHOW, true, "Messages and calls from phones with TV Hub on this Wi-Fi that turned it on",
+                note = "On the phone: TV Hub > Settings > App Behavior > Pop-ups > Send my notifications to the TV.")
+        } else {
+            SwitchRow("Send my notifications to the TV", PhoneNotify.ON, false, "Messages and calls from the apps below pop up on the TV running TV Hub on this Wi-Fi",
+                note = "Only the app and who it's from show on the TV, unless you turn on the message text. Needs notification access (the switch below asks).")
+            if (Opt.bool(PhoneNotify.ON, false)) {
+                if (!MusicApps.hasAccess(ctx)) {
+                    SettingsDivider()
+                    RowBase("Allow notification access", "TV Hub needs it to see your messages", "Turn on TV Hub in the list that opens.", { MusicApps.openAccessSettings(ctx) }) {}
+                }
+                SettingsDivider()
+                SwitchRow("Include the message text", PhoneNotify.TEXT, false, "Off: just \"WhatsApp · Mom\". Others watching the TV can read it.")
+                val chosen = PhoneNotify.chosen()
+                PhoneNotify.apps.filter { CallApps.installed(ctx, it.first) }.forEach { (pkg, name) ->
+                    SettingsDivider()
+                    val on = pkg in chosen
+                    RowBase(name, null, null, { PhoneNotify.toggle(pkg) }) { Switch(checked = on, onCheckedChange = { PhoneNotify.toggle(pkg) }) }
+                }
+            }
+        }
+    }
 }

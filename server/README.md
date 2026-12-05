@@ -10,6 +10,7 @@ game lobbies and Minecraft. The AI work (translation, dubbing, Claude) is done b
 | `web` | 8080 (TCP) | TV Hub for the web: Plex in any browser (iPhone, iPad, Mac, PC, Samsung / LG TVs). Each viewer signs in with their own Plex account |
 | `translate` | 5000 (TCP) | LibreTranslate: AI subtitle translation for TV Hub on Fire TV and other devices without Google services |
 | `dubber` | 8791 (TCP) | AI dubbing: Plex movies and shows spoken in another language as you watch |
+| `catalog` | 8792 (TCP) | Your Plex library with IDs and audio languages for every TV Hub, subtitles, and the live channel check for your own Xtream Codes / XUI panel |
 | `minecraft` | 19132 (UDP) | Minecraft Bedrock, survival, hard, PvP on (players need their own Minecraft) |
 
 ## Start it
@@ -59,6 +60,30 @@ this list instead of each device crawling Plex and saving a copy.
   more downloads a day) and `SUBDL_API_KEY` for those two.
 - In TV Hub: Settings > Network > TV Hub server, type this machine's address (e.g. `192.168.1.20:8792` or your domain).
 - First run: the list is ready in a minute or two; audio languages and Trakt IDs fill in over the next hour.
+
+## Live channel check (your own Xtream Codes / XUI panel)
+
+The `catalog` service can test every live channel on your panel and tell TV Hub apps which ones to hide until they
+work again. Set `XC_URL`, `XC_USER` and `XC_PASS` (a test line that has every bouquet) in `docker-compose.yml`.
+
+- Every channel is tested like a viewer would watch it (one connection at a time unless you raise
+  `CHECK_CONNECTIONS`), every `CHECK_DAYS` days (7; never more than 30). Channels found down are tried again every
+  `RECHECK_HOURS` (6), and come back in the apps as soon as a test finds them working.
+- Event categories (PPV, UFC, "NFL 04: …" placeholders) are never tested or hidden. Change what counts as an event
+  category with `EVENT_WORDS` (a regular expression).
+- A failing channel gets a second try before it's called down. If more than half of a full test fails, the panel or
+  the test line is the problem (connection limit, expired line): nothing changes and it tries again the next day.
+- Channels with no guide id get one from your XMLTV guide (`EPG_URL`, else the panel's `xmltv.php`) when the name
+  matches; channels with no category get the category of the same channel elsewhere in your lineup, else your
+  existing category for its country and kind ("US| SPORTS"), else the kind.
+- TV Hub apps with **Settings > Network > TV Hub server** set to this server read `/live/report` (stream ids only,
+  your panel's addresses as hashes) when the playlist loads. If your playlists use other addresses for the panel,
+  list them in `PANEL_HOSTS`. Viewers can turn it off: Settings > General > Hide channels that are down.
+- See progress at `http://your-server:8792/live/status` (add `?key=ADMIN_KEY` to list the down channels by name).
+  Start a test now: `curl -X POST "http://your-server:8792/live/check?key=ADMIN_KEY"` (`&kind=recheck` for only
+  the down ones).
+- It never looks for replacement streams anywhere else. A hidden channel comes back when its own stream works again,
+  and the apps switch to another copy of the same channel in your lineup when one fails (Playlist manager backups).
 
 ## Minecraft settings
 

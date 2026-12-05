@@ -129,14 +129,12 @@ object EventEpg {
         return try {
             for (round in 0 until 3) {
                 val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
-                    .model(AiPicks.MODEL).maxTokens(3000L)
-                    .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
-                    .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-                    .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
-                    .system("You give live updates on a sports event or show someone is watching on TV. Search the web for the latest news when the " +
+                    .forTask(AiModels.Task.EVENTS).maxTokens(6000L)
+                    .outputConfig(OutputConfig.builder().effort(AiModels.effort(AiModels.Task.EVENTS)).build())
+                    .system("Today is " + java.text.SimpleDateFormat("EEEE d MMMM yyyy, HH:mm z", java.util.Locale.US).format(java.util.Date()) + ". You give live updates on a sports event or show someone is watching on TV. Search the web for the latest news when the " +
                         "data given isn't enough. Answer in 3 to 6 short lines, newest first, like a live ticker (\"Round 5: Tyson knocks out Paul\"). " +
                         "If it hasn't started, say when it starts and the main storylines. No preamble. Answer in ${java.util.Locale.getDefault().getDisplayLanguage(java.util.Locale.ENGLISH)}.")
-                    .addTool(WebSearchTool20260209.builder().maxUses(3L).build())
+                    .addTool(WebSearchTool20260209.builder().maxUses(2L).build())
                     .messages(history)
                     .build()
                 val msg = AiPicks.client().messages().create(params)

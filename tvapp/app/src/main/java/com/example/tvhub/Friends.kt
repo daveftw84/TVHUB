@@ -6,6 +6,8 @@ import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -45,6 +47,33 @@ object Friends {
     var panel by mutableStateOf(false)
     var invited by mutableStateOf<Invited?>(null)
 
+    // ---- Private messages. Each profile is its own friend (its own id, friends and messages), so profiles on the
+    // same TV never see each other's chats. Kept on this device; the server holds a message only until it's delivered.
+    data class Msg(val mine: Boolean, val text: String, val at: Long)
+    var chats by mutableStateOf<Map<String, List<Msg>>>(emptyMap()); private set
+    var unread by mutableStateOf<Set<String>>(emptySet()); private set
+    /** The conversation open on screen (a friend id), or null. */
+    var chatWith by mutableStateOf<String?>(null)
+    const val MSG_POPUPS = "msg_popups"
+    private fun chatFile() = java.io.File(app.filesDir, "dm_$myId.json")
+    private fun loadChats() = runCatching {
+        val o = JSONObject(chatFile().readText())
+        chats = o.keys().asSequence().associateWith { k -> o.getJSONArray(k).let { a -> (0 until a.length()).map { a.getJSONObject(it) }
+            .map { Msg(it.optBoolean("m"), it.optString("t"), it.optLong("a")) } } }
+    }
+    private fun saveChats() = runCatching {
+        val o = JSONObject()
+        chats.forEach { (k, l) -> o.put(k, org.json.JSONArray(l.map { JSONObject().put("m", it.mine).put("t", it.text).put("a", it.at) })) }
+        chatFile().writeText(o.toString())
+    }
+    private fun addMsg(id: String, m: Msg) { chats = chats + (id to (chats[id].orEmpty() + m).takeLast(300)); saveChats() }
+    fun openChat(id: String) { chatWith = id; unread = unread - id }
+    fun sendMsg(id: String, text: String) {
+        val t = text.trim().take(1000); if (t.isEmpty()) return
+        if (send(JSONObject().put("type", "msg").put("id", id).put("text", t))) addMsg(id, Msg(true, t, System.currentTimeMillis()))
+        else { toast("Not connected to the friends server"); connect() }
+    }
+
     private const val ID = "friend_id"
     private const val KEY = "friend_key"
     private var socket: WebSocket? = null
@@ -65,15 +94,20 @@ object Friends {
     private fun kind(ctx: Context) = if ((ctx.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) "tv" else "phone"
 
     fun start(ctx: Context) {
+        val first = !::app.isInitialized
         app = ctx.applicationContext
+        if (first) loadChats()
         connect()
     }
+    /** What friends see: the profile's name and the device ("Dave · Living Room TV"). */
+    private fun displayName(): String = runCatching { Profiles.active?.name }.getOrNull()?.takeIf { it.isNotBlank() }
+        ?.let { "$it · ${CastHub.deviceName}" } ?: CastHub.deviceName
 
     private fun connect() {
         if (socket != null) return
         val base = OnlineRooms.server(app).ifEmpty { status = "Set your game server (Settings > App Behavior > Your TV Hub server) to use friends."; return }
         val id = myId
-        val url = base.replaceFirst("http", "ws") + "/me?id=$id&key=${enc(Opt.str(KEY, ""))}&name=${enc(CastHub.deviceName)}&app=${kind(app)}"
+        val url = base.replaceFirst("http", "ws") + "/me?id=$id&key=${enc(Opt.str(KEY, ""))}&name=${enc(displayName())}&app=${kind(app)}"
         socket = Net.client(0).newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { main.post { status = null; retry = 0; lastActivity = ""; report() ; pendingAdd?.let { send(it); pendingAdd = null } } }
             override fun onMessage(webSocket: WebSocket, text: String) { main.post { runCatching { onMessage(JSONObject(text)) } } }
@@ -112,6 +146,15 @@ object Friends {
             "invited" -> toast("Invite sent to ${m.optString("to")}")
             "error" -> { status = m.optString("text"); toast(m.optString("text")) }
             "link" -> { pendingLink?.invoke(m.optString("code"), m.optString("tok")); pendingLink = null }
+            "msg" -> {
+                val from = m.optJSONObject("from") ?: return
+                val fid = from.optString("id")
+                addMsg(fid, Msg(false, m.optString("text"), m.optLong("at", System.currentTimeMillis())))
+                if (chatWith != fid) unread = unread + fid
+                // A chat bubble in the corner, even over a playing video (never on a kids profile).
+                if (chatWith != fid && !Profiles.kids && Opt.bool(MSG_POPUPS, true)) Alerts.post("💬", from.optString("name"), m.optString("text"), seconds = 8)
+            }
+            "msgsent" -> addMsg(m.optString("to"), Msg(true, m.optString("text"), m.optLong("at")))
             "invite" -> invited = Invited(m.optJSONObject("from")?.optString("name").orEmpty(), m.optJSONObject("what") ?: JSONObject())
         }
     }
@@ -226,7 +269,10 @@ fun FriendsPanel() {
             confirmButton = { Button(onClick = { Friends.invited = null; Friends.join(ctx, what) }, modifier = Modifier.focusRing(ButtonShape)) { Text("Join") } },
             dismissButton = { TextButton(onClick = { Friends.invited = null }, modifier = Modifier.focusRing(ButtonShape)) { Text("Not now") } })
     }
+    Friends.chatWith?.let { ChatDialog(it) }
     if (!Friends.panel) return
+    var calls by remember { mutableStateOf(false) }
+    if (calls) VideoCallsDialog { calls = false }
     var codeIn by remember { mutableStateOf("") }
     var near by remember { mutableStateOf<List<Friends.Person>?>(null) }
     var games by remember { mutableStateOf<List<Friends.Person>?>(null) }
@@ -247,7 +293,7 @@ fun FriendsPanel() {
     }
     AlertDialog(
         onDismissRequest = { Friends.panel = false },
-        title = { Text("Friends") },
+        title = { Text(Profiles.active?.name?.let { Ui.tr("{0}'s friends").replace("{0}", it) } ?: Ui.tr("Friends")) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 Friends.status?.let { Text(Ui.tr(it), color = Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall) }
@@ -256,6 +302,7 @@ fun FriendsPanel() {
                         Text("Your friend code", style = MaterialTheme.typography.labelMedium)
                         Text(Friends.code ?: "…", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                         TextButton(onClick = { Friends.shareInvite(ctx) }, modifier = Modifier.focusRing(ButtonShape)) { Text("📨 Invite: QR, WhatsApp, Telegram, Discord…") }
+                        TextButton(onClick = { calls = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("📞 Video calls (Meet, Zoom, WhatsApp, FaceTime links…)") }
                     }
                     Friends.code?.let { c -> Image(remember(c) { SetupServer.qr(Invite.link(ctx, "friend", mapOf("code" to c)), 220) }, "QR", Modifier.size(96.dp)) }
                 }
@@ -286,6 +333,7 @@ fun FriendsPanel() {
                                 TextButton(onClick = { Friends.join(ctx, a) }, modifier = Modifier.focusRing(ButtonShape)) { Text("Join") }
                             if (f.online && Party.active) TextButton(onClick = { Friends.inviteToParty(f.id) }, modifier = Modifier.focusRing(ButtonShape)) { Text("Invite to party") }
                             if (f.online && OnlineRooms.hostedId != null) TextButton(onClick = { Friends.inviteToGame(f.id) }, modifier = Modifier.focusRing(ButtonShape)) { Text("Invite to my game") }
+                            TextButton(onClick = { Friends.openChat(f.id) }, modifier = Modifier.focusRing(ButtonShape)) { Text(if (f.id in Friends.unread) "💬 Message •" else "💬 Message") }
                             TextButton(onClick = { Friends.remove(f.id) }, modifier = Modifier.focusRing(ButtonShape)) { Text("Remove") }
                         }
                     }
@@ -301,5 +349,44 @@ fun FriendsPanel() {
             }
         },
         confirmButton = { Button(onClick = { Friends.panel = false }, modifier = Modifier.focusRing(ButtonShape)) { Text("Close") } },
+    )
+}
+
+/** A private chat with one friend: newest at the bottom, quick replies for the remote, and a text box. */
+@Composable
+fun ChatDialog(id: String) {
+    val f = Friends.friends.firstOrNull { it.id == id }
+    val msgs = Friends.chats[id].orEmpty().takeLast(40)
+    var text by remember(id) { mutableStateOf("") }
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    LaunchedEffect(msgs.size) { scroll.scrollTo(scroll.maxValue) }
+    AlertDialog(
+        onDismissRequest = { Friends.chatWith = null },
+        title = { Text("💬 " + (f?.name ?: Ui.tr("Friend")) + if (f?.online == true) " 🟢" else "") },
+        text = {
+            Column {
+                Column(Modifier.heightIn(max = 300.dp).fillMaxWidth().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (msgs.isEmpty()) Text(Ui.tr("Only you two can read these messages."), style = MaterialTheme.typography.bodySmall, color = Color(0xFF9E9E9E))
+                    msgs.forEach { m ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.mine) Arrangement.End else Arrangement.Start) {
+                            androidx.compose.material3.Text(m.text, color = if (m.mine) Color.White else Color(0xFFEEEEEE),   // as typed (never translated)
+                                modifier = Modifier.widthIn(max = 320.dp).background(if (m.mine) Color(0xFF2F6BFF) else Color(0xFF3A3F4B),
+                                    androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp))
+                        }
+                    }
+                }
+                // Quick replies: one press with the remote.
+                Row(Modifier.padding(top = 8.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("👍", "😂", "❤️", Ui.tr("On my way"), Ui.tr("Watching now"), Ui.tr("Join my party?"), Ui.tr("Talk later")).forEach { q ->
+                        AssistChip(onClick = { Friends.sendMsg(id, q) }, label = { Text(q) }, modifier = Modifier.focusRing(ButtonShape))
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(text, { text = it.take(1000) }, singleLine = true, label = { Text(Ui.tr("Message")) }, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { Friends.sendMsg(id, text); text = "" }, enabled = text.isNotBlank(), modifier = Modifier.focusRing(ButtonShape)) { Text(Ui.tr("Send")) }
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { Friends.chatWith = null }, modifier = Modifier.focusRing(ButtonShape)) { Text(Ui.tr("Close")) } },
     )
 }

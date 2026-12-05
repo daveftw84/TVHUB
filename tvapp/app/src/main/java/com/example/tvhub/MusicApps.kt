@@ -91,7 +91,7 @@ object MusicApps {
     }
 }
 
-/** Only here so TV Hub may read other apps' media sessions once you allow notification access. */
+/** Lets TV Hub read other apps' media sessions once you allow notification access, and pass your phone's messages to the TV. */
 class MediaListener : NotificationListenerService() {
     // Also tells Trakt what you watch in Netflix, Hulu, Prime Video and the other streaming apps (Settings > Trakt).
     private var worker: java.util.concurrent.ScheduledExecutorService? = null
@@ -103,4 +103,8 @@ class MediaListener : NotificationListenerService() {
         }
     }
     override fun onListenerDisconnected() { worker?.shutdownNow(); worker = null; super.onListenerDisconnected() }
+    // Phone: your messages and calls on the TV, when you turn it on (Settings > App Behavior > Pop-ups).
+    override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification) {
+        runCatching { PhoneNotify.posted(applicationContext, sbn) }
+    }
 }

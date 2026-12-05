@@ -7,8 +7,12 @@
 //    list never goes to anyone without access. Playing still uses each person's own Plex sign-in.
 // 3. Finds subtitles for any movie or episode across OpenSubtitles, SubDL, YIFY Subtitles and Addic7ed.
 //
-// Environment: PLEX_URL, PLEX_TOKEN (required); TRAKT_CLIENT_ID, OPENSUBTITLES_API_KEY,
-// OPENSUBTITLES_USER / OPENSUBTITLES_PASS, SUBDL_API_KEY (optional); PORT (8792), DATA (/data), REFRESH_MIN (30).
+// 4. Optionally tests your own Xtream Codes / XUI panel's live channels and tells TV Hub apps which ones to hide
+//    until they work again (livecheck.js).
+//
+// Environment: PLEX_URL, PLEX_TOKEN (for the catalog); TRAKT_CLIENT_ID, OPENSUBTITLES_API_KEY,
+// OPENSUBTITLES_USER / OPENSUBTITLES_PASS, SUBDL_API_KEY (optional); PORT (8792), DATA (/data), REFRESH_MIN (30);
+// XC_URL, XC_USER, XC_PASS and the other live check settings (see livecheck.js).
 
 const http = require('http');
 const fs = require('fs');
@@ -44,6 +48,8 @@ function save() {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(new Date().toISOString(), ...a);
+// Live channel check for your own Xtream Codes / XUI panel (livecheck.js; on when XC_URL, XC_USER and XC_PASS are set).
+const liveCheck = require('./livecheck')({ DATA, log });
 
 // ---------------------------------------------------------------- Plex
 
@@ -334,6 +340,7 @@ function send(req, res, status, body, type = 'application/json; charset=utf-8') 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   if (req.method === 'OPTIONS') return send(req, res, 204, '');
+  if (liveCheck(req, res, u, send)) return;   // /live/…: stream ids only, for TV Hub apps on your panel
   if (u.pathname === '/health') return send(req, res, 200, { ok: true, titles: Object.keys(db.items).length, stamp: db.stamp, providers: { opensubtitles: !!OS_KEY, subdl: !!SUBDL_KEY, yify: true, addic7ed: true } });
   const token = req.headers['x-plex-token'] || u.searchParams.get('token');
   if (!(await hasAccess(token))) return send(req, res, 401, { error: 'Sign in with a Plex account that has access to this server.' });

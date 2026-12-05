@@ -88,10 +88,14 @@ fun RecordingsScreen() {
 }
 
 @Composable
-fun SimplePlayer(uri: Uri) {
+fun SimplePlayer(uri: Uri, headers: Map<String, String> = emptyMap(), ua: String? = null) {
     val context = LocalContext.current
     val player = remember {
-        ExoPlayer.Builder(context).build().also { RingDoor.track(it) }.apply {
+        val b = ExoPlayer.Builder(context)
+        // Web videos: sent with the page's Referer and the browser's user agent, like the page itself asks for them.
+        if (headers.isNotEmpty() || ua != null) b.setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+            androidx.media3.datasource.DefaultDataSource.Factory(context, Net.dataSource(ua ?: USER_AGENT).setDefaultRequestProperties(headers))))
+        b.build().also { RingDoor.track(it); VoiceControl.track(it) }.apply {
             setMediaItem(MediaItem.fromUri(uri))
             prepare()
             playWhenReady = true

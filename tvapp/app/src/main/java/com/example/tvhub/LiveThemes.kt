@@ -58,8 +58,8 @@ object LiveThemes {
         runCatching { JSONObject(Opt.str(AI_CACHE, "{}")) }.getOrNull()?.takeIf { System.currentTimeMillis() - it.optLong("at") < 3 * 3_600_000L }?.let { return parse(it) }
         return runCatching {
             val date = java.text.SimpleDateFormat("EEEE d MMMM yyyy", java.util.Locale.US).format(java.util.Date())
-            val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE).model(AiPicks.MODEL).maxTokens(3000L)
-                .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).format(JsonOutputFormat.builder().schema(schema).build()).build())
+            val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE).forTask(AiModels.Task.THEMES).maxTokens(6000L)
+                .outputConfig(OutputConfig.builder().effort(AiModels.effort(AiModels.Task.THEMES)).format(JsonOutputFormat.builder().schema(schema).build()).build())
                 .system("Today is $date. From this TV guide sample (channel | on now | next), find up to 6 timely themes many channels share today: " +
                     "big events (Olympics, an election night, a royal wedding, a launch), breaking stories, holidays and seasons, a sport's big day, " +
                     "marathons of one franchise. Name each like a TV category starting with one emoji (\"🗳 2026 Election Results\"). keywords: 3-12 " +

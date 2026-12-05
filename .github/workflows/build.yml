@@ -28,6 +28,21 @@ jobs:
           python3 tools/settings_catalog.py
           python3 tools/ui_strings.py
 
+      # Menus ship pre-translated: new English text is translated once here (Claude Haiku, a few cents), never on TVs.
+      # Runs only when the repository has an ANTHROPIC_API_KEY secret (Settings > Secrets and variables > Actions).
+      - name: Pre-translate new menu text
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            pip install -q anthropic && python3 tools/bake_ui_es.py || true
+            if [ "$GITHUB_REF" = "refs/heads/main" ] && ! git diff --quiet -- tvapp/app/src/main/assets/ui_es.json; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git commit -qm "Pre-translated new menu text" -- tvapp/app/src/main/assets/ui_es.json && (git pull -q --rebase && git push -q) || true
+            fi
+          fi
+
       - name: Build debug APK
         working-directory: tvapp
         run: gradle assembleDebug --stacktrace

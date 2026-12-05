@@ -8,7 +8,7 @@
 //   GET  /play?room=ID     the browser controller
 //   WS   /party?...        watch parties (up to 3 people): what's playing, play/pause/seek, chat and reactions
 //   GET  /i?...            an invite page (party, game room, RomM or friend) that opens TV Hub, or says how to get it
-//   WS   /me?id&key&name   friends: friend codes, requests, invites and what friends are watching or playing
+//   WS   /me?id&key&name   friends: friend codes, requests, invites, private messages and what friends are watching or playing
 const http = require("http");
 const crypto = require("crypto");
 const fs = require("fs");
@@ -268,6 +268,8 @@ function onMe(ws, q) {
   online.set(id, o);
   saveUsers();
   ws.send(JSON.stringify(snapshot(id)));
+  // Messages that arrived while every one of this person's TV Hubs was off.
+  if (u.inbox && u.inbox.length) { for (const x of u.inbox) ws.send(JSON.stringify(x)); u.inbox = []; saveUsers(); }
   if (!wasOnline) toFriends(id, { type: "presence", id, name: u.name, online: true, activity: o.activity, app: o.app });
   const err = text => ws.send(JSON.stringify({ type: "error", text }));
   ws.on("message", data => {
@@ -301,6 +303,14 @@ function onMe(ws, q) {
     } else if (m.type === "remove" && users[m.id]) {
       u.friends = u.friends.filter(f => f !== m.id); users[m.id].friends = users[m.id].friends.filter(f => f !== id); saveUsers();
       ws.send(JSON.stringify({ type: "removed", id: m.id })); push(m.id, { type: "removed", id });
+    } else if (m.type === "msg" && users[m.id] && typeof m.text === "string" && m.text.trim()) {
+      // Private messages: only between friends; kept here only until the other side is online (200 at most).
+      if (!u.friends.includes(m.id)) return err("You can only message friends.");
+      const msg = { type: "msg", from: { id, name: u.name }, text: m.text.slice(0, 1000), at: Date.now() };
+      if (online.has(m.id)) push(m.id, msg);
+      else { const t = users[m.id]; (t.inbox = t.inbox || []).push(msg); if (t.inbox.length > 200) t.inbox.shift(); saveUsers(); }
+      // Your other TV Hubs (same profile) see what you sent too.
+      for (const w of o.sockets) if (w !== ws && w.readyState === 1) w.send(JSON.stringify({ type: "msgsent", to: m.id, text: msg.text, at: msg.at }));
     } else if (m.type === "invite" && users[m.id]) {
       if (!u.friends.includes(m.id)) return err("You can only invite friends this way.");
       if (!online.has(m.id)) return err(users[m.id].name + " isn't online. Send the invite by message instead.");

@@ -1,5 +1,19 @@
 [
  {
+  "section": "AI models",
+  "title": "Effort for all features",
+  "kind": "choice",
+  "key": "ai_effort_all",
+  "default": "auto",
+  "choices": {
+   "auto": "Default for each feature",
+   "low": "Low (fastest, cheapest)",
+   "medium": "Medium",
+   "high": "High (slower, more thorough)"
+  },
+  "note": "Effort is how long Claude thinks before answering. Thinking is billed like the answer, so lower is cheaper."
+ },
+ {
   "section": "Kid Mode",
   "title": "Age level",
   "kind": "choice",
@@ -162,6 +176,14 @@
  },
  {
   "section": "Playlists",
+  "title": "Hide channels that are down",
+  "kind": "switch",
+  "key": "live_hide_down",
+  "default": "true",
+  "note": "When your TV Hub server tests your own panel's channels (weekly, and the broken ones every few hours), channels that don't work are left out until a test finds them working again. Event categories are never hidden. It also fills in missing guide links and categories. Applies the next time the playlist loads."
+ },
+ {
+  "section": "Playlists",
   "title": "Set EPG offset",
   "kind": "choice",
   "key": "epg_offset_s",
@@ -295,6 +317,14 @@
    "es": "Español"
   },
   "note": "Menus, settings and messages in Spanish. Titles, channel names and descriptions stay as your sources send them."
+ },
+ {
+  "section": "App",
+  "title": "AI for untranslated menu text",
+  "kind": "switch",
+  "key": "ui_ai",
+  "default": "false",
+  "subtitle": "Menus come translated in the app; this only covers text added since (uses your AI key, Haiku)"
  },
  {
   "section": "App",
@@ -475,6 +505,46 @@
   "key": "live_reconnect",
   "default": "true",
   "subtitle": "Buffering over 7 seconds or a frozen picture switches to the channel's next link (or reloads it)"
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Autoplay next episode",
+  "kind": "switch",
+  "key": "auto_next",
+  "default": "true",
+  "subtitle": "A 10 second countdown when the credits start. Off: playback stops at the credits"
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Ask \"Are you still watching?\"",
+  "kind": "switch",
+  "key": "still_watching",
+  "default": "true",
+  "subtitle": "After 3 episodes in a row or 90 minutes without pressing a button"
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Recommend what to watch next",
+  "kind": "switch",
+  "key": "postplay_recs",
+  "default": "true",
+  "subtitle": "When a movie or a show's last episode ends, a similar title starts after 15 seconds unless you press Back"
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Autoplay previews",
+  "kind": "switch",
+  "key": "autoplay_previews",
+  "default": "true",
+  "subtitle": "Trailers play in the Library billboard as you rest on a title"
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Preview sound",
+  "kind": "switch",
+  "key": "preview_sound",
+  "default": "false",
+  "subtitle": "Previews start muted unless this is on"
  },
  {
   "section": "Player Behavior",
@@ -769,6 +839,40 @@
    "close": "Close screen",
    "none": "Nothing"
   }
+ },
+ {
+  "section": "Pop-ups",
+  "title": "Chat bubbles from friends",
+  "kind": "switch",
+  "key": "msg_popups",
+  "default": "true",
+  "subtitle": "A friend's message shows in the corner for a few seconds, even during a video (not in Kid Mode)"
+ },
+ {
+  "section": "Pop-ups",
+  "title": "Notifications from phones",
+  "kind": "switch",
+  "key": "notify_show",
+  "default": "true",
+  "subtitle": "Messages and calls from phones with TV Hub on this Wi-Fi that turned it on",
+  "note": "On the phone: TV Hub > Settings > App Behavior > Pop-ups > Send my notifications to the TV."
+ },
+ {
+  "section": "Pop-ups",
+  "title": "Send my notifications to the TV",
+  "kind": "switch",
+  "key": "notify_tv",
+  "default": "false",
+  "subtitle": "Messages and calls from the apps below pop up on the TV running TV Hub on this Wi-Fi",
+  "note": "Only the app and who it's from show on the TV, unless you turn on the message text. Needs notification access (the switch below asks)."
+ },
+ {
+  "section": "Pop-ups",
+  "title": "Include the message text",
+  "kind": "switch",
+  "key": "notify_tv_text",
+  "default": "false",
+  "subtitle": "Off: just \"WhatsApp · Mom\". Others watching the TV can read it."
  },
  {
   "section": "Updates",

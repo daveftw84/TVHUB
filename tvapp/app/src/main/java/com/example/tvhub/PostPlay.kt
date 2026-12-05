@@ -1,0 +1,170 @@
+package com.example.tvhub
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+
+/**
+ * Binge control, like the big streaming apps: the next episode starts after a countdown, and after 3 episodes in a
+ * row (or 90 minutes) with no button pressed it asks "Are you still watching?" instead of playing on.
+ */
+object Binge {
+    const val STILL = "still_watching"
+    const val RECS = "postplay_recs"
+    const val PREVIEWS = "autoplay_previews"
+    const val PREVIEW_SOUND = "preview_sound"
+
+    @Volatile var lastInput = System.currentTimeMillis()
+    @Volatile var autoCount = 0
+
+    /** Any remote button or touch (MainActivity calls this). */
+    fun input() { lastInput = System.currentTimeMillis(); autoCount = 0 }
+    fun shouldAsk(): Boolean = Opt.bool(STILL, true) && (autoCount >= 3 || System.currentTimeMillis() - lastInput > 90 * 60_000L)
+}
+
+enum class PostMode { NEXT, RECOMMEND, STILL }
+
+/**
+ * The end-of-video card: next episode with a 10 s countdown, a recommendation after a movie (15 s), or the
+ * "Are you still watching?" check. The video shrinks into the corner while it shows (the caller does that).
+ * [onGo] gets true when the countdown ran out by itself.
+ */
+@Composable
+fun PostPlayCard(vm: PlexViewModel, mode: PostMode, media: PlexItem, next: PlexItem?, rec: PlexItem?,
+                 onGo: (auto: Boolean) -> Unit, onCredits: () -> Unit, onBrowse: () -> Unit) {
+    val total = when (mode) { PostMode.NEXT -> 10; PostMode.RECOMMEND -> 15; PostMode.STILL -> 0 }
+    var left by remember(mode) { mutableIntStateOf(total) }
+    LaunchedEffect(mode) {
+        if (total == 0) return@LaunchedEffect
+        while (left > 0) { delay(1000); left-- }
+        onGo(true)
+    }
+    val go = remember { FocusRequester() }
+    LaunchedEffect(mode) { runCatching { go.requestFocus() } }
+    BackHandler { if (mode == PostMode.STILL) onBrowse() else onCredits() }
+    val item = if (mode == PostMode.RECOMMEND) rec else next
+    val shape = RoundedCornerShape(14.dp)
+    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF2000000), Color(0xCC000000), Color(0x33000000))))) {
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 48.dp, end = 24.dp).widthIn(max = 560.dp)) {
+            Text(when (mode) {
+                PostMode.NEXT -> Ui.tr("Next episode")
+                PostMode.RECOMMEND -> Ui.tr("Because you watched {0}").replace("{0}", media.showTitle ?: media.title)
+                PostMode.STILL -> Ui.tr("Are you still watching?")
+            }, color = Color(0xFFBBBBBB), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            if (item != null) {
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.width(360.dp).aspectRatio(16f / 9f).clip(shape).background(Color(0xFF222222))) {
+                    val img = if (item.type == "episode") vm.landscape(item, 720) else vm.backdrop(item)
+                    img?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                    if (total > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Color(0x55FFFFFF))) {
+                        val f by animateFloatAsState((total - left).toFloat() / total, tween(950), label = "count")
+                        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Color(0xFFE50914)))
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(if (item.type == "episode") (item.showTitle ?: "") else item.title, color = Color.White, fontSize = 26.sp,
+                    fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val sub = if (item.type == "episode") "S${item.season} · E${item.index}  ${item.title}"
+                    else listOfNotNull(item.year.takeIf { it > 0 }?.toString(), item.contentRating, item.genres.take(2).joinToString(" • ").ifEmpty { null }).joinToString("  ·  ")
+                if (sub.isNotBlank()) Text(sub, color = Color(0xFFDDDDDD), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                item.summary?.let { Text(it, color = Color(0xFFAAAAAA), fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) }
+            } else if (mode == PostMode.STILL) {
+                Text(media.showTitle ?: media.title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 6.dp))
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CardButton(when (mode) {
+                    PostMode.NEXT -> if (left > 0) Ui.tr("▶  Next episode in {0}").replace("{0}", "$left") else Ui.tr("▶  Play now")
+                    PostMode.RECOMMEND -> if (left > 0) Ui.tr("▶  Play in {0}").replace("{0}", "$left") else Ui.tr("▶  Play")
+                    PostMode.STILL -> Ui.tr("Continue watching")
+                }, primary = true, modifier = Modifier.focusRequester(go)) { onGo(false) }
+                if (mode != PostMode.STILL) CardButton(Ui.tr("Watch credits")) { onCredits() }
+                CardButton(Ui.tr("Back to browse")) { onBrowse() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CardButton(label: String, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    Text(label, color = if (primary) Color.Black else Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+        modifier = modifier.focusRing(shape, 1.06f).clip(shape).background(if (primary) Color.White else Color(0x99505050))
+            .clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp))
+}
+
+/**
+ * Autoplay previews: the title you rest on in the Library home plays its trailer, muted, in the billboard.
+ * [focus] is called by the cards; the billboard waits a moment so passing over titles doesn't start videos.
+ */
+object Previews {
+    var focused by mutableStateOf<PlexItem?>(null); private set
+    private val trailers = HashMap<String, String?>()
+    fun focus(i: PlexItem?) { if (i != null) focused = i }
+    fun clear() { focused = null }
+    val on: Boolean get() = Opt.bool(Binge.PREVIEWS, true)
+
+    /** The title's trailer on your Plex server (Plex extras), cached. Blocking. */
+    fun trailer(vm: PlexViewModel, i: PlexItem): String? {
+        val key = (if (i.type == "episode" || i.type == "season") i.showKey else i.ratingKey) ?: return null
+        synchronized(trailers) { if (trailers.containsKey(key)) return trailers[key] }
+        val s = vm.server ?: return null
+        val extras = runCatching { PlexApi.extras(s, vm.clientId, key) }.getOrDefault(emptyList())
+        val t = extras.firstOrNull { it.title.contains("trailer", true) } ?: extras.firstOrNull()
+        val url = t?.partKey?.let { if (it.startsWith("http")) it else PlexApi.streamUrl(s, it) }
+        synchronized(trailers) { trailers[key] = url }
+        return url
+    }
+}
+
+/** A muted video behind the billboard; fades in once it really plays. */
+@Composable
+fun PreviewVideo(url: String, modifier: Modifier = Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var shown by remember(url) { mutableStateOf(false) }
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = "preview")
+    val player = remember(url) {
+        ExoPlayer.Builder(ctx).setMediaSourceFactory(Net.mediaSources(ctx)).build().apply {
+            setMediaItem(MediaItem.fromUri(url))
+            volume = if (Opt.bool(Binge.PREVIEW_SOUND, false)) 0.6f else 0f
+            repeatMode = Player.REPEAT_MODE_OFF
+            addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) shown = true }
+                override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) shown = false }
+            })
+            prepare(); playWhenReady = true
+        }
+    }
+    DisposableEffect(player) { onDispose { player.release() } }
+    AndroidView(factory = { c -> PlayerView(c).apply {
+        useController = false; this.player = player; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        isFocusable = false; isFocusableInTouchMode = false
+    } }, modifier = modifier.alpha(alpha))
+}

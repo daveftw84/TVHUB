@@ -323,20 +323,51 @@ can watch in a browser** at `http://<device>/app` (a QR code is shown):
 - **Live TV in any browser**, with channels re-packaged so browsers can play them.
 - The **server bundle** also has a web version for outside your home, where each viewer signs in with their own Plex.
 
+## Binge like the big streaming apps
+
+- **Autoplay next episode** with a 10-second countdown card while the video shrinks into the corner ("Watch credits"
+  keeps watching). After 3 episodes in a row or 90 minutes without a button press it asks **"Are you still watching?"**
+  instead.
+- **What to watch next**: after a movie or a show's last episode, an unwatched title from Plex's related titles
+  starts after 15 seconds unless you press Back.
+- **Autoplay previews**: rest on a title in the Library home and its trailer plays (muted) in the billboard.
+- Each one has a switch in Settings › Player Behavior.
+
+## Messages, calls and voice
+
+- **Private messages** with friends (each profile has its own friends and chats), shown as **chat bubbles** in the
+  corner even during a video. Messages wait on the lobby until your friend comes online.
+- **Video calls**: Google Meet, Zoom, WhatsApp, Messenger, Teams, Discord, Telegram, Signal and more from Friends, or
+  join any call link (FaceTime links open in the browser). TVs need a USB webcam.
+- **Your phone's notifications on the TV**: pick apps (WhatsApp, Messages, calls…) on the phone; the TV shows who
+  it's from (and the text, if you allow it).
+- **"Hey Google" and Alexa**: pause, resume and skip in any TV Hub video; "Hey Google, play ESPN on TV Hub" where the
+  Assistant passes requests to apps.
+- **Picture-in-picture for every video**, including web and add-on videos.
+- **Stream finder** in the web browser: it spots the video a page plays and offers Play full screen and Save.
+
 ## Stream failover, 4K and pop-ups
 
 - **Auto failover** (on by default): a live channel that buffers over 7 s or freezes switches to its next link
   (merged duplicates) or reloads; links that failed today are tried last.
+- **Down channels hidden** when your own TV Hub server tests your own Xtream Codes / XUI panel: weekly (never more
+  than a month), broken ones every 6 hours, never event categories; they come back once they work. Missing guide links
+  and categories are filled in.
 - **Plex never transcodes**: files play directly, and when a title has several versions the best one this TV can
   show is picked (4K only on 4K screens, Dolby Vision only where supported). Settings › Player Behavior shows what
   the TV supports.
 - **Corner pop-ups**: the doorbell camera as a small corner picture (no pause), and score alerts for your teams.
 - **Prompt caching** on every Claude request (Android and the PC hub).
+- **The right model for each AI feature**: Haiku 5.5 for sorting and translating, Sonnet 5.5 for the assistant and
+  anything that searches the web, Opus 5.5 only for the kids safety check; changeable per feature (Settings › App
+  Behavior › AI models). Menus come pre-translated, so they need no AI. The PC hub shows the month's AI spending and
+  can stop at a cap.
 
 ## Server bundle
 
 `server/docker-compose.yml` runs the online pieces on any Linux box: the game/party/friends **lobby** (8790), the
-**web app** (8080), the **Plex catalog** with IDs, audio languages and subtitles (8792), **Minecraft Bedrock**
+**web app** (8080), the **Plex catalog** with IDs, audio languages and subtitles, plus the **live channel check** for
+your own panel (8792), **Minecraft Bedrock**
 (19132/udp) and, optionally, LibreTranslate and the AI dubber. See [server/README.md](server/README.md).
 
 ## Apps and launcher

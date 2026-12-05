@@ -136,7 +136,7 @@ object Assistant {
             tool("apps", "Android apps and games installed on this device: list them (optionally only games), open one by name, or show the All apps / Games screen.",
                 mapOf("action" to prop("string", "What to do", mapOf("enum" to listOf("list", "list_games", "open", "show_all", "show_games"))),
                     "name" to prop("string", "App name, for open")), listOf("action")),
-            tool("open_web", "Open a web page (or search words) in TV Hub's web browser.", mapOf("url" to prop("string", "Link or search words")), listOf("url")),
+            tool("open_web", "Open a web page (or search words) in TV Hub's web browser. It spots the videos and live streams a page plays and offers Play full screen and Save, so use it when the user wants to watch a video from a site.", mapOf("url" to prop("string", "Link or search words")), listOf("url")),
             tool("addon_streams", "Find streams for a movie or episode in the user's Stremio add-ons (by IMDb id) and open the page listing them.",
                 mapOf("title" to prop("string", "Movie or show title"), "imdb" to prop("string", "IMDb id like tt0111161 (optional; found from the title otherwise)"),
                     "type" to prop("string", "movie or series", mapOf("enum" to listOf("movie", "series")))), listOf("title")),
@@ -173,15 +173,13 @@ object Assistant {
         try {
             for (round in 0 until 12) {
                 val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
-                    .model(AiPicks.MODEL)
+                    .forTask(AiModels.Task.ASSISTANT)
                     .maxTokens(16000L)
-                    .systemOfTextBlockParams(listOf(TextBlockParam.builder().text(SYSTEM + "\n\n" + knowledge)
+                    .systemOfTextBlockParams(listOf(TextBlockParam.builder().text("Today is " + java.text.SimpleDateFormat("EEEE d MMMM yyyy", java.util.Locale.US).format(java.util.Date()) + ". " + SYSTEM + "\n\n" + knowledge)
                         .cacheControl(CacheControlEphemeral.builder().build()).build()))
-                    .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
-                    .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-                    .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
+                    .outputConfig(OutputConfig.builder().effort(AiModels.effort(AiModels.Task.ASSISTANT)).build())
                     .apply { tools.forEach { addTool(it) } }
-                    .addTool(WebSearchTool20260209.builder().maxUses(5L).build())
+                    .addTool(WebSearchTool20260209.builder().maxUses(3L).build())
                     .messages(history)
                     .build()
                 val msg = withContext(Dispatchers.IO) { client().messages().create(params) }

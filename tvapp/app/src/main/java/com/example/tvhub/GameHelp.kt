@@ -54,10 +54,8 @@ object GameHelp {
         return try {
             for (round in 0 until 4) {
                 val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
-                    .model(AiPicks.MODEL).maxTokens(8000L)
-                    .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
-                    .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-                    .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
+                    .forTask(AiModels.Task.GAME_HELP).maxTokens(8000L)
+                    .outputConfig(OutputConfig.builder().effort(AiModels.effort(AiModels.Task.GAME_HELP)).build())
                     .system("You help someone playing \"$game\" on $system (an emulator on a TV, played with a game controller). Look at the screenshot " +
                         "to work out where they are (area, level, menu, boss) and answer exactly what they asked: where to go next, how to get past this " +
                         "part, what an item does, which button does what. Search the web for a walkthrough when you aren't sure. Short, step by step, " +

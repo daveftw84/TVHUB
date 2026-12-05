@@ -217,6 +217,11 @@ object CastHub {
                 json(out, JSONObject().put("ok", true))
             }
             r.path.startsWith("/room/") -> room(r, out)
+            // A message or call on a phone with TV Hub (PhoneNotify): a corner pop-up.
+            r.path == "/notify" && r.method == "POST" -> {
+                runCatching { JSONObject(r.body) }.getOrNull()?.let { o -> main.post { PhoneNotify.show(o) } }
+                json(out, JSONObject().put("ok", true))
+            }
             // Voice from a watch (via the phone): find it and play it.
             r.path == "/voice" && r.method == "POST" -> {
                 val q = runCatching { JSONObject(r.body).optString("q") }.getOrDefault("").trim()
@@ -292,7 +297,7 @@ object CastHub {
     }
 
     fun playCast(url: String, title: String, startMs: Long = 0) {
-        val p = castPlayer ?: ExoPlayer.Builder(app).build().also { castPlayer = it; RingDoor.track(it) }
+        val p = castPlayer ?: ExoPlayer.Builder(app).build().also { castPlayer = it; RingDoor.track(it); VoiceControl.track(it) }
         p.setMediaItem(MediaItem.Builder().setUri(url).setMediaMetadata(MediaMetadata.Builder().setTitle(title).build()).build())
         p.prepare()
         if (startMs > 0) p.seekTo(startMs)

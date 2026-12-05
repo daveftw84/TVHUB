@@ -338,6 +338,12 @@ fun GeneralSettings(live: LiveViewModel) {
         SwitchRow("Also refresh the whole list every hour", LiveViewModel.HOURLY, false, "On the hour: new and removed channels too") {
             live.startHourly()
         }
+        if (HubServer.configured) {
+            SettingsDivider()
+            SwitchRow("Hide channels that are down", LiveCheck.HIDE, true,
+                if (LiveCheck.hidden > 0) "${LiveCheck.hidden} hidden now, until your TV Hub server finds them working" else "Your TV Hub server tests your panel's channels",
+                note = "When your TV Hub server tests your own panel's channels (weekly, and the broken ones every few hours), channels that don't work are left out until a test finds them working again. Event categories are never hidden. It also fills in missing guide links and categories. Applies the next time the playlist loads.")
+        }
         SettingsDivider()
         ChoiceRow("Set EPG offset", "epg_offset_s", "0", (-12..12).map { h -> h.toString() to if (h == 0) "None" else (if (h > 0) "+$h" else "$h") + " hours" }) {
             Opt.set("epg_offset", it.toInt())

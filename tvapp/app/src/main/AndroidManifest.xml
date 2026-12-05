@@ -107,6 +107,16 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="tvhub" />
             </intent-filter>
+            <!-- Voice: "Hey Google, play ESPN on TV Hub", "search for Dune on TV Hub" (VoiceControl.kt) -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEARCH" />
+                <action android:name="com.google.android.gms.actions.SEARCH_ACTION" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
         <activity
             android:name=".CrashActivity"
@@ -125,6 +135,8 @@
         <activity
             android:name=".VideoActivity"
             android:exported="false"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
             android:theme="@style/Theme.TvHub"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />
         <activity

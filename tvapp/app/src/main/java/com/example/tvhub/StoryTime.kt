@@ -91,10 +91,8 @@ object KidsAi {
         val user = if (!ending) "Write the first 4 pages of a story about: $topic. Then give 2 short choices for what happens next (a few words each), in choices."
             else "The story so far:\n" + book!!.pages.joinToString("\n") { it.text } + "\n\nThe child chose: $choice. Write the last 3 pages with a happy ending. Same title. choices is empty."
         val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
-            .model(AiPicks.MODEL).maxTokens(24000L)
-            .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).format(JsonOutputFormat.builder().schema(schema(true)).build()).build())
-            .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-            .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
+            .forTask(AiModels.Task.STORY).maxTokens(24000L)
+            .outputConfig(OutputConfig.builder().effort(AiModels.effort(AiModels.Task.STORY)).format(JsonOutputFormat.builder().schema(schema(true)).build()).build())
             .system(system).addUserMessage(user).build()
         val msg = AiPicks.client().messages().create(params)
         val o = JSONObject(msg.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString(""))
@@ -119,10 +117,8 @@ object KidsAi {
     /** A kid-safe answer to any question (blocking). */
     fun answer(q: String): String {
         val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
-            .model(AiPicks.MODEL).maxTokens(1500L)
-            .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
-            .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-            .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
+            .forTask(AiModels.Task.KIDS_ASK).maxTokens(4000L)
+            .outputConfig(OutputConfig.builder().effort(AiModels.effort(AiModels.Task.KIDS_ASK)).build())
             .system("You answer questions from a young child (about 4 to 10) watching TV. Be warm, curious and encouraging. Answer in 2 to 5 short " +
                 "sentences they can understand, with a fun fact or a tiny experiment when it fits; true and accurate. For grown-up, scary or unsafe " +
                 "topics, give a gentle, age-appropriate answer and suggest asking a grown-up. Never ask for personal information. No links. " +
