@@ -349,6 +349,9 @@ can watch in a browser** at `http://<device>/app` (a QR code is shown):
 
 ## Stream failover, 4K and pop-ups
 
+- **Auto-tune playback** (on by default): the first run on a device measures your internet and sets the best buffer
+  size for that device by itself — no AI key needed. "Re-tune now" and a manual buffer control are in Settings › Media
+  Player.
 - **Auto failover** (on by default): a live channel that buffers over 7 s or freezes switches to its next link
   (merged duplicates) or reloads; links that failed today are tried last.
 - **Down channels hidden** when your own TV Hub server tests your own Xtream Codes / XUI panel: every channel daily

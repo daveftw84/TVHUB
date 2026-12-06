@@ -226,6 +226,14 @@
  },
  {
   "section": "Media Player",
+  "title": "Auto-tune playback for this device",
+  "kind": "switch",
+  "key": "autotune",
+  "default": "true",
+  "subtitle": "Measures your internet and sets the best buffer for this device by itself. Channels that buffer or freeze also switch to a backup link on their own."
+ },
+ {
+  "section": "Media Player",
   "title": "Buffer size",
   "kind": "choice",
   "key": "buffer_size",
@@ -237,7 +245,7 @@
    "big": "Big",
    "xl": "Extra Big"
   },
-  "note": "Takes effect the next time the app starts."
+  "note": "Set by Auto-tune; change it yourself here. Takes effect the next time the app starts."
  },
  {
   "section": "Media Player",

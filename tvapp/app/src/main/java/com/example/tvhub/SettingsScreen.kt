@@ -134,8 +134,15 @@ fun SettingsScreen(live: LiveViewModel) {
                 SPage.PLAYBACK -> {
                     SettingsHeader("Media Player")
                     SettingsCard {
+                        SwitchRow("Auto-tune playback for this device", AutoTune.KEY, true,
+                            subtitle = "Measures your internet and sets the best buffer for this device by itself. Channels that buffer or freeze also switch to a backup link on their own.")
+                        Column(Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) {
+                            androidx.compose.material3.TextButton(onClick = { AutoTune.run(ctx) }, modifier = Modifier.focusRing()) { Text("Re-tune now") }
+                            AutoTune.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color(0xFFBBBBBB)) }
+                        }
+                        SettingsDivider()
                         ChoiceRow("Buffer size", "buffer_size", "default", listOf("xs" to "Extra Small", "s" to "Small", "default" to "Default",
-                            "big" to "Big", "xl" to "Extra Big"), note = "Takes effect the next time the app starts.")
+                            "big" to "Big", "xl" to "Extra Big"), note = "Set by Auto-tune; change it yourself here. Takes effect the next time the app starts.")
                         SettingsDivider()
                         SwitchRow("Real time live streams", "realtime_live", false, "Will reduce loading time and delay of the stream (next start)")
                         SettingsDivider()

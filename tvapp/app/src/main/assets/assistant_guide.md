@@ -339,8 +339,12 @@ test the user's own Xtream Codes / XUI panel's live channels (XC_URL, XC_USER, X
 they work again. If a full test takes most of a day, raise CHECK_CONNECTIONS (up to the test line's connection limit).
 
 ## Playback settings that matter for buffering
+- Auto-tune playback (Settings > Media Player, on by default): the first time TV Hub runs on a device it measures the
+  internet speed and sets the best buffer size for this device by itself (bigger on a slow line, capped on a low-memory
+  stick) — no AI key needed. "Re-tune now" runs it again. This plus auto stream failover is how buffering/freezing is
+  handled automatically; the AI assistant can still diagnose and fine-tune on request (diagnose_playback / network_check).
 - Buffer size (Settings > Media Player): Extra Small 2-10 s, Small 8-25 s, Default 15-50 s, Big 30-90 s, Extra Big
-  60-180 s of video kept ahead. Default picks Small on low-power devices (Fire TV Stick) and Big on a Shield.
+  60-180 s of video kept ahead. Auto-tune sets this; you can still change it yourself.
   Bigger rides out short drops in speed but uses memory and starts a little slower.
 - Real time live streams: tiny buffer, lowest delay; only for fast, steady connections.
 - Auto stream reconnect: reloads after 5 s of buffering.
