@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,7 +90,7 @@ fun SpotlightBackdrop(plex: PlexViewModel, modifier: Modifier = Modifier) {
     LaunchedEffect(Spotlight.title) { delay(260); shown = Spotlight.title }
     Box(modifier.fillMaxSize().background(bg)) {
         Crossfade(shown, animationSpec = tween(700), label = "backdrop",
-            modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight(0.68f)) { t ->
+            modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth().fillMaxHeight(0.74f)) { t ->
             // The wide picture, or the poster when a title has none (new releases often don't yet).
             val wide = t?.let { spotBackdrop(plex, it) }
             var bad by remember(wide) { mutableStateOf(false) }
@@ -97,8 +98,9 @@ fun SpotlightBackdrop(plex: PlexViewModel, modifier: Modifier = Modifier) {
             if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, onError = { if (url == wide) bad = true },
                 modifier = Modifier.fillMaxSize())
         }
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to bg, 0.30f to bg.copy(alpha = 0.92f), 0.55f to bg.copy(alpha = 0.35f), 1f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.42f to bg.copy(alpha = 0.25f), 0.66f to bg.copy(alpha = 0.95f), 1f to bg)))
+        // Fades into the page on the left (behind the story) and at the bottom (behind the rows).
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to bg.copy(alpha = 0.9f), 0.35f to bg.copy(alpha = 0.6f), 0.65f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.72f to bg.copy(alpha = 0.92f), 1f to bg)))
     }
 }
 
@@ -121,7 +123,7 @@ fun storyIn(kind: String?, imdb: String?, fallback: String?): String? {
 
 /** Logo (or title), details and story of the focused title, sliding in as it changes. */
 @Composable
-fun SpotlightInfo(plex: PlexViewModel, modifier: Modifier = Modifier) {
+fun SpotlightInfo(plex: PlexViewModel, modifier: Modifier = Modifier, onPlay: ((HubTitle) -> Unit)? = null, onInfo: ((HubTitle) -> Unit)? = null) {
     var shown by remember { mutableStateOf(Spotlight.title) }
     LaunchedEffect(Spotlight.title) { delay(260); shown = Spotlight.title }
     AnimatedContent(shown, transitionSpec = { (fadeIn(tween(450)) + slideInVertically(tween(450)) { it / 12 }) togetherWith fadeOut(tween(200)) },
@@ -148,16 +150,30 @@ fun SpotlightInfo(plex: PlexViewModel, modifier: Modifier = Modifier) {
                 i?.genres?.take(3)?.joinToString(" · ")?.ifEmpty { null },
             ).ifEmpty { listOfNotNull(t.subtitle.ifEmpty { null }) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (t.item != null) Text("IN YOUR LIBRARY", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White,
-                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFFE50914)).padding(horizontal = 6.dp, vertical = 2.dp))
+                if (t.item != null) Text("IN YOUR LIBRARY", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF0A0A0A),
+                    modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Color.White).padding(horizontal = 6.dp, vertical = 2.dp))
                 Text(meta.joinToString("  •  "), style = MaterialTheme.typography.titleSmall, color = Color(0xFFDDDDDD), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (t.progress > 0f) Box(Modifier.width(220.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
-                Box(Modifier.fillMaxWidth(t.progress).fillMaxHeight().background(Color(0xFFE50914)))
+                Box(Modifier.fillMaxWidth(t.progress).fillMaxHeight().background(Color.White))
             }
             story?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = MaterialTheme.typography.bodyLarge, color = Color(0xFFE8E8E8), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFE8E8E8), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+            // Play (titles in your library) and More info, like the big streaming apps' billboard.
+            if (onPlay != null || onInfo != null) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (onPlay != null && t.item != null) HeroButton("▶   Play", Color.White, Color(0xFF0A0A0A)) { onPlay(t) }
+                if (onInfo != null) HeroButton("ⓘ   More info", Color(0x996D6D6E), Color.White) { onInfo(t) }
             }
         }
+    }
+}
+
+@Composable
+private fun HeroButton(label: String, bg: Color, ink: Color, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(4.dp)
+    Box(Modifier.focusRing(shape, 1.04f).clip(shape).background(bg).clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center) {
+        Text(label, color = ink, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -178,7 +179,9 @@ fun HomeScreen(
     if (spot) SpotlightBackdrop(plex)
     Column(Modifier.fillMaxSize()) {
     if (spot) Box(Modifier.fillMaxWidth()) {
-        if (Spotlight.title != null) SpotlightInfo(plex, Modifier.padding(start = 40.dp, top = 28.dp, end = 24.dp).heightIn(min = 210.dp))
+        if (Spotlight.title != null) SpotlightInfo(plex, Modifier.padding(start = 40.dp, top = 28.dp, end = 24.dp).heightIn(min = 210.dp),
+            onPlay = { t -> t.item?.let(onPlayPlex) },
+            onInfo = { t -> t.item?.let(onOpenPlex) ?: run { info = t } })
         // Small buttons at the top right: search, language, Home rows.
         Row(Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 28.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -265,6 +268,12 @@ fun HomeScreen(
         }
         // Trending right now on Trakt: movies and TV shows ("ON PLEX" ones play; the rest can be added or requested).
         if (vod && show(HomeCategory.TRENDING_ROWS)) {
+            // TV: today's top 10 movies with big numbers beside the posters.
+            if (tv && plex.hubTrendingMovies.size >= 5) item {
+                HubRow("Top 10 Movies Today") {
+                    items(plex.hubTrendingMovies.take(10).size) { i -> val t = plex.hubTrendingMovies[i]; Top10Card(i + 1, t, posterW) { onTitle(t) } }
+                }
+            }
             if (plex.hubTrendingMovies.isNotEmpty()) item {
                 HubRow("Trending Movies", "on Trakt today", plex.hubTrendingMovies.size) { items(plex.hubTrendingMovies) { t -> PosterCard(t, posterW) { onTitle(t) } } }
             }
@@ -933,7 +942,7 @@ private fun HubRow(
         Spacer(Modifier.height(10.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (rememberIsTv()) 10.dp else 12.dp),
             content = content,
         )
     }
@@ -979,12 +988,26 @@ private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null
                 }
             }
         }
+        // TV with the spotlight: just the posters (the spotlight above shows the focused one's name and story).
+        if (rememberIsTv() && Spotlight.on) return@Column
         Spacer(Modifier.height(4.dp))
         Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
         if (t.subtitle.isNotEmpty()) {
             Text(t.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** A Top 10 card: a big outlined number with the poster tucked against it. */
+@Composable
+private fun Top10Card(rank: Int, t: HubTitle, width: Dp, onClick: () -> Unit) {
+    Box(Modifier.width(width * if (rank >= 10) 1.9f else 1.5f).height(width * 1.5f)) {
+        Text("$rank", color = Color(0xFF9A9A9E), maxLines = 1, softWrap = false,
+            style = MaterialTheme.typography.displayLarge.copy(fontSize = (width.value * 1.2f).sp, lineHeight = (width.value * 1.2f).sp,
+                fontWeight = FontWeight.Black, letterSpacing = (-6).sp, drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = 5f)),
+            modifier = Modifier.align(Alignment.BottomStart).offset(y = width * 0.16f))
+        Box(Modifier.align(Alignment.BottomEnd)) { PosterCard(t, width, onClick = onClick) }
     }
 }
 
