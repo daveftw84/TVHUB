@@ -58,7 +58,7 @@ abstract class ScreenShots(private val device: String, private val tv: Boolean) 
                 Opt.set(Opt.START_TAB, tab)
                 runCatching { scenario.recreate() }.onFailure { problems.append("$tab open: ${it.stackTraceToString().take(4000)}\n\n") }
                 SupportUi.open = false
-                settle(3)
+                settle(if (tab == "HOME") 8 else 3)   // Home's artwork comes from the internet
                 shot(tab.lowercase())
                 if (tab == "HOME") {
                     // Back on a TV brings in the side menu (hidden otherwise).
