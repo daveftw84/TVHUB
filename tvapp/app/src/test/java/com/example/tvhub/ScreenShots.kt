@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-abstract class ScreenShots(private val device: String) {
+abstract class ScreenShots(private val device: String, private val tv: Boolean) {
     @get:Rule val compose = createEmptyComposeRule()
 
     private val out = File("build/shots").apply { mkdirs() }
@@ -42,6 +42,9 @@ abstract class ScreenShots(private val device: String) {
     @Test
     fun screens() {
         compose.mainClock.autoAdvance = false
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        // Robolectric's TV setting doesn't change the device type; Android TV and Fire TV report "leanback".
+        if (tv) shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
         val first = runCatching { ActivityScenario.launch(MainActivity::class.java) }
         first.exceptionOrNull()?.let { problems.append("launch: ${it.stackTraceToString().take(6000)}\n\n") }
         val scenario = first.getOrNull()
@@ -50,6 +53,7 @@ abstract class ScreenShots(private val device: String) {
             shot("0_first_start")
             Opt.set("onboarded", true)
             Profiles.chosen = true
+            Tips.enabled = false   // the first-visit tip bubbles would cover each screen
             for (tab in listOf("HOME", "LIVE", "GUIDE", "LIBRARY", "YOUTUBE", "MUSIC", "SPORTS", "GAMES")) {
                 Opt.set(Opt.START_TAB, tab)
                 runCatching { scenario.recreate() }.onFailure { problems.append("$tab open: ${it.stackTraceToString().take(4000)}\n\n") }
@@ -64,7 +68,7 @@ abstract class ScreenShots(private val device: String) {
 }
 
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
-class TvScreens : ScreenShots("tv")
+class TvScreens : ScreenShots("tv", true)
 
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-port-xxhdpi")
-class PhoneScreens : ScreenShots("phone")
+class PhoneScreens : ScreenShots("phone", false)
