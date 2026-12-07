@@ -63,7 +63,7 @@ abstract class ScreenShots(private val device: String) {
     }
 }
 
-@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi-television")
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class TvScreens : ScreenShots("tv")
 
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-port-xxhdpi")

@@ -2,6 +2,9 @@ name: Screens
 
 # Opens the real app on a simulated TV and phone (Robolectric) and saves a picture of each main screen.
 # Download the "screens" artifact to see them; *_problems.txt lists anything that crashed.
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
   push:
@@ -31,3 +34,12 @@ jobs:
             tvapp/app/build/shots/
             tvapp/app/build/reports/tests/
             tvapp/app/build/test-results/
+      # The pictures also go to the "screens-out" branch (one commit per run), so they can be fetched with git.
+      - name: Save the pictures to the screens-out branch
+        if: always()
+        run: |
+          mkdir -p /tmp/out && cp -r tvapp/app/build/shots/. /tmp/out/ 2>/dev/null || true
+          cp tvapp/app/build/test-results/testDebugUnitTest/*.xml /tmp/out/ 2>/dev/null || true
+          cd /tmp/out && git init -q -b screens-out && git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Screens for ${GITHUB_SHA}" || exit 0
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" screens-out
