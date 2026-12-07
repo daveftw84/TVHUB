@@ -453,15 +453,7 @@ private fun AppContent() {
                                 NavItem("More", Icons.Default.Menu, tab !in main) { more = true },
                             Modifier.align(Alignment.BottomCenter),
                         )
-                        // Control a TV from anywhere: send what's playing here, or use the remote.
-                        if (!Profiles.kids) androidx.compose.material3.SmallFloatingActionButton(onClick = { tvControl = true },
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 96.dp)) { Text("📺") }
-                        if (!Profiles.kids) androidx.compose.material3.SmallFloatingActionButton(onClick = { Assistant.open = true },
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 152.dp)) { Text("✨") }
-                        if (!Profiles.kids) androidx.compose.material3.SmallFloatingActionButton(onClick = { Party.panel = true },
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 208.dp)) { Text("👥") }
-                        if (!Profiles.kids) androidx.compose.material3.SmallFloatingActionButton(onClick = { Friends.panel = true },
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 264.dp)) { Text(if (Friends.requests.isNotEmpty()) "🧑‍🤝‍🧑•" else "🧑‍🤝‍🧑") }
+                        // Ask, friends, party and TV remote live in More (no floating buttons over the page).
                     }
                     if (tvControl) {
                         androidx.activity.compose.BackHandler { tvControl = false }
@@ -490,7 +482,12 @@ private fun AppContent() {
                     }
                     if (more) MoreSheet(
                         (listOf(Tab.HOME, Tab.LIVE, Tab.LIBRARY, Tab.SPORTS).filter { Opt.bool(Opt.navHidden(it.name), false) } +
-                            listOf(Tab.GUIDE, Tab.YOUTUBE, Tab.MUSIC, Tab.GAMES, Tab.RECORDINGS, Tab.FILES, Tab.WEB, Tab.SETTINGS)).filter { !Profiles.blocks(it.name) }.map { t -> t.label to { tab = t } },
+                            listOf(Tab.GUIDE, Tab.YOUTUBE, Tab.MUSIC, Tab.GAMES, Tab.RECORDINGS, Tab.FILES, Tab.WEB, Tab.SETTINGS)).filter { !Profiles.blocks(it.name) }.map { t -> t.label to { tab = t } } +
+                            (if (Profiles.kids) emptyList() else listOf<Pair<String, () -> Unit>>(
+                                "Ask" to { Assistant.open = true },
+                                (if (Friends.requests.isNotEmpty()) "Friends •" else "Friends") to { Friends.panel = true },
+                                "Party" to { Party.panel = true },
+                                "Control a TV" to { tvControl = true })),
                         onClose = { more = false },
                     )
                 }

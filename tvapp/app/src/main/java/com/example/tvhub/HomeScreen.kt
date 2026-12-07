@@ -203,7 +203,31 @@ fun HomeScreen(
         contentPadding = PaddingValues(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        if (!spot) item {   // TV with the spotlight: search, language and settings sit at the top right instead
+        // Phones: a slim top bar (name, search, language, settings) and plain text tabs, like the big streaming apps.
+        if (!tv) item {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("TV HUB", fontWeight = FontWeight.Black, letterSpacing = 2.sp, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                @Composable fun Ico(go: () -> Unit, content: @Composable () -> Unit) {
+                    Box(Modifier.clip(RoundedCornerShape(50)).clickable(onClick = go).padding(10.dp), contentAlignment = Alignment.Center) { content() }
+                }
+                Ico({ searching = true }) { androidx.compose.material3.Icon(HubIcons.Search, contentDescription = "Search", modifier = Modifier.size(22.dp)) }
+                Ico({ LangQuick.open = true }) { Text(LangQuick.current().substringBefore(' '), style = MaterialTheme.typography.titleMedium) }
+                Ico({ categories = true }) { androidx.compose.material3.Icon(HubIcons.Settings, contentDescription = "Home rows", modifier = Modifier.size(22.dp)) }
+                Profiles.active?.takeIf { Profiles.all.size > 1 }?.let { p ->
+                    Box(Modifier.padding(start = 4.dp).clip(RoundedCornerShape(50)).clickable { whoIs = true }) { ProfileAvatar(p, 30) }
+                }
+            }
+        }
+        if (!tv) item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                listOf("All", "Movies & TV", "Live TV", "Sports").forEachIndexed { i, name ->
+                    Text(name, color = if (section == i) Color.White else Color(0xFFA3A3A8),
+                        fontWeight = if (section == i) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { section = i }.padding(horizontal = 8.dp, vertical = 6.dp))
+                }
+            }
+        }
+        if (!spot && tv) item {   // TV with the spotlight: search, language and settings sit at the top right instead
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column {
@@ -253,24 +277,13 @@ fun HomeScreen(
                 }
             }
         }
-        if (!spot) item {
+        if (!spot && tv) item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
                 val names = listOf("All", "Movies & TV", "Live TV", "Sports")
                 items(names.size) { i -> PillChip(names[i], section == i) { section = i } }
             }
         }
 
-        // Not set up yet, but trending rows are showing: one line on how to get your own things here.
-        if (notSetUp) item(key = "setup") {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF18181B))
-                .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Add your playlist for Live TV, or sign in to Plex for your movies and shows.", style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                androidx.compose.material3.Button(onClick = { setup = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("Add a playlist") }
-                OutlinedButton(onClick = { onGoTab("LIBRARY") }, modifier = Modifier.focusRing(ButtonShape)) { Text("Sign in to Plex") }
-            }
-        }
         // Phones: a big poster at the top with My List, Play and Info (what you were watching, else what's trending).
         val billboard = if (tv) null else (plex.hubContinue + plex.hubTrending + plex.hubDynamic.flatMap { it.second } +
             plex.hubTrendingMovies + plex.hubTrendingShows).firstOrNull { it.poster != null }
@@ -278,6 +291,24 @@ fun HomeScreen(
             PhoneBillboard(billboard, plex,
                 onPlay = { t -> t.item?.let(onPlayPlex) },
                 onInfo = { t -> t.item?.let(onOpenPlex) ?: run { info = t } })
+        }
+        // Not set up yet, but trending rows are showing: one line on how to get your own things here.
+        if (notSetUp) item(key = "setup") {
+            val msg = "Add your playlist for Live TV, or sign in to Plex for your movies and shows."
+            val box = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF18181B))
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+            @Composable fun SetupButtons() {
+                androidx.compose.material3.Button(onClick = { setup = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("Add a playlist") }
+                OutlinedButton(onClick = { onGoTab("LIBRARY") }, modifier = Modifier.focusRing(ButtonShape)) { Text("Sign in to Plex") }
+            }
+            if (tv) Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                SetupButtons()
+            } else Column(box) {
+                Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { SetupButtons() }
+            }
         }
         // ✨ Claude's picks for you (with your own Anthropic key): personal rows, each with its reason.
         if (vod && show(HomeCategory.AI_PICKS)) plex.hubAi.forEach { row ->
