@@ -123,10 +123,13 @@ fun SpotlightInfo(plex: PlexViewModel, modifier: Modifier = Modifier) {
         label = "spot", modifier = modifier) { t ->
         if (t == null) Box(Modifier.fillMaxWidth()) else Column(Modifier.fillMaxWidth(0.46f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val logo = t.item?.clearLogo?.let { plex.image(it, 800, 300) } ?: imdbOf(t)?.let { Cinemeta.logo(it) }
-            var logoOk by remember(logo) { mutableStateOf(logo != null) }
-            if (logoOk && logo != null) AsyncImage(model = logo, contentDescription = t.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,
-                onError = { logoOk = false }, modifier = Modifier.height(96.dp).fillMaxWidth())
-            else Text(t.title, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // The title in big letters until (and unless) its logo arrives.
+            var logoShown by remember(logo) { mutableStateOf(false) }
+            Box(Modifier.heightIn(min = 72.dp), contentAlignment = Alignment.CenterStart) {
+                if (!logoShown) Text(t.title, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (logo != null) AsyncImage(model = logo, contentDescription = t.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,
+                    onSuccess = { logoShown = true }, modifier = Modifier.height(96.dp).fillMaxWidth())
+            }
             val i = t.item
             val kind = when (i?.type) { "movie" -> "movies"; "show" -> "shows"; null -> t.traktId?.let { if (it.isShow) "shows" else "movies" }; else -> null }
             val story = storyIn(kind, imdbOf(t), t.overview ?: i?.summary)

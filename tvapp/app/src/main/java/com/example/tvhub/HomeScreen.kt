@@ -177,7 +177,20 @@ fun HomeScreen(
     Box(Modifier.fillMaxSize()) {
     if (spot) SpotlightBackdrop(plex)
     Column(Modifier.fillMaxSize()) {
-    if (spot && Spotlight.title != null) SpotlightInfo(plex, Modifier.padding(start = 48.dp, top = 28.dp, end = 24.dp).heightIn(min = 220.dp))
+    if (spot) Box(Modifier.fillMaxWidth()) {
+        if (Spotlight.title != null) SpotlightInfo(plex, Modifier.padding(start = 40.dp, top = 28.dp, end = 24.dp).heightIn(min = 210.dp))
+        // Small buttons at the top right: search, language, Home rows.
+        Row(Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 28.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            @Composable fun Top(content: @Composable () -> Unit, go: () -> Unit) {
+                Box(Modifier.focusRing(RoundedCornerShape(50)).clip(RoundedCornerShape(50)).background(Color(0x66000000)).clickable(onClick = go)
+                    .padding(horizontal = 12.dp, vertical = 9.dp), contentAlignment = Alignment.Center) { content() }
+            }
+            Top({ androidx.compose.material3.Icon(HubIcons.Search, contentDescription = "Search", modifier = Modifier.size(20.dp)) }) { searching = true }
+            Top({ Text(LangQuick.current(), style = MaterialTheme.typography.labelLarge, maxLines = 1) }) { LangQuick.open = true }
+            Top({ androidx.compose.material3.Icon(HubIcons.Settings, contentDescription = "Home rows", modifier = Modifier.size(20.dp)) }) { categories = true }
+        }
+    }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
         (if (spot) PivotScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current)) {
     LazyColumn(
@@ -185,7 +198,7 @@ fun HomeScreen(
         contentPadding = PaddingValues(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        item {
+        if (!spot) item {   // TV with the spotlight: search, language and settings sit at the top right instead
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column {
@@ -235,7 +248,7 @@ fun HomeScreen(
                 }
             }
         }
-        item {
+        if (!spot) item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
                 val names = listOf("All", "Movies & TV", "Live TV", "Sports")
                 items(names.size) { i -> PillChip(names[i], section == i) { section = i } }
