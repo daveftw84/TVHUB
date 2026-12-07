@@ -75,15 +75,18 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
 - Netflix-style home: billboard, our own rows mixing Plex, Trakt, IMDb and TVDB data (new episodes, upcoming, coming
   soon, trending, seasonal and rotating picks, services rows, AI picks). Titles not on the Plex server still show
   (marked NOT ON PLEX) with Watch on… (streaming apps) and Request (needs a Plex sign-in).
-- The library list comes from the user's TV Hub server catalog when one is set (Settings > Network > TV Hub server),
-  so nothing is stored on the device; without it, TV Hub reads Plex at start and keeps the list in memory only.
+- The library list is saved on the device (app-private; deleted when signing out of Plex). It is read in full once
+  (from the TV Hub server catalog when one is set, Settings > Network > TV Hub server, else from Plex), then only
+  changes are fetched at each start (Plex's updatedAt / lastViewedAt). While TV Hub is open it listens to Plex's live
+  notifications: new or removed titles update the list, and play / pause / stop on any device refreshes Continue
+  Watching within seconds. The list only speeds things up: titles not in it are still looked up on the server.
 - Detail page: play/resume, trailer, seasons, cast, IMDb/TVDB/TMDB/Trakt links, On Live TV, Watch Together,
   Download, "Download every episode, new ones too" (favorite shows: new episodes download by themselves every 6 hours
   while TV Hub runs), Trakt actions (rate, lists, watched).
 - Player ⋯ tools: speed, sleep timer, skip, fit/fill/zoom, lock, Subtitles online, TV in the corner, PiP.
 - When Plex is down: the list, search and rows still show from the TV Hub server's catalog (it keeps its own copy and
-  refreshes every 30 minutes); playing needs the Plex server. Without a TV Hub server, nothing is kept on the device, so
-  Library shows only Trakt / IMDb rows (marked NOT ON PLEX) until Plex answers.
+  refreshes every 30 minutes); playing needs the Plex server. Without a TV Hub server, search and matching use the
+  list saved on the device until Plex answers.
 - Plays files directly (no transcoding) and picks the best version this TV handles: 4K only on a 4K screen, Dolby
   Vision only where supported. Settings › Player Behavior › Prefer 4K versions, with what the TV supports listed.
 - Like the big streaming apps (Settings › Player Behavior): Autoplay next episode (10-second countdown on a card while
@@ -148,8 +151,8 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
 - Trakt collection (Settings > Trakt): "Collection first" puts collected titles first (and a From Your Collection
   row); "Add what I watch often" adds a movie watched twice or a show after 3 episodes; titles the user removes are
   never added again. Titles not on Plex still show, with add-to-watchlist/collection, Request and Watch on….
-- Without the TV Hub server, TV Hub reads the Plex library at start (in memory) and asks the Plex server directly
-  when a title isn't matched.
+- Without the TV Hub server, TV Hub reads the Plex library the first time (then only changes) and asks the Plex
+  server directly when a title isn't matched.
 
 ## My Channels, watch parties and the playlist manager
 - My Channels show in Live TV and the Guide as the group "📺 My Channels", with guide entries from each channel's schedule.

@@ -7,15 +7,16 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.text.Normalizer
 
 /**
- * The list of every title in the user's Plex libraries, held in memory while TV Hub runs (nothing is saved on
- * the device). It comes from your TV Hub server's catalog (with IMDb / TVDB / Trakt IDs added there); without
- * one, it is read from Plex at start. Only light fields (title, year, poster, IDs, ...); the full item is
- * fetched from the server when a result is opened.
+ * The list of every title in the user's Plex libraries, saved on the device (app-private) so search, matching and
+ * "is it on Plex?" answer at once. Read in full the first time you sign in (or from your TV Hub server's catalog,
+ * with IMDb / TVDB / Trakt IDs added there); after that only what changed is fetched (Plex's updatedAt and
+ * lastViewedAt), and Plex's live notifications keep it current while the app is open. It only speeds things up:
+ * the server is still asked when a title isn't in it. Only light fields (title, year, poster, IDs, ...); the full
+ * item is fetched from the server when a result is opened. Signing out of Plex deletes it.
  */
-class PlexIndex(context: Context) : SQLiteOpenHelper(context, null, null, 5) {
+class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_library.db", null, 6) {
     init {
-        // Older versions kept a copy on the device: remove it.
-        runCatching { context.deleteDatabase("plex_index.db") }
+        runCatching { context.deleteDatabase("plex_index.db") }   // an older copy's name
     }
 
 
@@ -71,6 +72,13 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, null, null, 5) {
         val db = writableDatabase
         db.execSQL("DELETE FROM items")
         db.execSQL("DELETE FROM meta")
+        db.execSQL("DELETE FROM episodes")
+    }
+
+    /** A title removed from Plex (live notification). */
+    fun remove(ratingKey: String) {
+        writableDatabase.execSQL("DELETE FROM items WHERE rk = ?", arrayOf(ratingKey))
+        writableDatabase.execSQL("DELETE FROM episodes WHERE rk = ? OR show = ?", arrayOf(ratingKey, ratingKey))
     }
 
     // --- saving ---

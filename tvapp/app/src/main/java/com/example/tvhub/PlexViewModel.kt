@@ -169,6 +169,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- On-device copy of all titles, so search is instant ---
     private val index = PlexIndex(app)
+    /** Plex's live notifications: keep the saved list and Home current while TV Hub is open. */
+    private val live = PlexLive(viewModelScope) { e -> viewModelScope.launch { onLive(e) } }
     private var indexJob: Job? = null
     /** Progress line for the search page, e.g. "Saving Movies for fast search… 12,000 / 74,545". */
     var indexStatus by mutableStateOf<String?>(null)
@@ -238,7 +240,70 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             loadTrending()
             loadPlexWatchlist()
             startIndexing(s, libraries)
+            live.start(s, clientId)
         }
+    }
+
+    // ------------------------------------------------------------ Keeping up with the server
+
+    /** The saved list belongs to one server and one Plex account (Plex Home users see different libraries). */
+    private fun serverKey(s: PlexServer) = s.name + "|" + s.token.hashCode()
+
+    /**
+     * Fetches what was added or changed in a library since [since] (and what was watched since, which doesn't
+     * change updatedAt) into the saved list. False when the server didn't answer.
+     */
+    private suspend fun syncChanges(s: PlexServer, lib: String, since: Long): Boolean {
+        val t = since / 1000 - 60
+        val stamp = System.currentTimeMillis()
+        val changed = io { PlexApi.page(s, clientId, "/library/sections/$lib/all?includeGuids=1&updatedAt>>=$t", 0, 5000).items }.getOrNull() ?: return false
+        val watched = io { PlexApi.page(s, clientId, "/library/sections/$lib/all?includeGuids=1&lastViewedAt>>=$t", 0, 2000).items }.getOrNull().orEmpty()
+        io {
+            val all = (changed + watched).filter { it.type == "movie" || it.type == "show" }.distinctBy { it.ratingKey }
+            if (all.isNotEmpty()) index.upsert(lib, all, stamp)
+            index.setMeta("synced_$lib", stamp.toString())
+        }
+        return true
+    }
+
+    private var liveSync: Job? = null
+    private var liveHome: Job? = null
+    private val liveLibs = HashSet<String>()
+
+    private fun onLive(e: PlexLive.Event) {
+        val s = server ?: return
+        when (e) {
+            is PlexLive.Event.Removed -> { viewModelScope.launch { io { index.remove(e.ratingKey) } }; homeSoon(5_000) }
+            is PlexLive.Event.Playback -> homeSoon(4_000)
+            is PlexLive.Event.Changed -> { syncSoon(s, e.section); homeSoon(10_000) }
+            is PlexLive.Event.ScanDone -> { syncSoon(s, e.section); homeSoon(5_000) }
+        }
+    }
+
+    /** Several notifications in a row (a scan adds many titles): one fetch of the changes a few seconds later. */
+    private fun syncSoon(s: PlexServer, section: String?) {
+        synchronized(liveLibs) { if (section != null) liveLibs += section else liveLibs += libraries.map { it.id } }
+        liveSync?.cancel()
+        liveSync = viewModelScope.launch {
+            delay(8_000)
+            val libs = synchronized(liveLibs) { liveLibs.toList().also { liveLibs.clear() } }
+            val known = libraries.map { it.id }.toSet()
+            for (lib in libs.filter { it in known }) {
+                val last = io { index.getMeta("synced_$lib") }.getOrNull()?.toLongOrNull() ?: continue
+                syncChanges(s, lib, last)
+            }
+        }
+    }
+
+    /** Continue Watching, Recently Added and the rest, refreshed once things settle. */
+    private fun homeSoon(wait: Long) {
+        liveHome?.cancel()
+        liveHome = viewModelScope.launch { delay(wait); refreshHome() }
+    }
+
+    override fun onCleared() {
+        live.stop()
+        super.onCleared()
     }
 
     // ------------------------------------------------------------ Choosing the server (Settings > Plex server)
@@ -267,6 +332,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun signOut() {
+        live.stop()
         prefs.edit().remove("plex_token").apply()
         homeJob?.cancel()
         searchJob?.cancel()
@@ -1720,7 +1786,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         if (items.isEmpty()) return false
         val stamp = System.currentTimeMillis()
         io {
-            index.clear(); index.setMeta("server", s.name)
+            index.clear(); index.setMeta("server", serverKey(s))
             items.groupBy { it.lib }.forEach { (lib, l) -> index.upsert(lib, l.map { it.item }, stamp); index.setMeta("synced_$lib", stamp.toString()) }
         }
         HubServer.langsByKey = items.filter { it.langs.isNotEmpty() }.associate { (it.item.ratingKey ?: "") to it.langs }
@@ -1760,11 +1826,13 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     private fun startIndexing(s: PlexServer, libs: List<PlexLibrary>) {
         indexJob?.cancel()
         indexJob = viewModelScope.launch {
-            // Your TV Hub server's catalog: one download instead of reading every library (nothing saved on the device).
+            // Your TV Hub server's catalog: one download instead of reading every library.
             if (HubServer.configured && loadCatalogFromServer(libs)) return@launch
-            if (io { index.getMeta("server") }.getOrNull() != s.name) {
-                io { index.clear(); index.setMeta("server", s.name) }
+            if (io { index.getMeta("server") }.getOrNull() != serverKey(s)) {   // another server or Plex account: start over
+                io { index.clear(); index.setMeta("server", serverKey(s)) }
             }
+            // The list saved last time answers right away while the changes are fetched.
+            if ((io { index.count() }.getOrNull() ?: 0) > 0) indexReady = true
             var allDone = true
             for (lib in libs) {
                 val total = io { PlexApi.page(s, clientId, "/library/sections/${lib.id}/all", 0, 1).total }
@@ -1775,17 +1843,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val have = io { index.count(lib.id) }.getOrNull() ?: 0
                 val last = io { index.getMeta("synced_${lib.id}") }.getOrNull()?.toLongOrNull() ?: 0L
-                val fresh = System.currentTimeMillis() - last < 24L * 60 * 60 * 1000
-                if (have == total && fresh) continue
-                // Same number of titles but a day old: just fetch what changed since then (much faster than all of it).
-                if (have == total && last > 0 && System.currentTimeMillis() - last < 7L * 24 * 3_600_000) {   // a full check weekly
-                    val changed = io { PlexApi.page(s, clientId, "/library/sections/${lib.id}/all?includeGuids=1&updatedAt>>=${last / 1000 - 60}", 0, 2000).items }.getOrNull()
-                    if (changed != null) {
-                        val stamp = System.currentTimeMillis()
-                        io { if (changed.isNotEmpty()) index.upsert(lib.id, changed, stamp); index.setMeta("synced_${lib.id}", stamp.toString()) }
-                        continue
-                    }
-                }
+                // Saved before: only what was added or changed since (and what was watched since), like the Plex apps.
+                // The full read below only happens the first time, or when titles were removed while TV Hub was closed.
+                if (have > 0 && last > 0 && syncChanges(s, lib.id, last) && (io { index.count(lib.id) }.getOrNull() ?: 0) == total) continue
 
                 val stamp = System.currentTimeMillis()
                 var start = 0
@@ -1826,7 +1886,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             loadTrending()
             loadHub(force = true)
             indexStatus = if (indexReady) {
-                "Fast search ready · %,d titles (kept in memory, nothing saved on the device)".format(saved)
+                "Fast search ready · %,d titles (saved on this device; only changes are fetched)".format(saved)
             } else if (saved > 0) {
                 "Saved %,d titles so far. Trying the rest again in a minute…".format(saved) + (lastIndexError?.let { "\nStopped at $it" } ?: "")
             } else {

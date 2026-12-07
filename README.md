@@ -176,6 +176,10 @@ My Channels appear in Live TV and the Guide, and every show, collection, genre, 
   trending, seasonal picks, per-service rows, AI picks). Picking any title (or Play on the billboard) asks your Plex
   server whether it has it: if so its Plex page opens (or it plays); if not, a full title page shows where to watch
   it, Trakt, add-on streams and Request. The saved library list only makes the answer quicker.
+- **Library list like the Plex apps**: read in full the first time you sign in, then only what changed (new,
+  updated or watched titles) at each start. While TV Hub is open it listens to Plex's live notifications, so new
+  titles, removed ones and Continue Watching (from any device) update within seconds. Saved privately on the device
+  and deleted when you sign out of Plex.
 - **Detail pages**: resume, trailers, seasons, cast, ratings, links to IMDb/TVDB/TMDB/Trakt, *On Live TV*, Watch
   Together, Download (or "download every episode, new ones too"), rate, add to lists.
 - **My Channels**: build your own TV channels from Plex libraries, genres, studios/networks, collections, a language,
