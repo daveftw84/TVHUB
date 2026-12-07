@@ -284,6 +284,9 @@ fun LibraryLookSettings() {
             Switch(checked = on, onCheckedChange = null)
         }
         SettingsDivider()
+        SwitchRow("Rows on the TV's home screen", TvHomeRows.ENABLED, true,
+            subtitle = "Continue Watching, your Live TV channels and what's trending, as rows on the Google TV / Android TV home screen (like Kodi and Plex). Pick which ones show in the TV's Settings > Customize channels.")
+        SettingsDivider()
         SwitchRow("Show my apps on Home", AppLauncher.SHOW_ROW, false,
             subtitle = "An Apps row with every installed app (and All apps: search, games, favorites, hide, uninstall), even when TV Hub isn't the home screen.")
         SettingsDivider()

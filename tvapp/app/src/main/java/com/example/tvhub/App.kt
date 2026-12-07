@@ -222,6 +222,25 @@ private fun AppContent() {
                 }
             }
 
+            // TV Hub's rows on the TV's own home screen (Continue Watching, Live TV, trending), refreshed when the data
+            // changes. Kids profiles leave them as they were.
+            if (tv) LaunchedEffect(plex.hubContinue, plex.hubTrendingMovies, plex.hubTrendingShows, vm.favoriteChannels, vm.recentChannels, Opt.version) {
+                if (Profiles.kids) return@LaunchedEffect
+                kotlinx.coroutines.delay(4000)   // let the rows settle first
+                val cont = plex.hubContinue.map { TvHomeRows.titleCard(it) }
+                val live = (vm.favoriteChannels + vm.recentChannels).distinctBy { it.key }.take(20)
+                    .map { ch -> TvHomeRows.channelCard(ch, vm.nowNext(ch).first?.title) }
+                val rows = listOf(
+                    "Continue Watching" to cont,
+                    "Live TV" to live,
+                    "Trending Movies" to plex.hubTrendingMovies.map { TvHomeRows.titleCard(it) },
+                    "Trending TV Shows" to plex.hubTrendingShows.map { TvHomeRows.titleCard(it) },
+                )
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { TvHomeRows.publish(ctx, rows, cont.filter { it.target.startsWith("plex:") }) }
+                }
+            }
+
             // A home screen shortcut opened a menu.
             LaunchedEffect(Shortcuts.pending) {
                 val target = Shortcuts.pending ?: return@LaunchedEffect
@@ -235,6 +254,28 @@ private fun AppContent() {
                         repeat(40) { if (vm.groups.contains(g)) { vm.selectGroup(vm.groups.indexOf(g)); return@LaunchedEffect }; kotlinx.coroutines.delay(500) }
                     }
                     target == "trakt" -> { tab = Tab.LIBRARY; plex.openTrakt() }
+                    // Cards on the TV's home screen (TvHomeRows): play from Plex, tune a channel, or open a title's page.
+                    target.startsWith("plex:") -> {
+                        val parts = target.split(":")
+                        val key = parts.getOrNull(1).orEmpty()
+                        val at = parts.getOrNull(2)?.toLongOrNull() ?: 0L
+                        repeat(30) { if (plex.server != null) return@repeat; kotlinx.coroutines.delay(500) }
+                        if (plex.playByKey(key, at)) { playFromHome = true; tab = Tab.LIBRARY }
+                    }
+                    target.startsWith("chan:") -> {
+                        val key = target.removePrefix("chan:")
+                        tab = Tab.LIVE; phonePlayer = true
+                        // Channels load with the playlist; wait for it.
+                        repeat(60) { vm.allChannels.firstOrNull { it.key == key }?.let { vm.play(it); return@LaunchedEffect }; kotlinx.coroutines.delay(500) }
+                    }
+                    target.startsWith("title:") -> {
+                        val parts = target.split(":", limit = 4)
+                        val show = parts.getOrNull(1) == "s"
+                        val imdb = parts.getOrNull(2)?.ifEmpty { null }
+                        val name = parts.getOrNull(3).orEmpty()
+                        tab = Tab.HOME
+                        HomeOpen.title = HubTitle(name, "", imdb?.let { Cinemeta.poster(it) }, null, traktId = TraktId(name, imdb, null, null, show))
+                    }
 
                     target.startsWith("plexlib:") -> {
                         tab = Tab.LIBRARY

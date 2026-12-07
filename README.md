@@ -388,8 +388,13 @@ Every installed Android app in one place, with search, favourites, hiding, "this
 TV Hub can be the TV's home screen. Fire TV and Google TV don't let another app replace their home screen, so
 there TV Hub uses an accessibility shortcut on the Home button (Settings > Launcher > Use TV Hub as the home screen,
 then turn on "TV Hub Home button"). Home then lands on TV Hub's Home: your playlist's channels, Continue Watching,
-trending rows and an Apps row, all kept up to date. (Google TV's own Play next row and Live tab only take apps Google
-has approved, so TV Hub can't put your playlist there.)
+trending rows and an Apps row, all kept up to date. 
+**Rows on the TV's own home screen.** Without replacing anything, TV Hub adds its own rows to the Google TV /
+Android TV home screen, like Kodi and Plex do: Continue Watching, Live TV (your favourite and recent channels from
+your playlist), Trending Movies and Trending TV Shows. A card plays the movie or episode, tunes the channel, or opens
+the title's page in TV Hub. Continue Watching also goes to Play Next. The rows refresh whenever TV Hub has new data.
+Pick which ones show in the TV's Settings > Customize channels (Home screen channels); turn them all off in
+Settings > Launcher. (Google TV's Live tab only takes Google's partners.)
 
 ## Updates
 

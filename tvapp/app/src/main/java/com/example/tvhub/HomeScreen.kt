@@ -142,6 +142,8 @@ fun HomeScreen(
     }
 
     LaunchedEffect(Buttons.searchRequested) { if (Buttons.searchRequested) { searching = true; Buttons.searchRequested = false } }
+    // A title card picked on the TV's own home screen: its page here.
+    LaunchedEffect(HomeOpen.title) { HomeOpen.title?.let { info = it; HomeOpen.title = null } }
     LaunchedEffect(Buttons.homeRowsRequested) { if (Buttons.homeRowsRequested) { categories = true; Buttons.homeRowsRequested = false } }
     if (searching) {
         androidx.activity.compose.BackHandler { searching = false }
@@ -1005,6 +1007,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hubTitles(
         }
     }
 }
+
+/** A title to show on Home (asked for from outside, like a card on the TV's home screen). */
+object HomeOpen { var title by mutableStateOf<HubTitle?>(null) }
 
 /** Home's "See All" page: the row's name and every title in it (HomeScreen shows it). */
 object SeeAll { var open by mutableStateOf<Pair<String, List<HubTitle>>?>(null) }

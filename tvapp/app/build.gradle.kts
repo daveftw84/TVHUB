@@ -72,6 +72,7 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("androidx.work:work-runtime-ktx:2.9.1")   // background save sync
+    implementation("androidx.tvprovider:tvprovider:1.0.0")   // TV Hub rows on the TV's home screen (TvHomeRows)
 
     // Built-in game player: runs libretro cores (the same emulators RetroArch uses) inside the app.
     // GPL-3.0: https://github.com/Swordfish90/LibretroDroid

@@ -425,6 +425,14 @@
  },
  {
   "section": "Launcher",
+  "title": "Rows on the TV's home screen",
+  "kind": "switch",
+  "key": "tv_home_rows",
+  "default": "true",
+  "subtitle": "Continue Watching, your Live TV channels and what's trending, as rows on the Google TV / Android TV home screen (like Kodi and Plex). Pick which ones show in the TV's Settings > Customize channels."
+ },
+ {
+  "section": "Launcher",
   "title": "Show my apps on Home",
   "kind": "switch",
   "key": "apps_row",
