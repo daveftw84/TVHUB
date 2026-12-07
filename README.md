@@ -129,8 +129,10 @@ The same APK runs on phones and tablets with touch layouts, and it does things a
 - Tip bubbles explain each screen's features the first time you open it. Turn them off or replay them in Settings.
 - Settings are grouped by what you're doing: Live TV, Watching, Accounts, Connections and App.
 - The look: near-black with white and grey, like the big streaming apps, so the posters carry the colour. On a TV,
-  Home opens on a big picture of a title with its story, rows of posters right under it, and search, language and
-  settings as small buttons at the top right. Kids profiles keep the bright look.
+  Home opens on a full-width billboard (the title, its story, Play and More info), poster rows right under it with a
+  Top 10 row, and search, language and settings as small buttons at the top right. The side menu stays hidden until
+  you press Back, or Left at the screen's edge. On phones, Home opens on a big poster with My List, Play and Info;
+  Ask, Friends, Party and Control a TV are in More. Kids profiles keep the bright look.
 - Live TV and the Guide with no playlist yet say so and offer "Add a playlist" right there.
 
 ## Made for you, automatically

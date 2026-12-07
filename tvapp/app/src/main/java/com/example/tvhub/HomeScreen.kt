@@ -1081,7 +1081,7 @@ private fun PhoneBillboard(t: HubTitle, plex: PlexViewModel, onPlay: (HubTitle) 
                     .padding(horizontal = 26.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (t.item != null) "▶  Play" else "ⓘ  Details", color = Color(0xFF0A0A0A), fontWeight = FontWeight.SemiBold)
                 }
-                Side("ⓘ", "Info") { onInfo(t) }
+                if (t.item != null) Side("ⓘ", "Info") { onInfo(t) } else Spacer(Modifier.width(76.dp))
             }
         }
     }
