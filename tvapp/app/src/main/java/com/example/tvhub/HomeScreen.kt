@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -1042,6 +1043,11 @@ fun plainTitle(s: String): String = s.trimStart { !it.isLetterOrDigit() && it !=
 @Composable
 private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null, caption: Boolean? = null, onClick: () -> Unit) {
     val tv = rememberIsTv()
+    // With a TMDB key and another language: the poster in that language for titles not in your library.
+    val poster by produceState(t.poster, t) {
+        if (Tmdb.configured && LangMode.storyLang != null && t.item == null && t.traktId != null)
+            Tmdb.art(t.isShow(), t.traktId.imdb, t.traktId.tmdb)?.poster?.let { value = it }
+    }
     Column(Modifier.width(width)) {
         Box(
             Modifier
@@ -1057,8 +1063,8 @@ private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null
         ) {
             Text(t.title, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(6.dp))
-            if (t.poster != null) {
-                AsyncImage(model = t.poster, contentDescription = t.title, contentScale = ContentScale.Crop,
+            if (poster != null) {
+                AsyncImage(model = poster, contentDescription = t.title, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize())
             }
             // The score in the corner (your library's, else Trakt's).

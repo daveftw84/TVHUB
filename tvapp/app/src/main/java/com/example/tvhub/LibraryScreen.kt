@@ -1006,9 +1006,9 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
         item {
             // Backdrop, the title's logo (or name), facts, ratings and genres.
             Box(Modifier.fillMaxWidth().height(if (rememberIsTv()) 340.dp else 430.dp)) {
-                // Fanart.tv first (when you have a key), Plex's art otherwise.
+                // Fanart.tv, then TMDB (when you have keys), Plex's art otherwise.
                 var fan by remember(full.ratingKey) { mutableStateOf<Fanart.Art?>(null) }
-                if (Fanart.configured) LaunchedEffect(full.ratingKey) { fan = Fanart.forItem(full) }
+                if (Fanart.anyConfigured) LaunchedEffect(full.ratingKey) { fan = Fanart.bestForItem(full) }
                 (fan?.background ?: vm.backdrop(full))?.let { art ->
                     AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }

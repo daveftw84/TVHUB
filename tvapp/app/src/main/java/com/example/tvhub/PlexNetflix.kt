@@ -31,7 +31,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 
-private val NfRed = Color(0xFFE50914)
+/** Accent for labels and progress bars: plain white, like the rest of the app (no brand colours). */
+private val Accent = Color(0xFFF2F2F2)
 private val NfBg = Color(0xFF141414)
 
 /**
@@ -94,7 +95,7 @@ fun NetflixHome(vm: PlexViewModel) {
                 Crossfade(targetState = hero, animationSpec = tween(700), label = "hero") { h ->
                     Box(Modifier.fillMaxSize()) {
                         var fan by remember(h) { mutableStateOf<Fanart.Art?>(null) }
-                        if (Fanart.configured && h != null) LaunchedEffect(h) { fan = Fanart.forItem(h) }
+                        if (Fanart.anyConfigured && h != null) LaunchedEffect(h) { fan = Fanart.bestForItem(h) }
                         // Fanart.tv comes first when you have a key; Plex's own art fills in.
                         val img = h?.let { if (tv) fan?.background ?: vm.backdrop(it) else vm.poster(it, 600) }
                         if (img != null) AsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -124,9 +125,9 @@ fun NetflixHome(vm: PlexViewModel) {
                         .widthIn(max = if (tv) 520.dp else 600.dp),
                     horizontalAlignment = if (tv) Alignment.Start else Alignment.CenterHorizontally,
                 ) {
-                    Text(if (hero.type == "show") "S E R I E S" else "F I L M", color = NfRed, fontWeight = FontWeight.Black, fontSize = 12.sp)
+                    Text(if (hero.type == "show") "S E R I E S" else "F I L M", color = Accent, fontWeight = FontWeight.Black, fontSize = 12.sp)
                     var fanLogo by remember(hero) { mutableStateOf<String?>(null) }
-                    if (Fanart.configured) LaunchedEffect(hero) { fanLogo = Fanart.forItem(hero)?.logo }
+                    if (Fanart.anyConfigured) LaunchedEffect(hero) { fanLogo = Fanart.bestForItem(hero)?.logo }
                     val logo = fanLogo ?: hero.clearLogo?.let { vm.image(it, 600, 240) }
                     if (logo != null) AsyncImage(model = logo, contentDescription = hero.displayTitle, contentScale = ContentScale.Fit,
                         alignment = if (tv) Alignment.CenterStart else Alignment.Center,
@@ -262,7 +263,7 @@ fun NetflixHome(vm: PlexViewModel) {
 @Composable
 private fun CategoryPills(vm: PlexViewModel) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("TV Hub", color = NfRed, fontWeight = FontWeight.Black, fontSize = 22.sp, modifier = Modifier.padding(end = 10.dp)) }
+        item { Text("TV Hub", color = Accent, fontWeight = FontWeight.Black, fontSize = 22.sp, modifier = Modifier.padding(end = 10.dp)) }
         items(vm.libraries) { lib -> Pill(lib.title) { vm.openLibrary(lib) } }
         if (TraktAccount.signedIn) item { Pill("My List") { vm.openTrakt(); vm.selectTraktTab(TraktTab.WATCHLIST) } }
         item { Pill("Trakt") { vm.openTrakt() } }
@@ -313,14 +314,14 @@ private fun NfPoster(t: HubTitle, width: Dp, badge: String? = null, onClick: () 
         Text(t.title, color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.Center).padding(6.dp))
         t.poster?.let { AsyncImage(model = it, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         badge?.let {
-            Text(it, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).clip(RoundedCornerShape(3.dp)).background(NfRed)
+            Text(it, color = Color(0xFF0A0A0A), fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).clip(RoundedCornerShape(3.dp)).background(Accent)
                     .padding(horizontal = 6.dp, vertical = 2.dp))
         }
         if (t.item == null) Text("NOT ON PLEX", color = Color(0xFFDDDDDD), fontSize = 8.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xAA000000)).padding(horizontal = 4.dp, vertical = 1.dp))
         if (t.progress > 0f && t.progress < 0.97f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x88000000))) {
-            Box(Modifier.fillMaxWidth(t.progress).fillMaxHeight().background(NfRed))
+            Box(Modifier.fillMaxWidth(t.progress).fillMaxHeight().background(Accent))
         }
     }
 }
@@ -338,7 +339,7 @@ private fun WideCard(vm: PlexViewModel, t: HubTitle, tv: Boolean, onClick: () ->
             Text("▶", color = Color.White, fontSize = 22.sp, modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(50))
                 .background(Color(0x66000000)).padding(horizontal = 12.dp, vertical = 4.dp))
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66FFFFFF))) {
-                Box(Modifier.fillMaxWidth(t.progress.coerceIn(0.02f, 1f)).fillMaxHeight().background(NfRed))
+                Box(Modifier.fillMaxWidth(t.progress.coerceIn(0.02f, 1f)).fillMaxHeight().background(Accent))
             }
         }
         Text(t.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
@@ -411,7 +412,7 @@ fun LibraryNetflix(vm: PlexViewModel, lib: PlexLibrary) {
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x55000000), Color.Transparent, Color(0xAA141414), NfBg))))
                     Column(Modifier.align(if (tv) Alignment.BottomStart else Alignment.BottomCenter).padding(start = if (tv) 40.dp else 16.dp, end = 16.dp, bottom = 16.dp),
                         horizontalAlignment = if (tv) Alignment.Start else Alignment.CenterHorizontally) {
-                        Text(lib.title.uppercase(), color = NfRed, fontWeight = FontWeight.Black, fontSize = 12.sp, letterSpacing = 3.sp)
+                        Text(lib.title.uppercase(), color = Accent, fontWeight = FontWeight.Black, fontSize = 12.sp, letterSpacing = 3.sp)
                         val logo = hero.clearLogo?.let { vm.image(it, 600, 240) }
                         if (logo != null) AsyncImage(model = logo, contentDescription = hero.displayTitle, contentScale = ContentScale.Fit,
                             modifier = Modifier.padding(vertical = 6.dp).height(76.dp).fillMaxWidth(if (tv) 0.4f else 0.8f))

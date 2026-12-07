@@ -45,4 +45,21 @@ object Fanart {
     }
 
     suspend fun forItem(item: PlexItem): Art? = art(item.type == "show" || item.type == "episode", item.imdb, item.tmdb, item.tvdb)
+
+    /** A key for Fanart.tv or TMDB is set (title pages then look them up). */
+    val anyConfigured: Boolean get() = configured || Tmdb.configured
+
+    /** Logo and background: Fanart.tv first, TMDB filling in (each with your own key); null when neither has any. */
+    suspend fun best(isShow: Boolean, imdb: String?, tmdb: String?, tvdb: String?): Art? {
+        val f = if (configured) art(isShow, imdb, tmdb, tvdb) else null
+        val t = if (Tmdb.configured && (f?.logo == null || f.background == null)) Tmdb.art(isShow, imdb, tmdb) else null
+        val logo = f?.logo ?: t?.logo
+        val bg = f?.background ?: t?.backdrop
+        return if (logo == null && bg == null) null else Art(logo, bg)
+    }
+
+    suspend fun bestForItem(item: PlexItem): Art? {
+        val ep = item.type == "episode" || item.type == "season"   // their numbers are the episode's, not the show's
+        return best(ep || item.type == "show", item.imdb.takeUnless { ep }, item.tmdb.takeUnless { ep }, item.tvdb)
+    }
 }

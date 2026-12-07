@@ -78,6 +78,7 @@ TV Hub plays from services **you** have accounts with or run yourself:
 | **MDBList** | Thousands of curated public lists | Free API key (Settings > Services) |
 | IMDb lists and charts | Any public list or chart, by link | Paste the link |
 | **Fanart.tv** | High-quality logos and backgrounds (used first when you add a key) | Free personal key (Settings > Services) |
+| **TMDB** | Posters in your language, textless backdrops and title logos (after Fanart.tv). This product uses the TMDB API but is not endorsed or certified by TMDB. | Free key: themoviedb.org > Settings > API (Settings > Services) |
 | YouTube / YouTube Music | Videos, subscriptions, music | Google sign-in (optional) |
 | iptv-org free channels | Free-to-air channels per language, as a backup | Switch in Language mode |
 | ESPN data, Kalshi | Live scores, play-by-play, odds | Built in |
@@ -88,7 +89,7 @@ TV Hub plays from services **you** have accounts with or run yourself:
 | GitHub releases | Native game ports, emulator cores, TV Hub updates | Built in |
 | Overseerr / Jellyseerr, Radarr / Sonarr | Requests for things you don't have yet | Settings > Services or the PC hub |
 
-Artwork priority: **Fanart.tv** (when you have a key) → Plex → Cinemeta.
+Artwork priority: **Fanart.tv** → **TMDB** (each when you have a key) → Plex → Cinemeta. With another language on, posters of titles outside your library come from TMDB in that language.
 
 ## Why everyone should use Trakt
 
@@ -429,7 +430,7 @@ unlocks nothing; kids' profiles never see it.
 
 ## Privacy and keys
 
-Everything is your own accounts and keys: Plex, Trakt, Anthropic, ElevenLabs, MDBList, Fanart.tv, Twitch. Keys
+Everything is your own accounts and keys: Plex, Trakt, Anthropic, ElevenLabs, MDBList, Fanart.tv, TMDB, Twitch. Keys
 stay on your devices (encrypted on the PC). The lobby server only knows room names, friend codes and presence, and
 holds a private message only until your friend's TV Hub is online to receive it.
 

@@ -119,8 +119,8 @@ fun OnlineSubsDialog(vm: PlexViewModel, media: PlexItem, player: ExoPlayer, onCl
             Text("Subtitles online", color = Color.White, fontWeight = FontWeight.Bold)
             Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 (listOfNotNull(LangMode.lang.takeIf { LangMode.on && it != "es" }?.let { it to it.uppercase() }) + listOf("es" to "Español", "en" to "English", "fr" to "Français", "pt" to "Português")).forEach { (c, l) ->
-                    Text(l, color = Color.White, modifier = Modifier.focusRing(RoundedCornerShape(50)).clip(RoundedCornerShape(50))
-                        .background(if (c == lang) Color(0xFFE50914) else Color(0x33FFFFFF)).clickable { lang = c }.padding(horizontal = 12.dp, vertical = 6.dp))
+                    Text(l, color = if (c == lang) Color(0xFF0A0A0A) else Color.White, modifier = Modifier.focusRing(RoundedCornerShape(50)).clip(RoundedCornerShape(50))
+                        .background(if (c == lang) Color.White else Color(0x33FFFFFF)).clickable { lang = c }.padding(horizontal = 12.dp, vertical = 6.dp))
                 }
             }
             msg?.let { Text(it, color = Color(0xFFBBBBBB)) }
@@ -133,7 +133,7 @@ fun OnlineSubsDialog(vm: PlexViewModel, media: PlexItem, player: ExoPlayer, onCl
                         msg = "Adding…"
                         scope.launch { runCatching { OnlineSubs.add(ctx, vm, player, s) }.onSuccess { onClose() }.onFailure { msg = it.message } }
                     }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(s.provider, color = Color(0xFFE50914), fontWeight = FontWeight.Bold, modifier = Modifier.width(110.dp))
+                        Text(s.provider, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.width(110.dp))
                         Text(s.name + if (s.hearingImpaired) " (CC)" else "", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }

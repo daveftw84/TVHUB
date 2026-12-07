@@ -130,8 +130,11 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
 - Twitch: Settings > Services > Twitch (Client ID + Secret from dev.twitch.tv/console). "Live on Twitch" row on Home;
   streams open in the Twitch app or twitch.tv.
 - Anime (Library > 🎌 Anime): AniList trending, this season, popular, top rated, search; Find on Plex, Crunchyroll.
-- Fanart.tv: Settings > Services, personal API key; with a key its logos and backgrounds come FIRST (Plex's art, then
-  Cinemeta's, fill in).
+- Fanart.tv: Settings > Services, personal API key; with a key its logos and backgrounds come FIRST (TMDB's, then
+  Plex's art, then Cinemeta's, fill in).
+- TMDB: Settings > Services, free key from themoviedb.org > Settings > API (the short API key or the long Read Access
+  Token both work). Gives textless backdrops and title logos after Fanart.tv, and posters in the app's language for
+  titles not in the library. "This product uses the TMDB API but is not endorsed or certified by TMDB."
 - Cinemeta (Stremio's free catalog, built in, no key): popular / featured / genre catalogs as My Channels sources,
   posters for Trakt / MDBList titles that have none, runtimes for add-on streams.
 - My Channels (Library > 📺 My Channels, Home row): the user's own TV channels from Plex libraries, genres,

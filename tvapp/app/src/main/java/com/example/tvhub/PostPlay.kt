@@ -87,7 +87,7 @@ fun PostPlayCard(vm: PlexViewModel, mode: PostMode, media: PlexItem, next: PlexI
                     img?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                     if (total > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Color(0x55FFFFFF))) {
                         val f by animateFloatAsState((total - left).toFloat() / total, tween(950), label = "count")
-                        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Color(0xFFE50914)))
+                        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Color.White))
                     }
                 }
                 Spacer(Modifier.height(10.dp))

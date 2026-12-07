@@ -251,6 +251,18 @@ fun ServicesPage(onTrakt: () -> Unit) {
                 visualTransformation = PasswordVisualTransformation(), label = { Text("Fanart.tv API key") }, modifier = Modifier.fillMaxWidth())
         }
     }
+    SettingsHeader("TMDB")
+    SettingsCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Posters in your language, textless backdrops and title logos. Free key: themoviedb.org → Settings → API (API key or Read Access Token).",
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+            var key by remember { mutableStateOf(Opt.str(Tmdb.KEY, "")) }
+            OutlinedTextField(value = key, onValueChange = { key = it; Opt.set(Tmdb.KEY, it.trim()) }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), label = { Text("TMDB API key") }, modifier = Modifier.fillMaxWidth())
+            Text("This product uses the TMDB API but is not endorsed or certified by TMDB.",
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFF888888))
+        }
+    }
     SettingsHeader("Twitch")
     SettingsCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

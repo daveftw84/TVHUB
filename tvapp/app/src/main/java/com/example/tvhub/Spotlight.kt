@@ -89,6 +89,29 @@ fun HubTitle.isShow(): Boolean = item?.type?.let { it == "show" || it == "episod
 fun spotBackdrop(plex: PlexViewModel, t: HubTitle): String? =
     t.item?.let { plex.backdrop(it) } ?: imdbOf(t)?.let { Cinemeta.background(it) } ?: t.poster
 
+private fun spotLogo(plex: PlexViewModel, t: HubTitle): String? =
+    t.item?.clearLogo?.let { plex.image(it, 800, 300) } ?: imdbOf(t)?.let { Cinemeta.logo(it) }
+
+/**
+ * The billboard's backdrop and logo: Fanart.tv, then TMDB (each with your own key: textless backdrops, logos in
+ * your language), then Plex's own art, then Cinemeta.
+ */
+suspend fun spotArt(plex: PlexViewModel, t: HubTitle): Pair<String?, String?> {
+    val i = t.item
+    val best = if (Fanart.anyConfigured) runCatching {
+        Fanart.best(t.isShow(), imdbOf(t), t.traktId?.tmdb ?: i?.tmdb?.takeIf { i.type != "episode" }, t.traktId?.tvdb ?: i?.tvdb)
+    }.getOrNull() else null
+    return (best?.background ?: spotBackdrop(plex, t)) to (best?.logo ?: spotLogo(plex, t))
+}
+
+/** [spotArt] as Compose state: Plex / Cinemeta at once without keys; with keys, once they've answered. */
+@Composable
+fun rememberSpotArt(plex: PlexViewModel, t: HubTitle?): Pair<String?, String?> {
+    val quick = if (t == null || Fanart.anyConfigured) null to null else spotBackdrop(plex, t) to spotLogo(plex, t)
+    val art by produceState(quick, t, Fanart.anyConfigured) { value = t?.let { spotArt(plex, it) } ?: (null to null) }
+    return art
+}
+
 /** The backdrop layer: fills the screen behind Home, fading between titles, darkened toward the rows and the left. */
 @Composable
 fun SpotlightBackdrop(plex: PlexViewModel, modifier: Modifier = Modifier) {
@@ -100,7 +123,7 @@ fun SpotlightBackdrop(plex: PlexViewModel, modifier: Modifier = Modifier) {
         Crossfade(shown, animationSpec = tween(700), label = "backdrop",
             modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth().fillMaxHeight(0.74f)) { t ->
             // The wide picture, or the poster when a title has none (new releases often don't yet).
-            val wide = t?.let { spotBackdrop(plex, it) }
+            val wide = rememberSpotArt(plex, t).first
             var bad by remember(wide) { mutableStateOf(false) }
             val url = if (bad) t?.poster else wide ?: t?.poster
             if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, onError = { if (url == wide) bad = true },
@@ -137,7 +160,7 @@ fun SpotlightInfo(plex: PlexViewModel, modifier: Modifier = Modifier, onPlay: ((
     AnimatedContent(shown, transitionSpec = { (fadeIn(tween(450)) + slideInVertically(tween(450)) { it / 12 }) togetherWith fadeOut(tween(200)) },
         label = "spot", modifier = modifier) { t ->
         if (t == null) Box(Modifier.fillMaxWidth()) else Column(Modifier.fillMaxWidth(0.46f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val logo = t.item?.clearLogo?.let { plex.image(it, 800, 300) } ?: imdbOf(t)?.let { Cinemeta.logo(it) }
+            val logo = rememberSpotArt(plex, t).second
             // The title in big letters until (and unless) its logo arrives.
             var logoShown by remember(logo) { mutableStateOf(false) }
             Box(Modifier.height(72.dp), contentAlignment = Alignment.CenterStart) {
