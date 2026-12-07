@@ -113,7 +113,7 @@ fun HomeScreen(
     }
     LaunchedEffect(tube) { if (tube != null && tube.subscriptions.isNotEmpty() && tube.feed.isEmpty()) tube.loadFeed() }
 
-    val posterW: Dp = if (tv) 130.dp else 110.dp
+    val posterW: Dp = if (tv) 116.dp else 110.dp
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val launcherOn = remember { AppLauncher.enabled(ctx) } || Opt.bool(AppLauncher.SHOW_ROW, false)
     var apps by remember { mutableStateOf<List<AppLauncher.App>>(emptyList()) }
@@ -169,7 +169,11 @@ fun HomeScreen(
 
     // TV: the Netflix-style spotlight (the focused title's backdrop, logo and story fill the top; rows glide).
     val spot = tv && Spotlight.on
-    if (spot) LaunchedEffect(plex.hubContinue, plex.hubTrending) { if (Spotlight.title == null) Spotlight.title = (plex.hubContinue + plex.hubTrending).firstOrNull() }
+    // The big picture at the top starts on what you were watching, else what's trending (no sign-in needed).
+    if (spot) LaunchedEffect(plex.hubContinue, plex.hubTrending, plex.hubTrendingMovies, plex.hubDynamic) {
+        if (Spotlight.title == null) Spotlight.title = (plex.hubContinue + plex.hubTrending + plex.hubDynamic.flatMap { it.second } +
+            plex.hubTrendingMovies + plex.hubTrendingShows).firstOrNull()
+    }
     Box(Modifier.fillMaxSize()) {
     if (spot) SpotlightBackdrop(plex)
     Column(Modifier.fillMaxSize()) {
@@ -185,7 +189,7 @@ fun HomeScreen(
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column {
-                    Text("Home", style = MaterialTheme.typography.headlineMedium)
+                    if (!tv) Text("Home", style = MaterialTheme.typography.headlineMedium)   // TV: the side menu already says where you are
                     if (Playlists.all.size > 1) {
                         var pick by remember { mutableStateOf(false) }
                         Text((Playlists.active?.name ?: "Playlist") + "  ⌄", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -215,7 +219,7 @@ fun HomeScreen(
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (plex.hubLoading) {
+                if (plex.hubLoading && !tv) {
                     Text("Updating…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 // One tap language switch (Español, Hindi, Korean...): no digging through settings.
@@ -233,7 +237,7 @@ fun HomeScreen(
         }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
-                val names = listOf("All Sections", "V.O.D", "Live TV", "Sports")
+                val names = listOf("All", "Movies & TV", "Live TV", "Sports")
                 items(names.size) { i -> PillChip(names[i], section == i) { section = i } }
             }
         }

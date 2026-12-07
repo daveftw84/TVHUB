@@ -1023,13 +1023,13 @@ private fun GamesHome(vm: GamesViewModel, onGame: (Game) -> Unit) {
         }
         item {
             Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(0xFF6C2BD9), androidx.compose.ui.graphics.Color(0xFF1E88E5))))
+                .background(androidx.compose.ui.graphics.Color(0xFF18181B))
                 .padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("🎮 Play together", style = MaterialTheme.typography.titleLarge, color = androidx.compose.ui.graphics.Color.White)
+                    Text("Play together", style = MaterialTheme.typography.titleLarge, color = androidx.compose.ui.graphics.Color.White)
                     Text("Start any game, open its menu and choose Multiplayer. Friends on your Wi-Fi join with TV Hub or just their phone's browser: " +
                         "each gets a controller and, with split screen, their own part of the picture. Send the invite by text: it has the game, the join link and the app download.",
-                        style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color(0xDDFFFFFF))
+                        style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color(0xFFA3A3A8))
                 }
                 Spacer(Modifier.width(12.dp))
                 Button(onClick = { joining = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("Join a game") }

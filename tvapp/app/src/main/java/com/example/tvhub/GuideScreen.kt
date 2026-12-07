@@ -36,6 +36,7 @@ private val ROW_HEIGHT = 56.dp
 
 @Composable
 fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _, _ -> }, onPick: (Channel) -> Unit) {
+    if (vm.allChannels.isEmpty() && Playlists.all.isEmpty()) { NoChannels(vm); return }
     val channelCol = if (rememberIsWide()) 200.dp else 110.dp
     val now = remember { System.currentTimeMillis() }
     val slotMs = SLOT_MIN * 60_000L

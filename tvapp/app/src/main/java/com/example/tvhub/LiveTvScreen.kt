@@ -14,6 +14,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +36,7 @@ import androidx.media3.ui.PlayerView
 @Composable
 fun LiveTvScreen(vm: LiveViewModel) {
     // Full screen like a cable box (default on TVs), or the split channel list.
+    if (vm.allChannels.isEmpty() && Playlists.all.isEmpty()) { NoChannels(vm); return }
     if (rememberIsTv() && Opt.str("tv_live_layout", "full") == "full") { TvFullLive(vm); return }
     val wide = rememberIsWide()
     val keys = Modifier
@@ -463,6 +467,41 @@ fun CornerButtons(onRotate: (() -> Unit)? = { Corners.rotateWindows() }) {
             OutlinedButton(onClick = { Corners.close(s.id) }, modifier = Modifier.focusRing(ButtonShape)) {
                 Text("✕ ${s.title}", maxLines = 1)
             }
+        }
+    }
+}
+
+/**
+ * Live TV and the Guide with no playlist yet: say so plainly and offer the one thing to do, instead of a black
+ * screen. The playlist manager opens right here.
+ */
+@Composable
+fun NoChannels(vm: LiveViewModel, modifier: Modifier = Modifier) {
+    var adding by remember { mutableStateOf(false) }
+    if (adding) {
+        androidx.activity.compose.BackHandler { adding = false }
+        androidx.compose.foundation.layout.Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 32.dp, vertical = 24.dp)) {
+            Text("Playlists", style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.height(12.dp))
+            PlaylistsManager(vm)
+        }
+        return
+    }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.layout.Column(Modifier.widthIn(max = 560.dp).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (vm.loadState == "loading") {
+                Text("Loading channels…", style = MaterialTheme.typography.titleLarge)
+                return@Column
+            }
+            Text("No channels yet", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(10.dp))
+            Text("Live TV plays your own IPTV playlist: an M3U link or an Xtream Codes login from your provider. Add one and your channels and guide show up here.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Spacer(Modifier.height(22.dp))
+            androidx.compose.material3.Button(onClick = { adding = true }, modifier = Modifier.focusRequester(focus).focusRing(ButtonShape)) { Text("Add a playlist") }
         }
     }
 }
