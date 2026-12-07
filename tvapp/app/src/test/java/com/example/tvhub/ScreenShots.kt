@@ -60,6 +60,12 @@ abstract class ScreenShots(private val device: String, private val tv: Boolean) 
                 SupportUi.open = false
                 settle(3)
                 shot(tab.lowercase())
+                if (tab == "HOME") {
+                    // Back on a TV brings in the side menu (hidden otherwise).
+                    runCatching { scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() } }
+                    settle(1)
+                    shot("home_back")
+                }
             }
         }
         CrashLog.let { runCatching { File(out, "${device}_crashlog.txt").writeText(it.read(androidx.test.core.app.ApplicationProvider.getApplicationContext()) ?: "") } }

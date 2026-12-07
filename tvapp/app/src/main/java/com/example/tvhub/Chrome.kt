@@ -58,26 +58,27 @@ fun Modifier.hubBackground(): Modifier = drawBehind {
 data class SideItem(val label: String, val icon: ImageVector, val color: Color, val selected: Boolean, val onClick: () -> Unit)
 
 /**
- * TV side menu. Kids: a bright panel with a colour per section. Everyone else: a quiet black rail of white icons;
- * the focused item turns into a white pill, the open section is bright with a thin bar.
+ * TV side menu, hidden until Back or Left at the screen's edge (App.kt), then sliding over the screen. Kids: a bright
+ * panel with a colour per section. Everyone else: white icons and names on black; the focused one turns into a white
+ * pill, the open section is bright with a thin bar.
  */
 @Composable
 fun TvSideMenu(items: List<SideItem>, focus: androidx.compose.ui.focus.FocusRequester? = null, onFocused: (Boolean) -> Unit = {}) {
     val kids = Profiles.kids
     Column(
-        Modifier.fillMaxHeight().width(if (kids) 108.dp else 112.dp)
+        Modifier.fillMaxHeight().width(if (kids) 108.dp else 236.dp)
             .onFocusChanged { onFocused(it.hasFocus) }
             .background(if (kids) Brush.verticalGradient(listOf(Color(0xFF3A1C8C), Color(0xFF1E4D9B), Color(0xFF0E3A5C)))
-                else Brush.horizontalGradient(listOf(Color(0xFF050506), Color(0xF2050506))))
+                else Brush.horizontalGradient(listOf(Color(0xFF050506), Color(0xE6050506))))
             // Scrolls with the remote, so every section (Settings at the bottom too) can be reached on any screen size.
             .verticalScroll(rememberScrollState())
             .padding(vertical = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = if (kids) Alignment.CenterHorizontally else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(if (kids) 4.dp else 2.dp),
     ) {
         if (kids) Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF3D7BFF), Color(0xFF8E2DE2)))),
             contentAlignment = Alignment.Center) { Text("▶", color = Color.White, fontSize = 18.sp) }
-        else Text("TV HUB", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+        else Text("TV HUB", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp, modifier = Modifier.padding(start = 30.dp))
         Spacer(Modifier.height(if (kids) 10.dp else 18.dp))
         // Back on the remote lands on the section that's open (or the first one).
         val target = items.indexOfFirst { it.selected }.let { if (it < 0) 0 else it }
@@ -90,27 +91,29 @@ fun TvSideMenu(items: List<SideItem>, focus: androidx.compose.ui.focus.FocusRequ
 @Composable
 private fun SideMenuItem(item: SideItem, focus: androidx.compose.ui.focus.FocusRequester? = null) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(8.dp)
     val ink = when {
         focused -> Color(0xFF0A0A0A)
         item.selected -> Color.White
-        else -> Color.White.copy(alpha = 0.55f)
+        else -> Color.White.copy(alpha = 0.6f)
     }
-    Box(Modifier.width(104.dp)) {
-        if (item.selected && !focused) Box(Modifier.align(Alignment.CenterStart).width(3.dp).height(26.dp).clip(RoundedCornerShape(2.dp)).background(Color.White))
-        Column(
-            Modifier.align(Alignment.Center).width(88.dp)
+    Box(Modifier.fillMaxWidth()) {
+        if (item.selected && !focused) Box(Modifier.align(Alignment.CenterStart).padding(start = 8.dp).width(3.dp).height(22.dp)
+            .clip(RoundedCornerShape(2.dp)).background(Color.White))
+        Row(
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth()
                 .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .clip(shape)
                 .background(if (focused) Color.White else Color.Transparent)
                 .clickable(onClick = item.onClick)
-                .padding(vertical = 9.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(item.icon, contentDescription = item.label, tint = ink, modifier = Modifier.size(22.dp))
-            Text(item.label, color = ink, fontSize = 11.sp, fontWeight = if (item.selected || focused) FontWeight.SemiBold else FontWeight.Normal,
-                maxLines = 1, modifier = Modifier.padding(top = 5.dp))
+            Icon(item.icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(16.dp))
+            Text(item.label, color = ink, fontSize = 16.sp, fontWeight = if (item.selected || focused) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }

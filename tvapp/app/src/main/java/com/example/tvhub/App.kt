@@ -8,6 +8,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -353,10 +356,12 @@ private fun AppContent() {
                 }
             }
 
-            // Back: on a TV it goes to the side menu (the section you're in), then Home, then out of the app.
-            // On a phone it goes Home first. Screens with their own Back (players, pages, dialogs) come first.
+            // Back: on a TV it opens the side menu (on the section you're in), then goes to the previous section, Home,
+            // then out of the app. On a phone it goes Home first. Screens with their own Back (players, pages, dialogs) come first.
             val menuFocus = remember { androidx.compose.ui.focus.FocusRequester() }
             var menuFocused by remember { mutableStateOf(false) }
+            // TV: the side menu stays hidden until Back, or Left at the left edge of the screen.
+            var menuOpen by remember { mutableStateOf(false) }
             // Sections you came through, so Back retraces your steps (Library -> Live TV -> Home) instead of jumping Home.
             val history = remember { mutableStateListOf<Tab>() }
             var shownTab by remember { mutableStateOf(tab) }
@@ -370,7 +375,7 @@ private fun AppContent() {
             var lastBack by remember { mutableStateOf(0L) }
             androidx.activity.compose.BackHandler(enabled = !(tv && tvFullVideo)) {
                 when {
-                    tv && !menuFocused -> runCatching { menuFocus.requestFocus() }
+                    tv && !menuFocused -> { menuOpen = true; runCatching { menuFocus.requestFocus() } }
                     history.isNotEmpty() -> { goingBack = true; tab = history.removeAt(history.lastIndex) }
                     tab != Tab.HOME -> tab = Tab.HOME
                     System.currentTimeMillis() - lastBack < 2500 -> (ctx as? android.app.Activity)?.moveTaskToBack(true)
@@ -384,7 +389,24 @@ private fun AppContent() {
                 // TV: side menu, driven by the remote's arrow keys. Sections first; extras after them; Settings last.
                 // Calm, springy scrolling everywhere: the focused item glides into view with some room around it.
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides TvScroll) {
-                Row(Modifier.fillMaxSize()) {
+                val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+                var bodyFocused by remember { mutableStateOf(false) }
+                var menuHadFocus by remember { mutableStateOf(false) }
+                var picked by remember { mutableStateOf(0) }
+                // The menu appears with the remote's focus on the section you're in.
+                LaunchedEffect(menuOpen) {
+                    menuHadFocus = false
+                    if (!menuOpen) menuFocused = false
+                    if (menuOpen) { kotlinx.coroutines.delay(30); runCatching { menuFocus.requestFocus() } }
+                }
+                // Picked a section: the menu goes away and the remote lands on the new screen's first item.
+                LaunchedEffect(picked) {
+                    if (picked == 0) return@LaunchedEffect
+                    kotlinx.coroutines.delay(250)
+                    runCatching { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+                }
+                LaunchedEffect(tvFullVideo) { if (tvFullVideo) menuOpen = false }
+                Box(Modifier.fillMaxSize()) {
                     val tabs = Tab.values().filter { !Profiles.blocks(it.name) }.mapIndexed { i, t ->
                         SideItem(t.label, t.icon, if (Profiles.kids) KidColors[i % KidColors.size] else tabColor(t.name), tab == t) { tab = t } }
                     val extras = if (Profiles.kids) emptyList() else listOf(
@@ -393,11 +415,29 @@ private fun AppContent() {
                         SideItem(if (AppShare.active) "Sharing · ${OnlineRooms.guests.size}" else "Share", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFFB74D), ScreenShare.panel) { ScreenShare.panel = true },
                         SideItem(if (Party.active) "Party ${Party.members.size}/${Party.MAX}" else "Party", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFF80AB), Party.panel) { Party.panel = true },
                         SideItem(LangQuick.current().substringAfter(' '), HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFA5D6A7), LangQuick.open) { LangQuick.open = true })
-                    if (!tvFullVideo) TvSideMenu(
-                        (if (Profiles.kids) emptyList() else listOf(SideItem("Ask", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFB388FF), Assistant.open) { Assistant.open = true })) +
-                            tabs.filter { it.label != Tab.SETTINGS.label } + extras + tabs.filter { it.label == Tab.SETTINGS.label },
-                        menuFocus) { menuFocused = it }
-                    body(Modifier.weight(1f).fillMaxHeight())
+                    // The screen gets the whole width (a little room on the left for TVs that crop the edges).
+                    Box(Modifier.fillMaxSize().onFocusChanged { bodyFocused = it.hasFocus }) {
+                        body(Modifier.fillMaxSize().padding(start = if (tvFullVideo) 0.dp else 24.dp))
+                        // Left at the left edge lands on this invisible strip, which opens the menu. It only takes focus
+                        // from the screen itself (never as the first thing focused when the app opens).
+                        if (!tvFullVideo) Box(Modifier.align(Alignment.CenterStart).width(1.dp).fillMaxHeight()
+                            .focusProperties { canFocus = bodyFocused && !menuOpen }
+                            .onFocusChanged { if (it.isFocused) menuOpen = true }
+                            .focusable())
+                    }
+                    if (menuOpen && !tvFullVideo) {
+                        // Darken the screen behind the menu so it reads clearly.
+                        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            0f to androidx.compose.ui.graphics.Color(0xF2000000), 0.3f to androidx.compose.ui.graphics.Color(0xB3000000),
+                            0.6f to androidx.compose.ui.graphics.Color.Transparent)))
+                        val items = (if (Profiles.kids) emptyList() else listOf(SideItem("Ask", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFB388FF), Assistant.open) { Assistant.open = true })) +
+                            tabs.filter { it.label != Tab.SETTINGS.label } + extras + tabs.filter { it.label == Tab.SETTINGS.label }
+                        TvSideMenu(items.map { item -> item.copy(onClick = { item.onClick(); menuOpen = false; picked++ }) }, menuFocus) { f ->
+                            menuFocused = f
+                            // Right (or anything else) moved the remote out of the menu: hide it.
+                            if (f) menuHadFocus = true else if (menuHadFocus) menuOpen = false
+                        }
+                    }
                 }
                 }
             } else {
