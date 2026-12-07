@@ -203,11 +203,11 @@ fun SpotlightInfo(plex: PlexViewModel, modifier: Modifier = Modifier, onPlay: ((
             story?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFE8E8E8), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            // Play (titles in your library) and More info, like the big streaming apps' billboard.
+            // Play and More info, like the big streaming apps' billboard. Titles not known to be on Plex are looked
+            // up on the server when pressed (its page or the info page when it isn't there).
             if (onPlay != null || onInfo != null) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val canPlay = onPlay != null && t.item != null
+                val canPlay = onPlay != null
                 if (canPlay) HeroButton("▶   Play", Color.White, Color(0xFF0A0A0A)) { onPlay?.invoke(t) }
-                // Not in your library: More info is the main button (where to watch it, add it, request it).
                 if (onInfo != null) HeroButton("ⓘ   More info", if (canPlay) Color(0x996D6D6E) else Color.White,
                     if (canPlay) Color.White else Color(0xFF0A0A0A)) { onInfo(t) }
             }
@@ -216,7 +216,7 @@ fun SpotlightInfo(plex: PlexViewModel, modifier: Modifier = Modifier, onPlay: ((
 }
 
 @Composable
-private fun HeroButton(label: String, bg: Color, ink: Color, onClick: () -> Unit) {
+fun HeroButton(label: String, bg: Color, ink: Color, onClick: () -> Unit) {
     val shape = RoundedCornerShape(4.dp)
     Box(Modifier.focusRing(shape, 1.04f).clip(shape).background(bg).clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center) {

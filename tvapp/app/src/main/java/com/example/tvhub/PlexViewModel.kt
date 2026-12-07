@@ -2372,8 +2372,45 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Is this title on Plex? Only from the catalog (TV Hub server, or the list read at start); the server isn't searched. */
-    suspend fun findOnServer(title: String, year: Int, id: TraktId?): PlexItem? =
-        id?.let { t -> io { index.matchExternal(listOf(t)) }.getOrNull()?.firstOrNull() }
+    /**
+     * Is this title on your Plex server? The saved list answers at once when it has it (it only speeds things up);
+     * otherwise the server itself is asked: each movie or show library filtered by the name, then matched by IMDb /
+     * TMDB / TVDB number, or by the same name and year. Answers are remembered while the app runs.
+     */
+    suspend fun findOnServer(title: String, year: Int, id: TraktId?): PlexItem? {
+        id?.let { t -> io { index.matchEach(listOf(t)).firstOrNull() }.getOrNull() }?.let { return it }
+        val s = server ?: return null
+        val key = listOf(id?.imdb, id?.tmdb, title.lowercase(), year.toString(), id?.isShow?.toString()).joinToString("|")
+        synchronized(serverMatches) { if (key in serverMatches) return serverMatches[key] }
+        val kind = id?.isShow?.let { if (it) "show" else "movie" }
+        val libs = libraries.filter { if (kind == null) it.type == "movie" || it.type == "show" else it.type == kind }
+        if (libs.isEmpty()) return null
+        fun norm(x: String) = java.text.Normalizer.normalize(x, java.text.Normalizer.Form.NFD).lowercase()
+            .replace(Regex("\\p{M}+"), "").replace("&", "and").replace(Regex("[^a-z0-9]+"), "")
+        // The name up to a colon ("Mission: Impossible - ..." still finds it); Plex's title filter matches part of a name.
+        val q = java.net.URLEncoder.encode(title.substringBefore(':').trim().ifEmpty { title }, "UTF-8")
+        var answered = false
+        val found = withContext(Dispatchers.IO) {
+            libs.map { lib ->
+                kotlinx.coroutines.async {
+                    runCatching {
+                        PlexApi.page(s, clientId, "/library/sections/${lib.id}/all?type=${if (lib.type == "show") 2 else 1}&title=$q&includeGuids=1", 0, 60)
+                            .items.map { it.copy(sectionId = lib.id) }.also { answered = true }
+                    }.getOrDefault(emptyList())
+                }
+            }.flatMap { it.await() }
+        }
+        val byId = found.firstOrNull { c ->
+            (id?.imdb != null && c.imdb.equals(id.imdb, true)) || (id?.tmdb != null && c.tmdb == id.tmdb) ||
+                (id?.isShow == true && id.tvdb != null && c.tvdb == id.tvdb)
+        }
+        val byName = byId ?: found.filter { norm(it.title) == norm(title) }
+            .firstOrNull { year <= 0 || it.year <= 0 || kotlin.math.abs(it.year - year) <= 1 }
+        // Only remember "not there" when the server actually answered (a timeout shouldn't hide it for the whole run).
+        if (byName != null || answered) synchronized(serverMatches) { serverMatches[key] = byName }
+        return byName
+    }
+    private val serverMatches = HashMap<String, PlexItem?>()
 
     /** For custom channels: Trakt titles that are on this Plex server. */
     fun onPlex(ids: List<TraktId>): List<PlexItem> = index.matchExternal(ids)

@@ -27,6 +27,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
@@ -133,10 +135,30 @@ fun HomeScreen(
         live.followTitles = (plex.hubContinue + plex.hubNewEpisodes + plex.hubUpcoming)
             .filter { it.traktId?.isShow == true || it.item?.type == "episode" || it.item?.type == "show" }.map { it.title }.toSet()
     }
+    // Titles not known to be on Plex: ask the server when picked. On it: its page (or play); not on it: the info
+    // page (where to watch, Trakt, add-ons, request).
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var looking by remember { mutableStateOf<String?>(null) }
+    val resolve: (HubTitle, Boolean) -> Unit = { t, play ->
+        val known = t.item
+        if (known != null) { if (play) onPlayPlex(known) else onOpenPlex(known) }
+        else if (looking == null) {
+            looking = t.title
+            scope.launch {
+                val found = runCatching { plex.findOnServer(t.title, t.subtitle.take(4).toIntOrNull() ?: 0, t.traktId) }.getOrNull()
+                looking = null
+                when {
+                    found == null -> info = t
+                    play -> onPlayPlex(found)
+                    else -> onOpenPlex(found)
+                }
+            }
+        }
+    }
     val onTitle: (HubTitle) -> Unit = { t ->
         val item = t.item
         when {
-            item == null -> info = t
+            item == null -> resolve(t, false)
             t.resume && Opt.str("continue_action", "play") == "play" -> onPlayPlex(item)
             else -> onOpenPlex(item)
         }
@@ -144,7 +166,7 @@ fun HomeScreen(
 
     LaunchedEffect(Buttons.searchRequested) { if (Buttons.searchRequested) { searching = true; Buttons.searchRequested = false } }
     // A title card picked on the TV's own home screen: its page here.
-    LaunchedEffect(HomeOpen.title) { HomeOpen.title?.let { info = it; HomeOpen.title = null } }
+    LaunchedEffect(HomeOpen.title) { HomeOpen.title?.let { HomeOpen.title = null; resolve(it, false) } }
     LaunchedEffect(Buttons.homeRowsRequested) { if (Buttons.homeRowsRequested) { categories = true; Buttons.homeRowsRequested = false } }
     if (searching) {
         androidx.activity.compose.BackHandler { searching = false }
@@ -209,8 +231,8 @@ fun HomeScreen(
     // The billboard: the focused title's logo, details, story, and Play / More info (search, language and Home rows are in the top bar).
     if (spot) Box(Modifier.fillMaxWidth()) {
         if (Spotlight.title != null) SpotlightInfo(plex, Modifier.padding(start = 40.dp, top = barPad + 6.dp, end = 24.dp).height(206.dp),
-            onPlay = { t -> t.item?.let(onPlayPlex) },
-            onInfo = { t -> t.item?.let(onOpenPlex) ?: run { info = t } })
+            onPlay = { t -> resolve(t, true) },
+            onInfo = { t -> resolve(t, false) })
     }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
         (if (spot) PivotScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current)) {
@@ -305,8 +327,8 @@ fun HomeScreen(
             plex.hubTrendingMovies + plex.hubTrendingShows).firstOrNull { it.poster != null }
         if (billboard != null && vod) item(key = "billboard") {
             PhoneBillboard(billboard, plex,
-                onPlay = { t -> t.item?.let(onPlayPlex) },
-                onInfo = { t -> t.item?.let(onOpenPlex) ?: run { info = t } })
+                onPlay = { t -> resolve(t, true) },
+                onInfo = { t -> resolve(t, false) })
         }
         // ✨ Claude's picks for you (with your own Anthropic key): personal rows, each with its reason.
         if (vod && show(HomeCategory.AI_PICKS)) plex.hubAi.forEach { row ->
@@ -439,7 +461,7 @@ fun HomeScreen(
                     items(cards) { t ->
                         PosterCard(t, posterW) {
                             val item = t.item
-                            if (item != null) onOpenPlex(item) else info = t   // watch on the service, or add it on Trakt
+                            if (item != null) onOpenPlex(item) else resolve(t, false)   // on Plex after all? Else watch on the service, or add it on Trakt
                         }
                     }
                 }
@@ -634,6 +656,17 @@ fun HomeScreen(
     }
 
     info?.let { t -> TitleInfoDialog(t, plex, onOpenPlex) { info = null } }
+    // While the server is asked whether it has the picked title (a second or two).
+    looking?.let { name ->
+        androidx.compose.ui.window.Popup(alignment = Alignment.BottomCenter) {
+            Row(Modifier.padding(bottom = 36.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xE6202022)).padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                Spacer(Modifier.width(12.dp))
+                Text(Ui.tr("Checking your Plex for {0}…").replace("{0}", name), color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
     if (categories) HomeCategoriesDialog { categories = false }
     if (whoIs) androidx.compose.ui.window.Dialog(onDismissRequest = { whoIs = false },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { ProfilePicker { whoIs = false } }
@@ -1125,11 +1158,11 @@ private fun PhoneBillboard(t: HubTitle, plex: PlexViewModel, onPlay: (HubTitle) 
                     val id = t.traktId
                     if (id != null && TraktAccount.signedIn) plex.traktSetWatchlist(id, true) else t.item?.let { plex.togglePlexWatchlist(it) }
                 } else Spacer(Modifier.width(76.dp))
-                Row(Modifier.clip(RoundedCornerShape(4.dp)).background(Color.White).clickable { if (t.item != null) onPlay(t) else onInfo(t) }
+                Row(Modifier.clip(RoundedCornerShape(4.dp)).background(Color.White).clickable { onPlay(t) }
                     .padding(horizontal = 26.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (t.item != null) "▶  Play" else "ⓘ  Details", color = Color(0xFF0A0A0A), fontWeight = FontWeight.SemiBold)
+                    Text("▶  Play", color = Color(0xFF0A0A0A), fontWeight = FontWeight.SemiBold)
                 }
-                if (t.item != null) Side("ⓘ", "Info") { onInfo(t) } else Spacer(Modifier.width(76.dp))
+                Side("ⓘ", "Info") { onInfo(t) }
             }
         }
     }
@@ -1301,72 +1334,93 @@ private fun ago(ms: Long): String {
 /** For titles that aren't in your Plex library: poster, year and overview. */
 @Composable
 private fun TitleInfoDialog(t0: HubTitle, plex: PlexViewModel, onOpen: (PlexItem) -> Unit, onClose: () -> Unit) {
-    // Not matched yet: ask the Plex server directly (works without the TV Hub catalog server).
+    // A full page for a title, like the Plex pages: picture, logo, details, story and what you can do with it.
+    // Not matched yet: the Plex server is asked again (it may have been added since).
     var t by remember(t0) { mutableStateOf(t0) }
     if (t0.item == null) LaunchedEffect(t0) {
         plex.findOnServer(t0.title, t0.subtitle.take(4).toIntOrNull() ?: 0, t0.traktId)?.let { t = t0.copy(item = it) }
     }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(t.title) },
-        text = {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (t.poster != null) {
-                    AsyncImage(model = t.poster, contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(100.dp, 150.dp).clip(CardShape))
+    val tv = rememberIsTv()
+    val c4 = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val art = rememberSpotArt(plex, t0)
+    val tid = t.traktId
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        val bg = Color(0xFF0B0B0C)
+        Box(Modifier.fillMaxSize().background(bg)) {
+            val pic = art.first ?: t.poster
+            if (pic != null) AsyncImage(model = pic, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(if (tv) 0.72f else 1f).fillMaxHeight(if (tv) 1f else 0.45f))
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to bg, 0.38f to bg.copy(alpha = 0.85f), 0.7f to Color.Transparent)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to bg.copy(alpha = 0.6f), 1f to bg)))
+            Column(Modifier.fillMaxHeight().fillMaxWidth(if (tv) 0.62f else 1f).verticalScroll(rememberScrollState())
+                .padding(start = if (tv) 56.dp else 20.dp, top = if (tv) 56.dp else 120.dp, end = 20.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // The logo, or the name in big letters until (and unless) it loads.
+                var logoShown by remember(art.second) { mutableStateOf(false) }
+                Box(Modifier.height(if (tv) 110.dp else 80.dp), contentAlignment = Alignment.CenterStart) {
+                    if (!logoShown) Text(t.title, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = Color.White,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    art.second?.let { AsyncImage(model = it, contentDescription = t.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,
+                        onSuccess = { logoShown = true }, modifier = Modifier.fillMaxSize()) }
                 }
-                Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
-                    if (t.subtitle.isNotEmpty()) Text(t.subtitle, style = MaterialTheme.typography.bodySmall)
-                    Text(if (t.item != null) "On your Plex server." else "Not on your Plex server yet.", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(8.dp))
-                    Text(t.overview ?: "No description.")
-                    // Add it on Trakt so it's tracked (and shows in your calendar and collection).
-                    val tid = t.traktId
+                // Year, running time, genres, age rating, score.
+                val meta = listOfNotNull(
+                    t.subtitle.takeIf { it.isNotBlank() },
+                    t.minutes().takeIf { it > 0 }?.let { if (it >= 60) "${it / 60}h ${it % 60}m" else "${it}m" },
+                    t.genreList().take(3).joinToString(", ").ifEmpty { null },
+                    t.facts.cert,
+                    t.score().takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) },
+                )
+                if (meta.isNotEmpty()) Text(meta.joinToString("   ·   "), color = Color(0xFFDDDDDD), style = MaterialTheme.typography.titleSmall)
+                Text(if (t.item != null) "On your Plex server." else "Not on your Plex server yet.",
+                    color = if (t.item != null) Color(0xFF8BD17C) else Color(0xFFAAAAAA), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                val kind = tid?.let { if (it.isShow) "shows" else "movies" }
+                Text(storyIn(kind, tid?.imdb, t.overview) ?: Ui.tr("No description."), color = Color.White,
+                    style = MaterialTheme.typography.bodyLarge, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(6.dp))
+                // What you can do: open or play it on Plex, watch it on its app, add-ons, request it.
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    t.item?.let { item -> HeroButton("▶   Open on Plex", Color.White, Color(0xFF0A0A0A)) { onClose(); onOpen(item) } }
                     StreamingApps.all.firstOrNull { it.name == t.subtitle }?.let { app ->
-                        val c4 = androidx.compose.ui.platform.LocalContext.current
-                        Spacer(Modifier.height(10.dp))
-                        Button(onClick = { StreamingApps.search(c4, app, t.title)?.let { m -> android.widget.Toast.makeText(c4, Ui.tr(m), android.widget.Toast.LENGTH_LONG).show() }; onClose() },
-                            modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("▶  Watch on ${app.name}") }
-                    }
-                    if (tid != null && TraktAccount.signedIn) {
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedButton(onClick = { plex.traktDo(tid, "Marked as watched on Trakt.") { k, tk, i -> TraktApi.markWatched(k, tk, i) }; onClose() },
-                            modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("✓  Mark watched on Trakt") }
-                        OutlinedButton(onClick = { plex.traktSetCollection(tid, true); onClose() }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("▦  Add to Trakt Collection") }
-                        OutlinedButton(onClick = { plex.traktSetWatchlist(tid, true); onClose() }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("＋  Add to Trakt Watchlist") }
-                    }
-                    t.item?.let { item -> OutlinedButton(onClick = { onClose(); onOpen(item) }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("▶  Open on Plex") } }
-                    // Not on Plex: the user's Stremio add-ons may have it.
-                    if (t.item == null && tid?.imdb != null && !Profiles.kids && Stremio.urls().size > 1) {
-                        OutlinedButton(onClick = { onClose(); plex.addonTitle = Stremio.Meta(tid.imdb, if (tid.isShow) "series" else "movie", t.title, t.poster) },
-                            modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("🧩  Streams from add-ons") }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onClose, modifier = Modifier.focusRing(ButtonShape)) { Text("Close") }
-        },
-        dismissButton = {
-            // Seerr (Settings > Services), or the PC hub's Radarr / Sonarr: ask your server to get it.
-            if ((Seerr.configured && Seerr.signedInToPlex) || (t.item == null && PcHub.canRequest)) {
-                val scope = androidx.compose.runtime.rememberCoroutineScope()
-                var state by remember { mutableStateOf("Request") }
-                androidx.compose.material3.OutlinedButton(enabled = state == "Request", modifier = Modifier.focusRing(ButtonShape), onClick = {
-                    state = "Requesting…"
-                    scope.launch {
-                        state = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            runCatching {
-                                if (!(Seerr.configured && Seerr.signedInToPlex)) return@runCatching PcHub.request(t.title, t.subtitle.take(4).toIntOrNull() ?: 0,
-                                    t.traktId?.isShow != true, t.traktId?.imdb, t.traktId?.tmdb?.toIntOrNull(), t.traktId?.tvdb?.toIntOrNull()) + " ✓"
-                                val r = Seerr.find(t.title, t.subtitle.take(4).toIntOrNull() ?: 0, null) ?: return@runCatching "Not found on Seerr"
-                                r.statusLabel ?: run { Seerr.request(r); "Requested ✓" }
-                            }.getOrElse { it.message ?: "Couldn't request" }
+                        HeroButton("▶   Watch on ${app.name}", if (t.item == null) Color.White else Color(0x996D6D6E), if (t.item == null) Color(0xFF0A0A0A) else Color.White) {
+                            StreamingApps.search(c4, app, t.title)?.let { m -> android.widget.Toast.makeText(c4, Ui.tr(m), android.widget.Toast.LENGTH_LONG).show() }; onClose()
                         }
                     }
-                }) { Text(state) }
+                    if (t.item == null && tid?.imdb != null && !Profiles.kids && Stremio.urls().size > 1)
+                        HeroButton("🧩   Streams from add-ons", Color(0x996D6D6E), Color.White) {
+                            onClose(); plex.addonTitle = Stremio.Meta(tid.imdb, if (tid.isShow) "series" else "movie", t.title, t.poster)
+                        }
+                    // Seerr (Settings > Services), or the PC hub's Radarr / Sonarr: ask your server to get it.
+                    if ((Seerr.configured && Seerr.signedInToPlex) || (t.item == null && PcHub.canRequest)) {
+                        var state by remember { mutableStateOf("Request") }
+                        HeroButton("＋   " + Ui.tr(state), Color(0x996D6D6E), Color.White) {
+                            if (state != "Request") return@HeroButton
+                            state = "Requesting…"
+                            scope.launch {
+                                state = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    runCatching {
+                                        if (!(Seerr.configured && Seerr.signedInToPlex)) return@runCatching PcHub.request(t.title, t.subtitle.take(4).toIntOrNull() ?: 0,
+                                            t.traktId?.isShow != true, t.traktId?.imdb, t.traktId?.tmdb?.toIntOrNull(), t.traktId?.tvdb?.toIntOrNull()) + " ✓"
+                                        val r = Seerr.find(t.title, t.subtitle.take(4).toIntOrNull() ?: 0, null) ?: return@runCatching "Not found on Seerr"
+                                        r.statusLabel ?: run { Seerr.request(r); "Requested ✓" }
+                                    }.getOrElse { it.message ?: "Couldn't request" }
+                                }
+                            }
+                        }
+                    }
+                    HeroButton("Close", Color(0x996D6D6E), Color.White, onClose)
+                }
+                // Trakt: keep track of it (calendar, collection, watchlist).
+                if (tid != null && TraktAccount.signedIn) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HeroButton("✓   Mark watched on Trakt", Color(0x66404044), Color.White) {
+                        plex.traktDo(tid, "Marked as watched on Trakt.") { k, tk, i -> TraktApi.markWatched(k, tk, i) }; onClose()
+                    }
+                    HeroButton("▦   Add to Trakt Collection", Color(0x66404044), Color.White) { plex.traktSetCollection(tid, true); onClose() }
+                    HeroButton("＋   Add to Trakt Watchlist", Color(0x66404044), Color.White) { plex.traktSetWatchlist(tid, true); onClose() }
+                }
             }
-        },
-    )
+        }
+    }
 }

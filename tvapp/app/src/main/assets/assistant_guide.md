@@ -12,8 +12,10 @@ Music and their games. It doesn't provide channels, movies or games itself.
   Library, Sports, YouTube, Music, Games; search, More, profile). More holds Ask, Recordings, Files, Web, Apps,
   Friends, Share, Party, language, Home rows and Settings. Kids profiles keep the colourful side menu (Back or Left at
   the edge). TV Home: billboard under the bar (logo, score, year, length, age rating, Film/Series, genres, story, Play
-  for library titles, More info), big posters with a score badge and a white outline when focused, no captions,
-  Top 10 Movies Today row, "See All" on long rows opens the whole row as a grid. Phone Home: big poster with My List, Play and
+  and More info), big posters with a score badge and a white outline when focused, no captions,
+  Top 10 Movies Today row, "See All" on long rows opens the whole row as a grid. Picking a title that isn't known to be on Plex asks the Plex
+  server (a "Checking your Plex" note shows for a moment): found = its Plex page opens (Play plays it); not found = a
+  full title page with where to watch, Trakt buttons, add-on streams and Request. Phone Home: big poster with My List, Play and
   Info; Ask, Friends, Party and Control a TV are in the More menu (bottom bar). Live TV and the Guide with no playlist show "No channels yet" with an "Add a playlist" button.
 Home (rows mixed from Plex, Trakt, Live TV, apps), Live TV (full-screen like a cable box: ◀ opens the channel list,
 OK shows info), Guide (TV guide grid), Library (Plex, Netflix style; the Trakt page), YouTube, Music, Sports, Games,

@@ -173,7 +173,9 @@ My Channels appear in Live TV and the Guide, and every show, collection, genre, 
 "Make a TV channel" button. Titles, videos and channels have a "Watch party" button next to Watchlist.
 
 - **Netflix-style Plex**: billboard with logos, rows mixing Plex with Trakt, IMDb and TVDB (new episodes, coming soon,
-  trending, seasonal picks, per-service rows, AI picks). Titles you don't have still show, marked **Not on Plex**.
+  trending, seasonal picks, per-service rows, AI picks). Picking any title (or Play on the billboard) asks your Plex
+  server whether it has it: if so its Plex page opens (or it plays); if not, a full title page shows where to watch
+  it, Trakt, add-on streams and Request. The saved library list only makes the answer quicker.
 - **Detail pages**: resume, trailers, seasons, cast, ratings, links to IMDb/TVDB/TMDB/Trakt, *On Live TV*, Watch
   Together, Download (or "download every episode, new ones too"), rate, add to lists.
 - **My Channels**: build your own TV channels from Plex libraries, genres, studios/networks, collections, a language,
