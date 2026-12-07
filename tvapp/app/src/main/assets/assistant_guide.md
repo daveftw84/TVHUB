@@ -6,7 +6,10 @@ Music and their games. It doesn't provide channels, movies or games itself.
 
 ## Menus
 - TV Home spotlight (Settings > App > Appearance): the focused title's backdrop, logo, details and story fill the
-  top of Home; rows glide so the focused card stays at the left. Focus zooms with a soft glow.
+  top of Home; rows glide so the focused card stays at the left. With the spotlight, search, language and Home rows
+  settings are small buttons at the top right of Home. It starts on Continue Watching, else what's trending.
+- Look: near-black, white and grey (kids profiles stay colourful). The TV side menu is white icons; the focused item
+  turns white. Live TV and the Guide with no playlist show "No channels yet" with an "Add a playlist" button.
 Home (rows mixed from Plex, Trakt, Live TV, apps), Live TV (full-screen like a cable box: ◀ opens the channel list,
 OK shows info), Guide (TV guide grid), Library (Plex, Netflix style; the Trakt page), YouTube, Music, Sports, Games,
 Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can be hidden in Settings > App Behavior.

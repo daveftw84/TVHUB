@@ -88,9 +88,14 @@ fun SpotlightBackdrop(plex: PlexViewModel, modifier: Modifier = Modifier) {
     var shown by remember { mutableStateOf(Spotlight.title) }
     LaunchedEffect(Spotlight.title) { delay(260); shown = Spotlight.title }
     Box(modifier.fillMaxSize().background(bg)) {
-        Crossfade(shown?.let { spotBackdrop(plex, it) }, animationSpec = tween(700), label = "backdrop",
-            modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight(0.68f)) { url ->
-            if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Crossfade(shown, animationSpec = tween(700), label = "backdrop",
+            modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight(0.68f)) { t ->
+            // The wide picture, or the poster when a title has none (new releases often don't yet).
+            val wide = t?.let { spotBackdrop(plex, it) }
+            var bad by remember(wide) { mutableStateOf(false) }
+            val url = if (bad) t?.poster else wide ?: t?.poster
+            if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, onError = { if (url == wide) bad = true },
+                modifier = Modifier.fillMaxSize())
         }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to bg, 0.30f to bg.copy(alpha = 0.92f), 0.55f to bg.copy(alpha = 0.35f), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.42f to bg.copy(alpha = 0.25f), 0.66f to bg.copy(alpha = 0.95f), 1f to bg)))
