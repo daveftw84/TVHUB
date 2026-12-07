@@ -1,0 +1,33 @@
+name: Screens
+
+# Opens the real app on a simulated TV and phone (Robolectric) and saves a picture of each main screen.
+# Download the "screens" artifact to see them; *_problems.txt lists anything that crashed.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ui-*']
+
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Take the pictures
+        working-directory: tvapp
+        run: gradle :app:testDebugUnitTest --tests '*Screens' --stacktrace
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: |
+            tvapp/app/build/shots/
+            tvapp/app/build/reports/tests/
+            tvapp/app/build/test-results/

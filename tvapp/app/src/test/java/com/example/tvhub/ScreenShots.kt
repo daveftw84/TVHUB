@@ -1,0 +1,70 @@
+package com.example.tvhub
+
+import android.os.Looper
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/**
+ * Opens the real app on a simulated TV and phone and saves a picture of each main screen to build/shots,
+ * so the look can be checked and startup crashes are caught on every build (CI: the "screens" workflow).
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+abstract class ScreenShots(private val device: String) {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val out = File("build/shots").apply { mkdirs() }
+    private val problems = StringBuilder()
+
+    private fun settle(seconds: Long) {
+        repeat(seconds.toInt() * 4) {
+            shadowOf(Looper.getMainLooper()).idleFor(250, TimeUnit.MILLISECONDS)
+            compose.mainClock.advanceTimeBy(250)
+        }
+    }
+
+    private fun shot(name: String) {
+        runCatching { compose.onRoot().captureRoboImage(File(out, "${device}_$name.png").path) }
+            .onFailure { problems.append("$name: ${it.stackTraceToString().take(3000)}\n\n") }
+    }
+
+    @Test
+    fun screens() {
+        compose.mainClock.autoAdvance = false
+        val first = runCatching { ActivityScenario.launch(MainActivity::class.java) }
+        first.exceptionOrNull()?.let { problems.append("launch: ${it.stackTraceToString().take(6000)}\n\n") }
+        val scenario = first.getOrNull()
+        if (scenario != null) {
+            settle(3)
+            shot("0_first_start")
+            Opt.set("onboarded", true)
+            Profiles.chosen = true
+            for (tab in listOf("HOME", "LIVE", "GUIDE", "LIBRARY", "YOUTUBE", "MUSIC", "SPORTS", "GAMES")) {
+                Opt.set(Opt.START_TAB, tab)
+                runCatching { scenario.recreate() }.onFailure { problems.append("$tab open: ${it.stackTraceToString().take(4000)}\n\n") }
+                SupportUi.open = false
+                settle(3)
+                shot(tab.lowercase())
+            }
+        }
+        CrashLog.let { runCatching { File(out, "${device}_crashlog.txt").writeText(it.read(androidx.test.core.app.ApplicationProvider.getApplicationContext()) ?: "") } }
+        File(out, "${device}_problems.txt").writeText(problems.toString().ifEmpty { "none\n" })
+    }
+}
+
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi-television")
+class TvScreens : ScreenShots("tv")
+
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-port-xxhdpi")
+class PhoneScreens : ScreenShots("phone")

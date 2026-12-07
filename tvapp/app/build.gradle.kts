@@ -48,6 +48,14 @@ android {
         )
     }
     buildFeatures { compose = true }
+    // Screenshot tests (src/test): the real app on a simulated TV and phone, run by the "screens" workflow.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty("roborazzi.test.record", "true")
+            it.maxHeapSize = "4g"
+        }
+    }
 }
 
 dependencies {
@@ -97,6 +105,14 @@ dependencies {
     implementation("com.google.mlkit:language-id:17.0.6")   // cloud gaming: scripts that run before the page (Better xCloud)
     implementation("androidx.documentfile:documentfile:1.0.1")   // "My own files": folders you pick
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test.ext:junit:1.2.1")
+    testImplementation("androidx.test:core:1.6.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.32.2")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.32.2")
 }
 
 val copyWebApp by tasks.registering(Copy::class) {
