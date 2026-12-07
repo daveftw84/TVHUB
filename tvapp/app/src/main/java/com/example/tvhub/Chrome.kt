@@ -69,7 +69,7 @@ fun TvSideMenu(items: List<SideItem>, focus: androidx.compose.ui.focus.FocusRequ
         Modifier.fillMaxHeight().width(if (kids) 108.dp else 236.dp)
             .onFocusChanged { onFocused(it.hasFocus) }
             .background(if (kids) Brush.verticalGradient(listOf(Color(0xFF3A1C8C), Color(0xFF1E4D9B), Color(0xFF0E3A5C)))
-                else Brush.horizontalGradient(listOf(Color(0xFF050506), Color(0xE6050506))))
+                else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))   // App.kt shades the screen behind it
             // Scrolls with the remote, so every section (Settings at the bottom too) can be reached on any screen size.
             .verticalScroll(rememberScrollState())
             .padding(vertical = 18.dp),

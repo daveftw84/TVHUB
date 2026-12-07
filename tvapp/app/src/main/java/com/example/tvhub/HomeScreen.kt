@@ -158,7 +158,9 @@ fun HomeScreen(
         }
         return
     }
-    if (Playlists.all.isEmpty() && plex.server == null && !plex.hubLoading) {
+    // Nothing set up: the welcome page, unless there's already something to show (trending titles need no sign-in).
+    val notSetUp = Playlists.all.isEmpty() && plex.server == null
+    if (notSetUp && !plex.hubLoading && plex.hubTrendingMovies.isEmpty() && plex.hubDynamic.isEmpty() && plex.hubTrending.isEmpty()) {
         Welcome(onAdd = { setup = true }, onPlex = { onGoTab("LIBRARY") }, onGames = { onGoTab("GAMES") })
         return
     }
@@ -258,6 +260,25 @@ fun HomeScreen(
             }
         }
 
+        // Not set up yet, but trending rows are showing: one line on how to get your own things here.
+        if (notSetUp) item(key = "setup") {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF18181B))
+                .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Add your playlist for Live TV, or sign in to Plex for your movies and shows.", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Button(onClick = { setup = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("Add a playlist") }
+                OutlinedButton(onClick = { onGoTab("LIBRARY") }, modifier = Modifier.focusRing(ButtonShape)) { Text("Sign in to Plex") }
+            }
+        }
+        // Phones: a big poster at the top with My List, Play and Info (what you were watching, else what's trending).
+        val billboard = if (tv) null else (plex.hubContinue + plex.hubTrending + plex.hubDynamic.flatMap { it.second } +
+            plex.hubTrendingMovies + plex.hubTrendingShows).firstOrNull { it.poster != null }
+        if (billboard != null && vod) item(key = "billboard") {
+            PhoneBillboard(billboard, plex,
+                onPlay = { t -> t.item?.let(onPlayPlex) },
+                onInfo = { t -> t.item?.let(onOpenPlex) ?: run { info = t } })
+        }
         // ✨ Claude's picks for you (with your own Anthropic key): personal rows, each with its reason.
         if (vod && show(HomeCategory.AI_PICKS)) plex.hubAi.forEach { row ->
             item(key = "ai:" + row.title) { HubRow("✨ " + row.title, row.reason, row.cards.size) { items(row.cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
@@ -995,6 +1016,42 @@ private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null
         if (t.subtitle.isNotEmpty()) {
             Text(t.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The phone billboard: a tall poster fading into the page, its name, and My List · Play · Info. */
+@Composable
+private fun PhoneBillboard(t: HubTitle, plex: PlexViewModel, onPlay: (HubTitle) -> Unit, onInfo: (HubTitle) -> Unit) {
+    val bg = MaterialTheme.colorScheme.background
+    Box(Modifier.fillMaxWidth().aspectRatio(0.72f)) {
+        AsyncImage(model = t.poster, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+            0f to Color(0x66000000), 0.18f to Color.Transparent, 0.6f to Color.Transparent, 0.86f to bg.copy(alpha = 0.92f), 1f to bg)))
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(t.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color.White,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
+            t.subtitle.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Color(0xFFCCCCCC), maxLines = 1) }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                val canList = (t.traktId != null && TraktAccount.signedIn) || t.item != null
+                @Composable fun Side(icon: String, label: String, go: () -> Unit) {
+                    Column(Modifier.width(76.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = go).padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(icon, color = Color.White, style = MaterialTheme.typography.titleLarge)
+                        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                if (canList) Side("+", "My List") {
+                    val id = t.traktId
+                    if (id != null && TraktAccount.signedIn) plex.traktSetWatchlist(id, true) else t.item?.let { plex.togglePlexWatchlist(it) }
+                } else Spacer(Modifier.width(76.dp))
+                Row(Modifier.clip(RoundedCornerShape(4.dp)).background(Color.White).clickable { if (t.item != null) onPlay(t) else onInfo(t) }
+                    .padding(horizontal = 26.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (t.item != null) "▶  Play" else "ⓘ  Details", color = Color(0xFF0A0A0A), fontWeight = FontWeight.SemiBold)
+                }
+                Side("ⓘ", "Info") { onInfo(t) }
+            }
         }
     }
 }
