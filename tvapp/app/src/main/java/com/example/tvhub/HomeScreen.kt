@@ -305,24 +305,6 @@ fun HomeScreen(
                 onPlay = { t -> t.item?.let(onPlayPlex) },
                 onInfo = { t -> t.item?.let(onOpenPlex) ?: run { info = t } })
         }
-        // Not set up yet, but trending rows are showing: one line on how to get your own things here.
-        if (notSetUp) item(key = "setup") {
-            val msg = "Add your playlist for Live TV, or sign in to Plex for your movies and shows."
-            val box = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF18181B))
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-            @Composable fun SetupButtons() {
-                androidx.compose.material3.Button(onClick = { setup = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("Add a playlist") }
-                OutlinedButton(onClick = { onGoTab("LIBRARY") }, modifier = Modifier.focusRing(ButtonShape)) { Text("Sign in to Plex") }
-            }
-            if (tv) Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                SetupButtons()
-            } else Column(box) {
-                Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { SetupButtons() }
-            }
-        }
         // ✨ Claude's picks for you (with your own Anthropic key): personal rows, each with its reason.
         if (vod && show(HomeCategory.AI_PICKS)) plex.hubAi.forEach { row ->
             item(key = "ai:" + row.title) { HubRow("✨ " + row.title, row.reason, row.cards.size, all = row.cards) { items(row.cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
@@ -344,6 +326,25 @@ fun HomeScreen(
             }
             if (plex.hubTrendingShows.isNotEmpty()) item {
                 HubRow("Trending TV Shows", "on Trakt today", plex.hubTrendingShows.size, all = plex.hubTrendingShows) { items(plex.hubTrendingShows) { t -> PosterCard(t, posterW) { onTitle(t) } } }
+            }
+        }
+
+        // Not set up yet, but trending rows are showing (posters first, like the big apps): one line on how to get your own things here.
+        if (notSetUp) item(key = "setup") {
+            val msg = "Add your playlist for Live TV, or sign in to Plex for your movies and shows."
+            val box = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF18181B))
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+            @Composable fun SetupButtons() {
+                androidx.compose.material3.Button(onClick = { setup = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("Add a playlist") }
+                OutlinedButton(onClick = { onGoTab("LIBRARY") }, modifier = Modifier.focusRing(ButtonShape)) { Text("Sign in to Plex") }
+            }
+            if (tv) Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                SetupButtons()
+            } else Column(box) {
+                Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { SetupButtons() }
             }
         }
 
