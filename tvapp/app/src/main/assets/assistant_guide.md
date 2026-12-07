@@ -6,20 +6,23 @@ Music and their games. It doesn't provide channels, movies or games itself.
 
 ## Menus
 - TV Home spotlight (Settings > App > Appearance): the focused title's backdrop, logo, details and story fill the
-  top of Home; rows glide so the focused card stays at the left. With the spotlight, search, language and Home rows
-  settings are small buttons at the top right of Home. It starts on Continue Watching, else what's trending.
-- Look: near-black, white and grey (kids profiles stay colourful). TV: the side menu is hidden until Back, or Left
-  at the left edge of the screen; it slides over the screen with names beside the icons. TV Home: billboard with Play
-  and More info, posters without captions, Top 10 Movies Today row. Phone Home: big poster with My List, Play and
+  top of Home; rows glide so the focused card stays at the left. Search, language and Home rows
+  are in the top bar (search, More). It starts on Continue Watching, else what's trending.
+- Look: near-black, white and grey (kids profiles stay colourful). TV: a top bar (TV HUB, then Home, Live TV, Guide,
+  Library, Sports, YouTube, Music, Games; search, More, profile). More holds Ask, Recordings, Files, Web, Apps,
+  Friends, Share, Party, language, Home rows and Settings. Kids profiles keep the colourful side menu (Back or Left at
+  the edge). TV Home: billboard under the bar (logo, score, year, length, age rating, Film/Series, genres, story, Play
+  for library titles, More info), big posters with a score badge and a white outline when focused, no captions,
+  Top 10 Movies Today row, "See All" on long rows opens the whole row as a grid. Phone Home: big poster with My List, Play and
   Info; Ask, Friends, Party and Control a TV are in the More menu (bottom bar). Live TV and the Guide with no playlist show "No channels yet" with an "Add a playlist" button.
 Home (rows mixed from Plex, Trakt, Live TV, apps), Live TV (full-screen like a cable box: ◀ opens the channel list,
 OK shows info), Guide (TV guide grid), Library (Plex, Netflix style; the Trakt page), YouTube, Music, Sports, Games,
-Recordings, Files, Web, Settings, Ask (this assistant). The side menu items can be hidden in Settings > App Behavior.
-- Back retraces your steps: on a TV the first Back opens the side menu, then each Back goes to the section you
+Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hidden in Settings > App Behavior.
+- Back retraces your steps: on a TV the first Back jumps to the top bar (kids: the side menu), then each Back goes to the section you
   were in before (Library -> Live TV -> Home). On Home, press Back twice to leave TV Hub.
 - Scrolling on TV glides (a smooth spring) and keeps room around the focused item; Home rows keep the focused card
-  at the left. Full-screen players (My Channels, sport mixes, recordings, files) hide the side menu.
-- Language: the 🌐 button at the top of Home (also in the side menu, first-start pages and the top of Settings)
+  at the left. Full-screen players (My Channels, sport mixes, recordings, files) hide the top bar.
+- Language: the language item in the TV's More list or the 🌐 button on phone Home (also first-start pages and the top of Settings)
   switches to English, Español, Hindi, Tamil, Telugu, Malayalam, Bengali, Punjabi, Korean, Chinese, Japanese or Thai
   in one tap. Español also changes the menus.
 - Tip bubbles: the first time a screen opens a bubble explains its features (Next / Got it / Hide tips).

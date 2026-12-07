@@ -17,7 +17,21 @@ data class TraktId(
 
 /** One line on the Trakt page: a title, a detail line, and the IDs used to find it in Plex. */
 data class TraktEntry(val title: String, val subtitle: String, val id: TraktId, val poster: String? = null, val overview: String? = null,
-                      val year: Int = 0, val badge: String? = null, val season: Int = 0, val episode: Int = 0, val airs: String? = null)
+                      val year: Int = 0, val badge: String? = null, val season: Int = 0, val episode: Int = 0, val airs: String? = null,
+                      val facts: Facts = Facts())
+
+/** A title's rating (Trakt's 0-10), running time in minutes, genres and age rating, for cards and the billboard. */
+data class Facts(val rating: Double = 0.0, val runtime: Int = 0, val genres: List<String> = emptyList(), val cert: String? = null) {
+    companion object {
+        fun of(o: org.json.JSONObject?): Facts {
+            if (o == null) return Facts()
+            val g = o.optJSONArray("genres")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+                .filter { it.isNotBlank() }.map { it.split('-').joinToString(" ") { w -> w.replaceFirstChar { c -> c.uppercase() } } }
+            return Facts(o.optDouble("rating", 0.0).takeIf { !it.isNaN() } ?: 0.0, o.optInt("runtime"), g,
+                o.optString("certification").takeIf { it.isNotBlank() && it != "null" })
+        }
+    }
+}
 
 /** Thrown while a sign-in code is still waiting to be entered at trakt.tv/activate. */
 class TraktPending : Exception("pending")
@@ -189,7 +203,7 @@ object TraktApi {
     // --- Home hub: titles with pictures, and where you stopped watching ---
 
     /** A movie or show with its year, overview and poster (when Trakt has one). */
-    data class Title(val id: TraktId, val year: Int, val overview: String?, val poster: String?)
+    data class Title(val id: TraktId, val year: Int, val overview: String?, val poster: String?, val facts: Facts = Facts())
 
     /** Something you paused part-way (movie, or an episode of [id]'s show). */
     data class Playback(
@@ -217,7 +231,7 @@ object TraktApi {
     private fun titles(clientId: String, path: String, kind: String, token: String? = null): List<Title> =
         parseItems(JSONArray(get(clientId, path, token)), kind).map { (el, id) ->
             val obj = el.optJSONObject(if (id.isShow) "show" else "movie") ?: el
-            Title(id, obj.optInt("year"), obj.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, image(obj) ?: cinemetaPoster(id))
+            Title(id, obj.optInt("year"), obj.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, image(obj) ?: cinemetaPoster(id), Facts.of(obj))
         }
 
     /** What people are watching on Trakt right now. kind: movies or shows. */
@@ -397,7 +411,7 @@ object TraktApi {
             .sortedByDescending { it.first.optInt("rating") }
             .map { (el, id) ->
                 val obj = el.optJSONObject(if (id.isShow) "show" else "movie") ?: el
-                Title(id, obj.optInt("year"), obj.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, image(obj) ?: cinemetaPoster(id))
+                Title(id, obj.optInt("year"), obj.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, image(obj) ?: cinemetaPoster(id), Facts.of(obj))
             }
 
     data class UserList(val id: String, val name: String, val count: Int, val owner: String? = null)
@@ -574,7 +588,7 @@ object TraktApi {
         val o = obj(el, id)
         val year = o.optInt("year")
         return TraktEntry(id.title, subtitle ?: listOfNotNull(year.takeIf { it > 0 }?.toString(), if (id.isShow) "Show" else "Movie").joinToString(" · "),
-            id, image(o) ?: cinemetaPoster(id), o.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, year, badge)
+            id, image(o) ?: cinemetaPoster(id), o.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, year, badge, facts = Facts.of(o))
     }
 
     private fun episodeEntries(path: String, token: String, clientId: String, past: Boolean): List<TraktEntry> =

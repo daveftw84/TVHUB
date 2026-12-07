@@ -104,6 +104,8 @@ object Buttons {
 
     /** Set by the Search action; Home opens its search and clears it. */
     var searchRequested by mutableStateOf(false)
+    /** The TV top bar's More list asks Home to show its "Home rows" choices. */
+    var homeRowsRequested by mutableStateOf(false)
 
     // --- Game controller ---
 

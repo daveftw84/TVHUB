@@ -46,7 +46,7 @@ TV Hub doesn't sell or provide channels, movies or games. It plays what you alre
 
 ## Why it's the ultimate media centre for TV devices
 
-- **Built for a remote first.** Every screen works with the D-pad: focus rings, a side menu that scrolls, a
+- **Built for a remote first.** Every screen works with the D-pad: focus rings, a top bar like the big streaming apps, a
   full-screen player with nothing in the way, long-press menus. Phones get touch layouts of the same screens.
 - **Everything talks to everything.** A Trakt list can become a TV channel that plays from Plex. A sports game
   finds the channel in your IPTV playlist. A friend's watch party opens the same movie from *your* Plex. A
@@ -123,15 +123,17 @@ The same APK runs on phones and tablets with touch layouts, and it does things a
 
 ## Getting around
 
-- On a TV, Back opens the side menu from anywhere, so you never have to back out screen by screen.
+- On a TV, Back jumps to the top bar from anywhere, so you never have to back out screen by screen.
 - One-tap language: the 🌐 button at the top of Home switches to Español (menus too), Hindi, Tamil, Korean, Chinese,
-  Japanese, Thai and more. It's also on the first-start pages, the side menu and the top of Settings.
+  Japanese, Thai and more. It's also on the first-start pages, the TV's More list and the top of Settings.
 - Tip bubbles explain each screen's features the first time you open it. Turn them off or replay them in Settings.
 - Settings are grouped by what you're doing: Live TV, Watching, Accounts, Connections and App.
 - The look: near-black with white and grey, like the big streaming apps, so the posters carry the colour. On a TV,
-  Home opens on a full-width billboard (the title, its story, Play and More info), poster rows right under it with a
-  Top 10 row, and search, language and settings as small buttons at the top right. The side menu stays hidden until
-  you press Back, or Left at the screen's edge. On phones, Home opens on a big poster with My List, Play and Info;
+  a bar runs across the top: Home, Live TV, Guide, Library, Sports, YouTube, Music and Games, then search, More
+  (Ask, Recordings, Files, Web, Apps, Friends, Share, Party, language, Home rows, Settings) and your profile. Home
+  opens on a full-width billboard under the bar (logo, score, year, running time, age rating, genres, story, Play and
+  More info), with big posters below: a score in the corner, a white outline on the one you're on, a Top 10 row,
+  and "See All" on every long row (the whole row as a grid). Kids profiles keep their side menu. On phones, Home opens on a big poster with My List, Play and Info;
   Ask, Friends, Party and Control a TV are in More. Kids profiles keep the bright look.
 - Live TV and the Guide with no playlist yet say so and offer "Add a playlist" right there.
 

@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.layout.*
@@ -27,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -77,6 +79,12 @@ val TvScroll = object : BringIntoViewSpec {
 }
 
 private fun imdbOf(t: HubTitle) = t.traktId?.imdb ?: t.item?.imdb
+
+/** A card's score, running time, genres and kind: your library's details, else Trakt's. */
+fun HubTitle.score(): Double = item?.rating?.takeIf { it > 0 } ?: facts.rating
+fun HubTitle.minutes(): Int = item?.duration?.takeIf { it > 0 }?.let { (it / 60_000).toInt() } ?: facts.runtime
+fun HubTitle.genreList(): List<String> = item?.genres?.takeIf { it.isNotEmpty() } ?: facts.genres
+fun HubTitle.isShow(): Boolean = item?.type?.let { it == "show" || it == "episode" || it == "season" } ?: (traktId?.isShow == true)
 
 fun spotBackdrop(plex: PlexViewModel, t: HubTitle): String? =
     t.item?.let { plex.backdrop(it) } ?: imdbOf(t)?.let { Cinemeta.background(it) } ?: t.poster
@@ -132,38 +140,53 @@ fun SpotlightInfo(plex: PlexViewModel, modifier: Modifier = Modifier, onPlay: ((
             val logo = t.item?.clearLogo?.let { plex.image(it, 800, 300) } ?: imdbOf(t)?.let { Cinemeta.logo(it) }
             // The title in big letters until (and unless) its logo arrives.
             var logoShown by remember(logo) { mutableStateOf(false) }
-            Box(Modifier.heightIn(min = 72.dp), contentAlignment = Alignment.CenterStart) {
-                if (!logoShown) Text(t.title, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.height(72.dp), contentAlignment = Alignment.CenterStart) {
+                if (!logoShown) Text(t.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (logo != null) AsyncImage(model = logo, contentDescription = t.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,
-                    onSuccess = { logoShown = true }, modifier = Modifier.height(96.dp).fillMaxWidth())
+                    onSuccess = { logoShown = true }, modifier = Modifier.height(72.dp).fillMaxWidth())
             }
             val i = t.item
             val kind = when (i?.type) { "movie" -> "movies"; "show" -> "shows"; null -> t.traktId?.let { if (it.isShow) "shows" else "movies" }; else -> null }
             val story = storyIn(kind, imdbOf(t), t.overview ?: i?.summary)
-            val meta = listOfNotNull(
-                i?.year?.takeIf { it > 0 }?.toString(),
-                i?.contentRating?.takeIf { it.isNotBlank() },
-                i?.duration?.takeIf { it > 0 && i.type == "movie" }?.let { d -> "${d / 3_600_000}h ${(d / 60_000) % 60}m" },
-                i?.leafCount?.takeIf { it > 0 && i.type == "show" }?.let { "$it episodes" },
-                i?.rating?.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) },
-                i?.resolution?.takeIf { i.is4k }?.let { "4K" },
-                i?.genres?.take(3)?.joinToString(" · ")?.ifEmpty { null },
-            ).ifEmpty { listOfNotNull(t.subtitle.ifEmpty { null }) }
+            // One line of details: score, year, running time, age rating, 4K, kind, genres.
+            val year = i?.year?.takeIf { it > 0 }?.toString() ?: t.subtitle.takeIf { Regex("\\d{4}").matches(it) }
+            val mins = t.minutes()
+            val length = when {
+                t.isShow() -> i?.leafCount?.takeIf { it > 0 }?.let { "$it episodes" }
+                mins >= 60 -> "${mins / 60}h ${mins % 60}m"
+                mins > 0 -> "${mins}m"
+                else -> null
+            }
+            val cert = i?.contentRating?.takeIf { it.isNotBlank() } ?: t.facts.cert
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (t.item != null) Text("IN YOUR LIBRARY", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF0A0A0A),
-                    modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Color.White).padding(horizontal = 6.dp, vertical = 2.dp))
-                Text(meta.joinToString("  •  "), style = MaterialTheme.typography.titleSmall, color = Color(0xFFDDDDDD), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (t.item != null) Text("IN YOUR LIBRARY", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                    color = Color(0xFFBDBDBD))
+                t.score().takeIf { it > 0 }?.let { r ->
+                    Text("★ " + String.format(java.util.Locale.US, "%.1f", r), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0A0A0A), modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Color.White).padding(horizontal = 6.dp, vertical = 1.dp))
+                }
+                listOfNotNull(year, length).forEach { Text(it, style = MaterialTheme.typography.titleSmall, color = Color(0xFFE6E6E6)) }
+                listOfNotNull(cert, i?.resolution?.takeIf { i.is4k }?.let { "4K" }, if (t.isShow()) "Series" else "Film").forEach {
+                    Text(it, style = MaterialTheme.typography.labelMedium, color = Color(0xFFE6E6E6),
+                        modifier = Modifier.border(1.dp, Color(0x99FFFFFF), RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+                }
+                t.genreList().take(3).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
+                    Text(it, style = MaterialTheme.typography.titleSmall, color = Color(0xFFBDBDBD), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             if (t.progress > 0f) Box(Modifier.width(220.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
                 Box(Modifier.fillMaxWidth(t.progress).fillMaxHeight().background(Color.White))
             }
             story?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFE8E8E8), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFE8E8E8), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             // Play (titles in your library) and More info, like the big streaming apps' billboard.
-            if (onPlay != null || onInfo != null) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (onPlay != null && t.item != null) HeroButton("▶   Play", Color.White, Color(0xFF0A0A0A)) { onPlay(t) }
-                if (onInfo != null) HeroButton("ⓘ   More info", Color(0x996D6D6E), Color.White) { onInfo(t) }
+            if (onPlay != null || onInfo != null) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val canPlay = onPlay != null && t.item != null
+                if (canPlay) HeroButton("▶   Play", Color.White, Color(0xFF0A0A0A)) { onPlay?.invoke(t) }
+                // Not in your library: More info is the main button (where to watch it, add it, request it).
+                if (onInfo != null) HeroButton("ⓘ   More info", if (canPlay) Color(0x996D6D6E) else Color.White,
+                    if (canPlay) Color.White else Color(0xFF0A0A0A)) { onInfo(t) }
             }
         }
     }

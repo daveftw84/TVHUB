@@ -375,7 +375,7 @@ private fun AppContent() {
             var lastBack by remember { mutableStateOf(0L) }
             androidx.activity.compose.BackHandler(enabled = !(tv && tvFullVideo)) {
                 when {
-                    tv && !menuFocused -> { menuOpen = true; runCatching { menuFocus.requestFocus() } }
+                    tv && !menuFocused -> { if (Profiles.kids) menuOpen = true; runCatching { menuFocus.requestFocus() } }
                     history.isNotEmpty() -> { goingBack = true; tab = history.removeAt(history.lastIndex) }
                     tab != Tab.HOME -> tab = Tab.HOME
                     System.currentTimeMillis() - lastBack < 2500 -> (ctx as? android.app.Activity)?.moveTaskToBack(true)
@@ -415,6 +415,26 @@ private fun AppContent() {
                         SideItem(if (AppShare.active) "Sharing · ${OnlineRooms.guests.size}" else "Share", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFFB74D), ScreenShare.panel) { ScreenShare.panel = true },
                         SideItem(if (Party.active) "Party ${Party.members.size}/${Party.MAX}" else "Party", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFF80AB), Party.panel) { Party.panel = true },
                         SideItem(LangQuick.current().substringAfter(' '), HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFA5D6A7), LangQuick.open) { LangQuick.open = true })
+                    if (!Profiles.kids) {
+                        // Everyone but kids: a bar across the top (like the big streaming apps) instead of a side menu.
+                        // Home draws its big picture under the bar; every other screen starts below it.
+                        val underBar = tab == Tab.HOME && Spotlight.on
+                        body(Modifier.fillMaxSize().padding(top = if (tvFullVideo || underBar) 0.dp else TopBarHeight,
+                            start = if (tvFullVideo) 0.dp else 24.dp))
+                        if (!tvFullVideo) {
+                            val main = listOf(Tab.HOME, Tab.LIVE, Tab.GUIDE, Tab.LIBRARY, Tab.SPORTS, Tab.YOUTUBE, Tab.MUSIC, Tab.GAMES)
+                            val allowed = Tab.values().filter { !Profiles.blocks(it.name) }
+                            val white = androidx.compose.ui.graphics.Color.White
+                            fun itemOf(t: Tab) = SideItem(t.label, t.icon, white, tab == t) { tab = t; if (t == Tab.LIVE) phonePlayer = false; picked++ }
+                            val more = listOf(SideItem("Ask", HubIcons.Search, white, Assistant.open) { Assistant.open = true }) +
+                                allowed.filter { it !in main && it != Tab.SETTINGS }.map(::itemOf) + extras +
+                                SideItem("Home rows", HubIcons.Home, white, false) { tab = Tab.HOME; Buttons.homeRowsRequested = true } +
+                                allowed.filter { it == Tab.SETTINGS }.map(::itemOf)
+                            TvTopBar(allowed.filter { it in main }.map(::itemOf), more,
+                                onSearch = { tab = Tab.HOME; Buttons.searchRequested = true },
+                                focus = menuFocus, overArt = underBar, onFocused = { menuFocused = it })
+                        }
+                    } else {
                     // The screen gets the whole width (a little room on the left for TVs that crop the edges).
                     Box(Modifier.fillMaxSize().onFocusChanged { bodyFocused = it.hasFocus }) {
                         body(Modifier.fillMaxSize().padding(start = if (tvFullVideo) 0.dp else 24.dp))
@@ -437,6 +457,7 @@ private fun AppContent() {
                             // Right (or anything else) moved the remote out of the menu: hide it.
                             if (f) menuHadFocus = true else if (menuHadFocus) menuOpen = false
                         }
+                    }
                     }
                 }
                 }
@@ -495,6 +516,8 @@ private fun AppContent() {
 
             // "Who's watching?" when the app opens (with 2+ profiles).
             if (kidSwitch) ProfilePicker { kidSwitch = false }
+            if (Profiles.pickerRequested) androidx.compose.ui.window.Dialog(onDismissRequest = { Profiles.pickerRequested = false },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { ProfilePicker { Profiles.pickerRequested = false } }
             if (partyScreen) PartyScreen { partyScreen = false }
             if (Assistant.open && !Profiles.kids) AssistantPanel()
             PartyPanel()

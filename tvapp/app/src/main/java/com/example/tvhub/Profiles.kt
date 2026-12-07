@@ -54,6 +54,8 @@ object Profiles {
         private set
     var activeId by mutableStateOf("")
         private set
+    /** The TV top bar's avatar asks for "Who's watching?" (App.kt shows it). */
+    var pickerRequested by mutableStateOf(false)
     val active: Profile? get() = all.firstOrNull { it.id == activeId }
     val kids: Boolean get() = active?.kids == true
     /** Picked already this time (after a switch, or "Who's watching?" answered). */

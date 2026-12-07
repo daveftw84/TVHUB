@@ -1,11 +1,14 @@
 package com.example.tvhub
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -142,6 +145,96 @@ private fun KidsMenuItem(item: SideItem, focus: androidx.compose.ui.focus.FocusR
             Text(item.label, color = Color.White, fontSize = 13.sp,
                 fontWeight = if (item.selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
         }
+    }
+}
+
+/**
+ * The TV's top bar (everyone but kids profiles): the name on the left, the main sections as words, then search,
+ * language, the profile and a More list for everything else. It sits over the top of the screen like the big streaming
+ * apps; Up from the top of a screen, or Back, lands on it. The section you're in is bright and underlined; the one
+ * the remote is on turns into a white pill.
+ */
+@Composable
+fun TvTopBar(
+    sections: List<SideItem>,
+    more: List<SideItem>,
+    onSearch: () -> Unit,
+    focus: androidx.compose.ui.focus.FocusRequester,
+    overArt: Boolean,
+    onFocused: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var moreOpen by remember { mutableStateOf(false) }
+    Row(
+        modifier.fillMaxWidth().height(TopBarHeight)
+            .onFocusChanged { onFocused(it.hasFocus || moreOpen) }
+            // Over Home's big picture: a soft shade that fades out; elsewhere the page colour, so lists scroll under it cleanly.
+            .background(if (overArt) Brush.verticalGradient(listOf(Color(0xCC000000), Color(0x00000000)))
+                else Brush.verticalGradient(listOf(Color(0xFF0B0B0C), Color(0xFF0B0B0C))))
+            .padding(horizontal = 40.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("TV HUB", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp, maxLines = 1)
+        Spacer(Modifier.width(28.dp))
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            val target = sections.indexOfFirst { it.selected }.let { if (it < 0) 0 else it }
+            sections.forEachIndexed { i, it -> TopBarTab(it, if (i == target) focus else null) }
+        }
+        Spacer(Modifier.width(12.dp))
+        TopBarIcon(HubIcons.Search, "Search", onClick = onSearch)
+        Box {
+            TopBarIcon(androidx.compose.material.icons.Icons.Default.Menu, "More", onClick = { moreOpen = true })
+            androidx.compose.material3.DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                more.forEach { m ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(m.label, color = Color.White, fontWeight = if (m.selected) FontWeight.SemiBold else FontWeight.Normal) },
+                        leadingIcon = { Icon(m.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
+                        onClick = { moreOpen = false; m.onClick() })
+                }
+            }
+        }
+        Profiles.active?.let { p ->
+            Spacer(Modifier.width(6.dp))
+            var f by remember { mutableStateOf(false) }
+            Box(Modifier.onFocusChanged { f = it.isFocused }.clip(RoundedCornerShape(50))
+                .border(2.dp, if (f) Color.White else Color.Transparent, RoundedCornerShape(50))
+                .clickable { Profiles.pickerRequested = true }.padding(3.dp)) { ProfileAvatar(p, 30) }
+        }
+    }
+}
+
+val TopBarHeight = 60.dp
+
+@Composable
+private fun TopBarTab(item: SideItem, focus: androidx.compose.ui.focus.FocusRequester?) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(50)
+    Column(
+        Modifier.then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+            .onFocusChanged { focused = it.isFocused }
+            .clip(shape)
+            .background(if (focused) Color.White else Color.Transparent)
+            .clickable(onClick = item.onClick)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(item.label, fontSize = 15.sp, maxLines = 1,
+            color = when { focused -> Color(0xFF0A0A0A); item.selected -> Color.White; else -> Color.White.copy(alpha = 0.66f) },
+            fontWeight = if (item.selected || focused) FontWeight.SemiBold else FontWeight.Medium)
+        // The section you're in: a short white line under its name.
+        Box(Modifier.padding(top = 3.dp).width(18.dp).height(2.dp).clip(RoundedCornerShape(1.dp))
+            .background(if (item.selected && !focused) Color.White else Color.Transparent))
+    }
+}
+
+@Composable
+private fun TopBarIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Box(Modifier.onFocusChanged { focused = it.isFocused }.clip(RoundedCornerShape(50))
+        .background(if (focused) Color.White else Color.Transparent).clickable(onClick = onClick).padding(9.dp),
+        contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label, tint = if (focused) Color(0xFF0A0A0A) else Color.White, modifier = Modifier.size(22.dp))
     }
 }
 

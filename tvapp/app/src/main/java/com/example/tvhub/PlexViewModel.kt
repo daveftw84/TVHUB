@@ -77,6 +77,7 @@ data class HubTitle(
     val resume: Boolean = false,   // Continue Watching: plays instead of opening the page
     val playbackId: Long = 0,      // Trakt paused-item id (Continue Watching), for removing it
     val traktId: TraktId? = null,  // the Trakt title, for Trakt actions
+    val facts: Facts = Facts(),    // rating, running time, genres (Trakt titles; library items have their own)
 )
 
 class PlexViewModel(app: Application) : AndroidViewModel(app) {
@@ -487,7 +488,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             val list = io { TraktApi.publicList(key, "shows", "trending", 30, 1, network = service) }.getOrNull().orEmpty()
                 .ifEmpty { io { TraktApi.publicList(key, "shows", "popular", 30, 1, network = service) }.getOrNull().orEmpty() }
             val have = io { index.matchEach(list.map { it.id }) }.getOrNull() ?: list.map { null }
-            val cards = list.mapIndexed { i, t -> HubTitle(t.id.title, service, have.getOrNull(i)?.let { poster(it) } ?: t.poster, have.getOrNull(i), 0f, t.overview, traktId = t.id) }
+            val cards = list.mapIndexed { i, t -> HubTitle(t.id.title, service, have.getOrNull(i)?.let { poster(it) } ?: t.poster, have.getOrNull(i), 0f, t.overview, traktId = t.id, facts = t.facts) }
                 .filter { it.poster != null }
             if (cards.size >= 4) { out += service to cards; hubServices = out.toList() }
         }
@@ -509,7 +510,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             val acc = ArrayList<HubTitle>()
             for (page in 1..3) {
                 val list = io { TraktApi.browse(key, kind, p.genre, p.years, p.list, 100, p.extra, page) }.getOrNull() ?: break
-                acc += cards(list.map { TraktApi.Title(it.id, it.year, it.overview, it.poster) }, max = 100)
+                acc += cards(list.map { TraktApi.Title(it.id, it.year, it.overview, it.poster, it.facts) }, max = 100)
                 if (acc.size >= 15 || list.size < 100) break
             }
             return acc.distinctBy { it.item?.ratingKey ?: ("t:" + it.title) }.takeIf { it.size >= 4 }?.let { p.title to it.take(30) }
@@ -527,7 +528,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             val have = io { index.matchEach(list.map { it.id }) }.getOrNull() ?: list.map { null }
             val cards = list.mapIndexed { i, t ->
                 val item = have.getOrNull(i)
-                HubTitle(t.id.title, t.year.takeIf { it > 0 }?.toString().orEmpty(), item?.let { poster(it) } ?: t.poster, item, 0f, t.overview, traktId = t.id)
+                HubTitle(t.id.title, t.year.takeIf { it > 0 }?.toString().orEmpty(), item?.let { poster(it) } ?: t.poster, item, 0f, t.overview, traktId = t.id, facts = t.facts)
             }.filter { it.poster != null }
             if (kind == "movies") hubTrendingMovies = cards else hubTrendingShows = cards
         }
@@ -842,7 +843,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val movies = io { TraktApi.comingSoon(key, token) }.getOrNull().orEmpty().take(40)
         val have = io { index.matchEach(movies.map { it.id }) }.getOrNull() ?: movies.map { null }
         hubComingSoon = movies.mapIndexed { i, e ->
-            HubTitle(e.title, e.subtitle.substringBefore(" · "), e.poster ?: have.getOrNull(i)?.let { poster(it) }, have.getOrNull(i), 0f, e.overview, traktId = e.id)
+            HubTitle(e.title, e.subtitle.substringBefore(" · "), e.poster ?: have.getOrNull(i)?.let { poster(it) }, have.getOrNull(i), 0f, e.overview, traktId = e.id, facts = e.facts)
         }
     }
     var hubLoading by mutableStateOf(false)
@@ -977,7 +978,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         return list.mapIndexedNotNull { i, t ->
             val item = matches.getOrNull(i)
             if (item == null && (!showMissing || t.poster == null)) return@mapIndexedNotNull null
-            HubTitle(t.id.title, t.year.takeIf { it > 0 }?.toString().orEmpty(), item?.let { poster(it) } ?: t.poster, item, 0f, t.overview, traktId = t.id)
+            HubTitle(t.id.title, t.year.takeIf { it > 0 }?.toString().orEmpty(), item?.let { poster(it) } ?: t.poster, item, 0f, t.overview, traktId = t.id, facts = t.facts)
         }.distinctBy { it.item?.ratingKey ?: ("t:" + it.title + it.subtitle) }.sortedBy { if (it.traktId?.imdb != null && it.traktId.imdb in owned) 0 else 1 }.take(max)
     }
 
@@ -1268,7 +1269,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 return found.distinctBy { it.ratingKey }.take(want)
             }
-            fun entriesToTitles(l: List<TraktEntry>) = l.map { TraktApi.Title(it.id, it.year, it.overview, it.poster) }
+            fun entriesToTitles(l: List<TraktEntry>) = l.map { TraktApi.Title(it.id, it.year, it.overview, it.poster, it.facts) }
             val token = if (TraktAccount.signedIn) io { TraktAccount.token(ctx) }.getOrNull() else null
 
             slot(0) { OurRow("Continue Watching", null, plex("/library/sections/${lib.id}/onDeck", 20), "wide") }

@@ -114,7 +114,12 @@ fun HomeScreen(
     }
     LaunchedEffect(tube) { if (tube != null && tube.subscriptions.isNotEmpty() && tube.feed.isEmpty()) tube.loadFeed() }
 
-    val posterW: Dp = if (tv) 116.dp else 110.dp
+    // TV: about five and a half posters across the screen, big enough to read from the sofa.
+    val posterW: Dp = if (tv) 140.dp else 110.dp
+    // TV: the Netflix-style spotlight (the focused title's backdrop, logo and story fill the top; rows glide).
+    val spot = tv && Spotlight.on
+    // With the spotlight, Home runs under the TV's top bar (App.kt); its own pages start below it.
+    val barPad = if (spot) TopBarHeight else 0.dp
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val launcherOn = remember { AppLauncher.enabled(ctx) } || Opt.bool(AppLauncher.SHOW_ROW, false)
     var apps by remember { mutableStateOf<List<AppLauncher.App>>(emptyList()) }
@@ -137,10 +142,30 @@ fun HomeScreen(
     }
 
     LaunchedEffect(Buttons.searchRequested) { if (Buttons.searchRequested) { searching = true; Buttons.searchRequested = false } }
+    LaunchedEffect(Buttons.homeRowsRequested) { if (Buttons.homeRowsRequested) { categories = true; Buttons.homeRowsRequested = false } }
     if (searching) {
         androidx.activity.compose.BackHandler { searching = false }
-        UniversalSearch(live, plex, games, posterW, onClose = { searching = false },
-            onWatchChannel = onWatchChannel, onOpenPlex = onOpenPlex, onOpenGame = onOpenGame, tube = tube, onOpenTube = onOpenTube)
+        Box(Modifier.padding(top = barPad)) {
+            UniversalSearch(live, plex, games, posterW, onClose = { searching = false },
+                onWatchChannel = onWatchChannel, onOpenPlex = onOpenPlex, onOpenGame = onOpenGame, tube = tube, onOpenTube = onOpenTube)
+        }
+        return
+    }
+    // "See All" on a row: the whole row as a grid of posters with their names.
+    SeeAll.open?.let { (title, list) ->
+        androidx.activity.compose.BackHandler { SeeAll.open = null }
+        Column(Modifier.fillMaxSize().padding(top = barPad)) {
+            Text(plainTitle(title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 14.dp))
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                androidx.compose.foundation.lazy.grid.GridCells.Adaptive(posterW + 4.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                items(list.size) { i -> val t = list[i]; PosterCard(t, posterW, caption = true) { onTitle(t) } }
+            }
+        }
+        info?.let { t -> TitleInfoDialog(t, plex, onOpenPlex) { info = null } }
         return
     }
 
@@ -148,7 +173,7 @@ fun HomeScreen(
     var setup by remember { mutableStateOf(false) }
     if (setup) {
         androidx.activity.compose.BackHandler { setup = false }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(Modifier.fillMaxSize().padding(top = barPad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("←", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.focusRing(RoundedCornerShape(50))
                     .clip(RoundedCornerShape(50)).clickable { setup = false }.padding(8.dp))
@@ -161,7 +186,7 @@ fun HomeScreen(
     // Nothing set up: the welcome page, unless there's already something to show (trending titles need no sign-in).
     val notSetUp = Playlists.all.isEmpty() && plex.server == null
     if (notSetUp && !plex.hubLoading && plex.hubTrendingMovies.isEmpty() && plex.hubDynamic.isEmpty() && plex.hubTrending.isEmpty()) {
-        Welcome(onAdd = { setup = true }, onPlex = { onGoTab("LIBRARY") }, onGames = { onGoTab("GAMES") })
+        Box(Modifier.padding(top = barPad)) { Welcome(onAdd = { setup = true }, onPlex = { onGoTab("LIBRARY") }, onGames = { onGoTab("GAMES") }) }
         return
     }
 
@@ -170,8 +195,6 @@ fun HomeScreen(
     val favs = live.favoriteChannels
     val nothing = plex.hubContinue.isEmpty() && channels.isEmpty() && recentGames.isEmpty() && plex.hubSections.isEmpty()
 
-    // TV: the Netflix-style spotlight (the focused title's backdrop, logo and story fill the top; rows glide).
-    val spot = tv && Spotlight.on
     // The big picture at the top starts on what you were watching, else what's trending (no sign-in needed).
     if (spot) LaunchedEffect(plex.hubContinue, plex.hubTrending, plex.hubTrendingMovies, plex.hubDynamic) {
         if (Spotlight.title == null) Spotlight.title = (plex.hubContinue + plex.hubTrending + plex.hubDynamic.flatMap { it.second } +
@@ -180,21 +203,11 @@ fun HomeScreen(
     Box(Modifier.fillMaxSize()) {
     if (spot) SpotlightBackdrop(plex)
     Column(Modifier.fillMaxSize()) {
+    // The billboard: the focused title's logo, details, story, and Play / More info (search, language and Home rows are in the top bar).
     if (spot) Box(Modifier.fillMaxWidth()) {
-        if (Spotlight.title != null) SpotlightInfo(plex, Modifier.padding(start = 40.dp, top = 28.dp, end = 24.dp).heightIn(min = 210.dp),
+        if (Spotlight.title != null) SpotlightInfo(plex, Modifier.padding(start = 40.dp, top = barPad + 6.dp, end = 24.dp).height(206.dp),
             onPlay = { t -> t.item?.let(onPlayPlex) },
             onInfo = { t -> t.item?.let(onOpenPlex) ?: run { info = t } })
-        // Small buttons at the top right: search, language, Home rows.
-        Row(Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 28.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            @Composable fun Top(content: @Composable () -> Unit, go: () -> Unit) {
-                Box(Modifier.focusRing(RoundedCornerShape(50)).clip(RoundedCornerShape(50)).background(Color(0x66000000)).clickable(onClick = go)
-                    .padding(horizontal = 12.dp, vertical = 9.dp), contentAlignment = Alignment.Center) { content() }
-            }
-            Top({ androidx.compose.material3.Icon(HubIcons.Search, contentDescription = "Search", modifier = Modifier.size(20.dp)) }) { searching = true }
-            Top({ Text(LangQuick.current(), style = MaterialTheme.typography.labelLarge, maxLines = 1) }) { LangQuick.open = true }
-            Top({ androidx.compose.material3.Icon(HubIcons.Settings, contentDescription = "Home rows", modifier = Modifier.size(20.dp)) }) { categories = true }
-        }
     }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
         (if (spot) PivotScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current)) {
@@ -312,25 +325,25 @@ fun HomeScreen(
         }
         // ✨ Claude's picks for you (with your own Anthropic key): personal rows, each with its reason.
         if (vod && show(HomeCategory.AI_PICKS)) plex.hubAi.forEach { row ->
-            item(key = "ai:" + row.title) { HubRow("✨ " + row.title, row.reason, row.cards.size) { items(row.cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
+            item(key = "ai:" + row.title) { HubRow("✨ " + row.title, row.reason, row.cards.size, all = row.cards) { items(row.cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
         }
         // The season's rows (Holiday in December...) and today's rotating picks: new every visit.
         if (vod && show(HomeCategory.TRENDING_ROWS)) plex.hubDynamic.forEach { (title, cards) ->
-            item(key = "dyn:$title") { HubRow(title, if (title.startsWith("🎲")) "changes every visit" else "this season", cards.size) { items(cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
+            item(key = "dyn:$title") { HubRow(title, if (title.startsWith("🎲")) "changes every visit" else "this season", cards.size, all = cards) { items(cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
         }
         // Trending right now on Trakt: movies and TV shows ("ON PLEX" ones play; the rest can be added or requested).
         if (vod && show(HomeCategory.TRENDING_ROWS)) {
             // TV: today's top 10 movies with big numbers beside the posters.
             if (tv && plex.hubTrendingMovies.size >= 5) item {
-                HubRow("Top 10 Movies Today") {
+                HubRow("Top 10 Movies Today", all = plex.hubTrendingMovies.take(10)) {
                     items(plex.hubTrendingMovies.take(10).size) { i -> val t = plex.hubTrendingMovies[i]; Top10Card(i + 1, t, posterW) { onTitle(t) } }
                 }
             }
             if (plex.hubTrendingMovies.isNotEmpty()) item {
-                HubRow("Trending Movies", "on Trakt today", plex.hubTrendingMovies.size) { items(plex.hubTrendingMovies) { t -> PosterCard(t, posterW) { onTitle(t) } } }
+                HubRow("Trending Movies", "on Trakt today", plex.hubTrendingMovies.size, all = plex.hubTrendingMovies) { items(plex.hubTrendingMovies) { t -> PosterCard(t, posterW) { onTitle(t) } } }
             }
             if (plex.hubTrendingShows.isNotEmpty()) item {
-                HubRow("Trending TV Shows", "on Trakt today", plex.hubTrendingShows.size) { items(plex.hubTrendingShows) { t -> PosterCard(t, posterW) { onTitle(t) } } }
+                HubRow("Trending TV Shows", "on Trakt today", plex.hubTrendingShows.size, all = plex.hubTrendingShows) { items(plex.hubTrendingShows) { t -> PosterCard(t, posterW) { onTitle(t) } } }
             }
         }
 
@@ -418,7 +431,7 @@ fun HomeScreen(
         // New & Popular on each service: on your Plex it plays here, otherwise it opens in that service's own app.
         if (vod && show(HomeCategory.SERVICE_ROWS) && !Profiles.kids) plex.hubServices.forEach { (service, cards) ->
             item(key = "svc:$service") {
-                HubRow("New & Popular on $service", "opens in the $service app") {
+                HubRow("New & Popular on $service", "opens in the $service app", all = cards) {
                     items(cards) { t ->
                         PosterCard(t, posterW) {
                             val item = t.item
@@ -454,7 +467,7 @@ fun HomeScreen(
         plex.customRows.filter { !it.rotate || it == plex.rotatingPick }.forEach { row ->
             val cards = plex.customRowItems[row].orEmpty()
             if (vod && cards.isNotEmpty()) item(key = "custom:" + row.type + row.id) {
-                HubRow(row.name, "pinned", cards.size) { items(cards) { t -> PosterCard(t, posterW) { onTitle(t) } } }
+                HubRow(row.name, "pinned", cards.size, all = cards) { items(cards) { t -> PosterCard(t, posterW) { onTitle(t) } } }
             }
         }
         val contMovies = plex.hubContinue.filter { it.item?.type == "movie" }
@@ -463,35 +476,35 @@ fun HomeScreen(
         val goVod = listOf("Go to Movies" to { onGoTab("LIBRARY") }, "Go to TV Shows" to { onGoTab("LIBRARY") })
         // New episodes of your shows come first: ready-to-play ones lead.
         if (vod && show(HomeCategory.NEW_EPISODES) && plex.hubNewEpisodes.isNotEmpty()) item {
-            HubRow("New Episodes", "your shows · last 10 days", plex.hubNewEpisodes.size) {
+            HubRow("New Episodes", "your shows · last 10 days", plex.hubNewEpisodes.size, all = plex.hubNewEpisodes) {
                 items(plex.hubNewEpisodes) { t -> PosterCard(t, posterW) { onTitle(t) } }
             }
         }
         if (vod && show(HomeCategory.CONTINUE_MOVIES) && (contMovies.isNotEmpty() || empties)) item {
             if (contMovies.isEmpty()) EmptyRow("Continue Watching Movies", "Watch your first movie to populate this category", goVod)
-            else HubRow("Continue Watching Movies", "from ${plex.hubContinueFrom}", contMovies.size) {
+            else HubRow("Continue Watching Movies", "from ${plex.hubContinueFrom}", contMovies.size, all = contMovies) {
                 items(contMovies) { t -> PosterCard(t, posterW, onLongClick = { cwMenu = t }) { onTitle(t) } }
             }
         }
         if (vod && show(HomeCategory.CONTINUE_SHOWS) && (contShows.isNotEmpty() || empties)) item {
             if (contShows.isEmpty()) EmptyRow("Continue Watching TV Shows", "Watch your first episode to populate this category", goVod)
-            else HubRow("Continue Watching TV Shows", "from ${plex.hubContinueFrom}", contShows.size) {
+            else HubRow("Continue Watching TV Shows", "from ${plex.hubContinueFrom}", contShows.size, all = contShows) {
                 items(contShows) { t -> PosterCard(t, posterW, onLongClick = { cwMenu = t }) { onTitle(t) } }
             }
         }
 
         if (vod && show(HomeCategory.UPCOMING_EPISODES) && plex.hubUpcoming.isNotEmpty()) item {
-            HubRow("Coming Up on Your Shows", "next 30 days", plex.hubUpcoming.size) {
+            HubRow("Coming Up on Your Shows", "next 30 days", plex.hubUpcoming.size, all = plex.hubUpcoming) {
                 items(plex.hubUpcoming) { t -> PosterCard(t, posterW) { info = t } }
             }
         }
         if (vod && show(HomeCategory.COMING_SOON) && plex.hubComingSoon.isNotEmpty()) item {
-            HubRow("Coming Soon Movies", "add them to your collection", plex.hubComingSoon.size) {
+            HubRow("Coming Soon Movies", "add them to your collection", plex.hubComingSoon.size, all = plex.hubComingSoon) {
                 items(plex.hubComingSoon) { t -> PosterCard(t, posterW) { info = t } }
             }
         }
         if (vod && show(HomeCategory.UP_NEXT) && plex.hubCalendar.isNotEmpty()) item {
-            HubRow("On TV This Week", "your shows on Trakt") {
+            HubRow("On TV This Week", "your shows on Trakt", all = plex.hubCalendar) {
                 items(plex.hubCalendar) { t -> PosterCard(t, posterW) { onTitle(t) } }
             }
         }
@@ -636,6 +649,16 @@ private fun SectionTitle(title: String, count: Int? = null, note: String? = null
         }
         action?.invoke()
     }
+}
+
+@Composable
+private fun SeeAllLink(onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Text("See All  ›", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+        color = if (focused) Color(0xFF0A0A0A) else Color(0xFFB3B3B3),
+        modifier = Modifier.onFocusChanged { focused = it.isFocused }.clip(RoundedCornerShape(50))
+            .background(if (focused) Color.White else Color.Transparent).clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp))
 }
 
 /** An empty row: what fills it, and where to go to fill it. */
@@ -976,21 +999,26 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hubTitles(
 ) {
     if (list.isEmpty()) return
     item {
-        HubRow(title, note) {
+        HubRow(title, note, all = list) {
             items(list) { t -> PosterCard(t, posterW) { onTitle(t) } }
         }
     }
 }
+
+/** Home's "See All" page: the row's name and every title in it (HomeScreen shows it). */
+object SeeAll { var open by mutableStateOf<Pair<String, List<HubTitle>>?>(null) }
 
 @Composable
 private fun HubRow(
     title: String,
     note: String? = null,
     count: Int? = null,
+    all: List<HubTitle>? = null,   // rows of titles: "See All ›" opens them as a grid
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
+    val seeAll: (@Composable () -> Unit)? = if (all != null && all.size > 6) { { SeeAllLink { SeeAll.open = title to all } } } else null
     Column {
-        SectionTitle(title, count, note)
+        SectionTitle(title, count, note, action = seeAll)
         Spacer(Modifier.height(10.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),
@@ -1006,14 +1034,16 @@ internal val CardShape = RoundedCornerShape(6.dp)
 fun plainTitle(s: String): String = s.trimStart { !it.isLetterOrDigit() && it != '(' && it != '"' && it != '\'' }.ifEmpty { s }
 
 @Composable
-private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null, caption: Boolean? = null, onClick: () -> Unit) {
+    val tv = rememberIsTv()
     Column(Modifier.width(width)) {
         Box(
             Modifier
                 .width(width)
                 .height(width * 1.5f)
                 .onFocusChanged { if (it.isFocused) Spotlight.title = t }
-                .focusRing(CardShape, 1.08f)
+                // TV: a crisp white outline on the poster the remote is on (no zoom); phones keep the gentle lift.
+                .focusRing(CardShape, if (tv) 1f else 1.08f)
                 .clip(CardShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick),
@@ -1024,6 +1054,12 @@ private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null
             if (t.poster != null) {
                 AsyncImage(model = t.poster, contentDescription = t.title, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize())
+            }
+            // The score in the corner (your library's, else Trakt's).
+            t.score().takeIf { it > 0 }?.let { r ->
+                Text("★ " + String.format(java.util.Locale.US, "%.1f", r), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+                    color = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                        .clip(RoundedCornerShape(3.dp)).background(Color(0xCC000000)).padding(horizontal = 5.dp, vertical = 1.dp))
             }
             if (t.item != null && !t.resume) {
                 Text(
@@ -1041,7 +1077,7 @@ private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null
             }
         }
         // TV with the spotlight: just the posters (the spotlight above shows the focused one's name and story).
-        if (rememberIsTv() && Spotlight.on) return@Column
+        if (!(caption ?: !(tv && Spotlight.on))) return@Column
         Spacer(Modifier.height(4.dp))
         Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
         if (t.subtitle.isNotEmpty()) {
