@@ -23,8 +23,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** The app's backdrop: deep navy with soft coloured glows (drawn once, light on slower TV boxes). */
+/**
+ * The app's colours: near-black, white and greys, like the big streaming apps. The artwork brings the colour; the
+ * menus stay out of its way. Kids profiles keep the bright, playful look.
+ */
+val HubColors = androidx.compose.material3.darkColorScheme(
+    primary = Color(0xFFF2F2F2), onPrimary = Color(0xFF0A0A0A),
+    primaryContainer = Color(0xFF2B2B2F), onPrimaryContainer = Color(0xFFF2F2F2),
+    inversePrimary = Color(0xFF0A0A0A),
+    secondary = Color(0xFFC4C4C8), onSecondary = Color(0xFF0A0A0A),
+    secondaryContainer = Color(0xFF2B2B2F), onSecondaryContainer = Color(0xFFF2F2F2),
+    tertiary = Color(0xFFC4C4C8), onTertiary = Color(0xFF0A0A0A),
+    tertiaryContainer = Color(0xFF2B2B2F), onTertiaryContainer = Color(0xFFF2F2F2),
+    background = Color(0xFF0B0B0C), onBackground = Color(0xFFF2F2F2),
+    surface = Color(0xFF0B0B0C), onSurface = Color(0xFFF2F2F2),
+    surfaceVariant = Color(0xFF232326), onSurfaceVariant = Color(0xFFA3A3A8),
+    surfaceTint = Color(0xFF0B0B0C),
+    outline = Color(0xFF4A4A4F), outlineVariant = Color(0xFF2B2B2F),
+    surfaceBright = Color(0xFF2B2B2F), surfaceDim = Color(0xFF0B0B0C),
+    surfaceContainerLowest = Color(0xFF0B0B0C), surfaceContainerLow = Color(0xFF141416),
+    surfaceContainer = Color(0xFF18181B), surfaceContainerHigh = Color(0xFF1E1E21), surfaceContainerHighest = Color(0xFF26262A),
+)
+
+/** The app's backdrop: plain near-black (kids profiles: deep navy with soft coloured glows). */
 fun Modifier.hubBackground(): Modifier = drawBehind {
+    if (!Profiles.kids) { drawRect(Color(0xFF0B0B0C)); return@drawBehind }
     drawRect(Brush.verticalGradient(listOf(Color(0xFF0B1020), Color(0xFF0A0D18), Color(0xFF07080F))))
     val m = maxOf(size.width, size.height)
     drawRect(Brush.radialGradient(listOf(Color(0x553D5AFE), Color.Transparent), Offset(size.width * 0.12f, size.height * 0.05f), m * 0.55f))
@@ -34,31 +57,66 @@ fun Modifier.hubBackground(): Modifier = drawBehind {
 
 data class SideItem(val label: String, val icon: ImageVector, val color: Color, val selected: Boolean, val onClick: () -> Unit)
 
-/** TV side menu: a glass panel; each section has its colour, the focused one glows, the open one has a bar. */
+/**
+ * TV side menu. Kids: a bright panel with a colour per section. Everyone else: a quiet black rail of white icons;
+ * the focused item turns into a white pill, the open section is bright with a thin bar.
+ */
 @Composable
 fun TvSideMenu(items: List<SideItem>, focus: androidx.compose.ui.focus.FocusRequester? = null, onFocused: (Boolean) -> Unit = {}) {
+    val kids = Profiles.kids
     Column(
-        Modifier.fillMaxHeight().width(108.dp)
+        Modifier.fillMaxHeight().width(if (kids) 108.dp else 112.dp)
             .onFocusChanged { onFocused(it.hasFocus) }
-            .background(if (Profiles.kids) Brush.verticalGradient(listOf(Color(0xFF3A1C8C), Color(0xFF1E4D9B), Color(0xFF0E3A5C)))
-                else Brush.horizontalGradient(listOf(Color(0xF0080B16), Color(0xE6080B16))))
+            .background(if (kids) Brush.verticalGradient(listOf(Color(0xFF3A1C8C), Color(0xFF1E4D9B), Color(0xFF0E3A5C)))
+                else Brush.horizontalGradient(listOf(Color(0xFF050506), Color(0xF2050506))))
             // Scrolls with the remote, so every section (Settings at the bottom too) can be reached on any screen size.
             .verticalScroll(rememberScrollState())
-            .padding(vertical = 14.dp),
+            .padding(vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(if (kids) 4.dp else 2.dp),
     ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF3D7BFF), Color(0xFF8E2DE2)))),
+        if (kids) Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF3D7BFF), Color(0xFF8E2DE2)))),
             contentAlignment = Alignment.Center) { Text("▶", color = Color.White, fontSize = 18.sp) }
-        Spacer(Modifier.height(10.dp))
+        else Text("TV HUB", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+        Spacer(Modifier.height(if (kids) 10.dp else 18.dp))
         // Back on the remote lands on the section that's open (or the first one).
         val target = items.indexOfFirst { it.selected }.let { if (it < 0) 0 else it }
-        items.forEachIndexed { i, it -> SideMenuItem(it, if (i == target) focus else null) }
+        items.forEachIndexed { i, it ->
+            if (kids) KidsMenuItem(it, if (i == target) focus else null) else SideMenuItem(it, if (i == target) focus else null)
+        }
     }
 }
 
 @Composable
 private fun SideMenuItem(item: SideItem, focus: androidx.compose.ui.focus.FocusRequester? = null) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(10.dp)
+    val ink = when {
+        focused -> Color(0xFF0A0A0A)
+        item.selected -> Color.White
+        else -> Color.White.copy(alpha = 0.55f)
+    }
+    Box(Modifier.width(104.dp)) {
+        if (item.selected && !focused) Box(Modifier.align(Alignment.CenterStart).width(3.dp).height(26.dp).clip(RoundedCornerShape(2.dp)).background(Color.White))
+        Column(
+            Modifier.align(Alignment.Center).width(88.dp)
+                .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+                .onFocusChanged { focused = it.isFocused }
+                .clip(shape)
+                .background(if (focused) Color.White else Color.Transparent)
+                .clickable(onClick = item.onClick)
+                .padding(vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(item.icon, contentDescription = item.label, tint = ink, modifier = Modifier.size(22.dp))
+            Text(item.label, color = ink, fontSize = 11.sp, fontWeight = if (item.selected || focused) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1, modifier = Modifier.padding(top = 5.dp))
+        }
+    }
+}
+
+@Composable
+private fun KidsMenuItem(item: SideItem, focus: androidx.compose.ui.focus.FocusRequester? = null) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
     Box(Modifier.width(96.dp)) {
@@ -74,11 +132,11 @@ private fun SideMenuItem(item: SideItem, focus: androidx.compose.ui.focus.FocusR
                 .padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.size(if (Profiles.kids) 42.dp else 34.dp).clip(RoundedCornerShape(if (Profiles.kids) 21.dp else 11.dp)).background(item.color.copy(alpha = if (item.selected || focused) 1f else 0.22f)),
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(21.dp)).background(item.color.copy(alpha = if (item.selected || focused) 1f else 0.22f)),
                 contentAlignment = Alignment.Center) {
                 Icon(item.icon, contentDescription = item.label, tint = if (item.selected || focused) Color.White else item.color, modifier = Modifier.size(20.dp))
             }
-            Text(item.label, color = if (item.selected || focused || Profiles.kids) Color.White else Color(0xFFB0B6C3), fontSize = if (Profiles.kids) 13.sp else 11.sp,
+            Text(item.label, color = Color.White, fontSize = 13.sp,
                 fontWeight = if (item.selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
         }
     }

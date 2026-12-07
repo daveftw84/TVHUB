@@ -130,26 +130,26 @@ fun SupportScreen(onDone: () -> Unit) {
     val tv = rememberIsTv()
     var qr by remember { mutableStateOf<Pair<String, String>?>(null) }   // feature label, url
     BackHandler { onDone() }
-    Box(Modifier.fillMaxSize().background(Color(0xFF121214))) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B0B0C))) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(if (tv) 240.dp else 150.dp),
+            columns = GridCells.Adaptive(if (tv) 220.dp else 150.dp),
             modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
             contentPadding = PaddingValues(top = 26.dp, bottom = 110.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                    Text("❤ Support TV Hub", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Support TV Hub", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
                     Spacer(Modifier.height(8.dp))
                     Text("TV Hub is free and always will be. If something here saves you money or makes the TV better, " +
                         "you can tip whatever you like toward the part you love. It helps me see what to keep improving.",
-                        style = MaterialTheme.typography.bodyMedium, color = Color(0xFFCCCCCC), textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium, color = Color(0xFFA3A3A8), textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(if (tv) 0.7f else 1f))
                     Spacer(Modifier.height(14.dp))
                     if (Donate.configured(ctx)) Button(onClick = {
                         if (tv) qr = "TV Hub" to (Donate.url(ctx, null) ?: "").also { Donate.tap(null) } else Donate.open(ctx, null)
-                    }, modifier = Modifier.focusRing(ButtonShape)) { Text("❤  Donate to TV Hub") }
+                    }, modifier = Modifier.focusRing(ButtonShape)) { Text("Donate to TV Hub") }
                     else Text("Set your PayPal in Settings › About › Support TV Hub to turn the buttons on.",
                         style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFC107), textAlign = TextAlign.Center)
                     Spacer(Modifier.height(4.dp))
@@ -157,8 +157,8 @@ fun SupportScreen(onDone: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall, color = Color(0xFF888888))
                 }
             }
-            if (Donate.configured(ctx)) items(Donate.features) { (emoji, name) ->
-                SupportTile(emoji, name) {
+            if (Donate.configured(ctx)) items(Donate.features) { (_, name) ->
+                SupportTile(name) {
                     if (tv) qr = name to (Donate.url(ctx, name) ?: "").also { Donate.tap(name) } else Donate.open(ctx, name)
                 }
             }
@@ -184,14 +184,13 @@ fun SupportScreen(onDone: () -> Unit) {
 }
 
 @Composable
-private fun SupportTile(emoji: String, name: String, onClick: () -> Unit) {
-    Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF26272B)).focusRing(RoundedCornerShape(16.dp))
-        .clickable(onClick = onClick).padding(vertical = 16.dp, horizontal = 10.dp).fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(emoji, style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(6.dp))
-        Text(name, style = MaterialTheme.typography.titleSmall, color = Color.White, textAlign = TextAlign.Center, maxLines = 2)
-        Spacer(Modifier.height(8.dp))
-        Text("❤ Tip", style = MaterialTheme.typography.labelLarge, color = Color(0xFFE53950))
+private fun SupportTile(name: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    Row(Modifier.focusRing(shape).clip(shape).background(Color(0xFF18181B))
+        .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 18.dp).fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text("Tip", style = MaterialTheme.typography.labelLarge, color = Color(0xFFA3A3A8))
     }
 }

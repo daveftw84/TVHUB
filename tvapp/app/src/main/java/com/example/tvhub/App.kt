@@ -91,8 +91,9 @@ private val TV_RIPPLE = androidx.compose.material.ripple.RippleAlpha(draggedAlph
 private fun AppContent() {
     // Settings > Appearance > Theme: OLED is pure black.
     val oled = Opt.str("theme", "dark") == "oled"
-    MaterialTheme(colorScheme = if (oled) darkColorScheme(background = androidx.compose.ui.graphics.Color.Black,
-        surface = androidx.compose.ui.graphics.Color.Black) else darkColorScheme()) {
+    val black = androidx.compose.ui.graphics.Color.Black
+    val scheme = if (Profiles.kids) darkColorScheme() else HubColors
+    MaterialTheme(colorScheme = if (oled) scheme.copy(background = black, surface = black, surfaceContainerLowest = black) else scheme) {
         Surface(Modifier.fillMaxSize().then(if (oled) Modifier else Modifier.hubBackground()), color = if (oled) MaterialTheme.colorScheme.background else androidx.compose.ui.graphics.Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onBackground) {
             val ctx = LocalContext.current

@@ -228,11 +228,11 @@ fun PillChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Text(
         label, maxLines = 1,
-        color = if (selected) Color(0xFFE5394A) else MaterialTheme.colorScheme.onSurface,
+        color = if (selected) Color(0xFF0A0A0A) else MaterialTheme.colorScheme.onSurface,
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         modifier = Modifier.focusRing(shape).clip(shape)
-            .background(if (selected) Color.White else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), shape)
+            .background(if (selected) Color.White else Color.Transparent)
+            .border(1.dp, if (selected) Color.White else MaterialTheme.colorScheme.outline, shape)
             .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
     )
 }

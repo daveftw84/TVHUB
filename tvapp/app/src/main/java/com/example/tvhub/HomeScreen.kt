@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.focus.focusRequester
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -187,7 +188,7 @@ fun HomeScreen(
                     Text("Home", style = MaterialTheme.typography.headlineMedium)
                     if (Playlists.all.size > 1) {
                         var pick by remember { mutableStateOf(false) }
-                        Text((Playlists.active?.name ?: "Playlist") + "  ⌄", style = MaterialTheme.typography.labelMedium, color = Color(0xFF7FA6FF),
+                        Text((Playlists.active?.name ?: "Playlist") + "  ⌄", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.focusRing(RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).clickable { pick = true }.padding(vertical = 2.dp))
                         androidx.compose.material3.DropdownMenu(expanded = pick, onDismissRequest = { pick = false }) {
                             Playlists.all.forEach { p ->
@@ -206,8 +207,13 @@ fun HomeScreen(
                         .padding(horizontal = 18.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    Text("🔍  Search movies, shows, Live TV and games", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Icon(HubIcons.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text("Search movies, shows, Live TV and games", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 if (plex.hubLoading) {
                     Text("Updating…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -216,8 +222,9 @@ fun HomeScreen(
                 Text(LangQuick.current(), style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.focusRing(RoundedCornerShape(50))
                     .clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { LangQuick.open = true }
                     .padding(horizontal = 12.dp, vertical = 8.dp))
-                Text("⚙", style = MaterialTheme.typography.titleLarge, modifier = Modifier.focusRing(RoundedCornerShape(50))
-                    .clip(RoundedCornerShape(50)).clickable { categories = true }.padding(8.dp))
+                Box(Modifier.focusRing(RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable { categories = true }.padding(10.dp)) {
+                    androidx.compose.material3.Icon(HubIcons.Settings, contentDescription = "Home rows", modifier = Modifier.size(22.dp))
+                }
                 // Profile: tap to switch (Who's watching?).
                 Profiles.active?.takeIf { Profiles.all.size > 1 }?.let { p ->
                     Box(Modifier.focusRing(RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable { whoIs = true }) { ProfileAvatar(p, 36) }
@@ -267,9 +274,8 @@ fun HomeScreen(
                         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
                             listOf(Color.Transparent, Color(0xDD000000)))))
                         Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-                            Text(if (t.item?.type == "movie") "Movie  🎬" else "TV Show  📺", style = MaterialTheme.typography.labelMedium,
-                                color = Color.White, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x99000000))
-                                    .padding(horizontal = 10.dp, vertical = 3.dp))
+                            Text(if (t.item?.type == "movie") "MOVIE" else "SERIES", style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFBDBDBD), letterSpacing = 1.5.sp)
                             Text(t.title, style = MaterialTheme.typography.headlineSmall, color = Color.White, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis)
                             Text(t.subtitle + if (t.item != null) " · In your library" else "", color = Color(0xFFCCCCCC),
@@ -544,11 +550,11 @@ private fun SectionTitle(title: String, count: Int? = null, note: String? = null
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(title + (count?.let { " ($it)" } ?: ""), style = MaterialTheme.typography.titleLarge,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (note != null) Text("  $note", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Plain titles: no emoji, counts or underlines (the posters carry the colour).
+                Text(plainTitle(title), style = MaterialTheme.typography.titleLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (note != null) Text("   $note", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Box(Modifier.padding(top = 4.dp).width(44.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF3D7BFF)))
         }
         action?.invoke()
     }
@@ -563,7 +569,7 @@ private fun EmptyRow(title: String, text: String, links: List<Pair<String, () ->
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = 20.dp, end = 20.dp))
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
             links.forEach { (label, go) ->
-                Text(label, color = Color(0xFF4D8DFF), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                Text(label, color = MaterialTheme.colorScheme.onBackground, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     modifier = Modifier.focusRing(RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).clickable(onClick = go)
                         .padding(horizontal = 10.dp, vertical = 6.dp))
             }
@@ -916,7 +922,10 @@ private fun HubRow(
     }
 }
 
-internal val CardShape = RoundedCornerShape(8.dp)
+internal val CardShape = RoundedCornerShape(6.dp)
+
+/** A row title without the emoji in front ("🎄 Holiday Movies" -> "Holiday Movies"). */
+fun plainTitle(s: String): String = s.trimStart { !it.isLetterOrDigit() && it != '(' && it != '"' && it != '\'' }.ifEmpty { s }
 
 @Composable
 private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
@@ -941,9 +950,10 @@ private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null
             if (t.item != null && !t.resume) {
                 Text(
                     "✓",
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
-                        .clip(RoundedCornerShape(50)).background(Color(0xCC1B5E20)).padding(horizontal = 6.dp, vertical = 1.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)
+                        .clip(RoundedCornerShape(50)).background(Color(0xB3000000)).padding(horizontal = 6.dp, vertical = 1.dp),
                 )
             }
             if (t.progress > 0f) {
