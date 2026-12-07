@@ -32,6 +32,11 @@ object AppLauncher {
             openAccessibility(ctx)
             return "Fire TV: turn on \"TV Hub Home button\" here (Accessibility), then the Home button opens TV Hub."
         }
+        // Google TV has no "Home app" choice: the same Home-button helper makes TV Hub open in its place.
+        if (isGoogleTv(ctx)) {
+            openAccessibility(ctx)
+            return "Google TV: turn on \"TV Hub Home button\" here (Accessibility), then the Home button opens TV Hub."
+        }
         return try {
             ctx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Pick TV Hub as the Home app."
         } catch (_: Exception) {
@@ -40,12 +45,16 @@ object AppLauncher {
         }
     }
 
-    /** The Home-button helper (needed on Fire TV, where other home screens are blocked) is turned on. */
+    /** The Home-button helper (needed on Fire TV and Google TV, where other home screens are blocked) is turned on. */
     fun homeButtonOn(ctx: Context): Boolean =
         (Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "")
             .contains(ctx.packageName + "/", ignoreCase = true) && (Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "").contains("HomeButtonService")
 
     fun isFireTv(): Boolean = android.os.Build.MANUFACTURER.equals("Amazon", true)
+
+    /** Google TV's own home screen is installed (it doesn't let another app be the home screen). */
+    fun isGoogleTv(ctx: Context): Boolean =
+        runCatching { ctx.packageManager.getPackageInfo("com.google.android.apps.tv.launcherx", 0); true }.getOrDefault(false)
 
     fun openAccessibility(ctx: Context) {
         try { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}

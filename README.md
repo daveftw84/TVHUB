@@ -385,7 +385,11 @@ your own panel (8792), **Minecraft Bedrock**
 ## Apps and launcher
 
 Every installed Android app in one place, with search, favourites, hiding, "this is a game", app info and uninstall.
-TV Hub can be the TV's home screen (on Fire TV, through an accessibility shortcut on the Home button).
+TV Hub can be the TV's home screen. Fire TV and Google TV don't let another app replace their home screen, so
+there TV Hub uses an accessibility shortcut on the Home button (Settings > Launcher > Use TV Hub as the home screen,
+then turn on "TV Hub Home button"). Home then lands on TV Hub's Home: your playlist's channels, Continue Watching,
+trending rows and an Apps row, all kept up to date. (Google TV's own Play next row and Live tab only take apps Google
+has approved, so TV Hub can't put your playlist there.)
 
 ## Updates
 

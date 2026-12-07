@@ -1,4 +1,4 @@
 <resources>
     <string name="home_button_name">TV Hub Home button</string>
-    <string name="home_button_description">Makes the remote\'s Home button open TV Hub (works on Fire TV, where other home screens are blocked). TV Hub only looks at which app opens, nothing else.</string>
+    <string name="home_button_description">Makes the remote\'s Home button open TV Hub (works on Fire TV and Google TV, where other home screens are blocked). TV Hub only looks at which app opens, nothing else.</string>
 </resources>

@@ -294,6 +294,9 @@ everything to that brand. Leaving needs the exit PIN. Parents can see what kids 
 - Every installed Android app: TV side menu > Apps, Home > Apps row > All apps (turn on Settings > Launcher > "Show my
   apps on Home" if TV Hub isn't the home screen). Search, filters (All, Games, TV apps, Favorites, New, Hidden); hold
   OK or press ⋮ on an app to favorite it, hide it, mark it as a game or not, open App info, or uninstall.
+- Home screen on Google TV / Fire TV: Settings > Launcher > Use TV Hub as the home screen opens Accessibility; turn on
+  "TV Hub Home button" and the remote's Home button opens TV Hub's Home. Google TV's Play next row and Live tab only
+  accept apps Google approves, so TV Hub can't add the playlist or Continue Watching there; TV Hub's own Home has them.
 - Games > "Games on this device" row and the "Android games" tab list game apps: apps that say they're games
   (Android's game category), well-known emulators and game-streaming apps, and anything marked as a game.
 - The assistant's apps tool lists apps or games and opens one by name.
