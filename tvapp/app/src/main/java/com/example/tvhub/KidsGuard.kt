@@ -229,6 +229,8 @@ object KidsGuard {
         LaunchedEffect(live.allChannels.size) { if ("live" in Kids.allowed) runCatching { sortChannels(ctx, live.allChannels) } }
         LaunchedEffect(tick) {
             val cur = live.current ?: return@LaunchedEffect
+            // Their own channels (made from kids' Plex titles) are always fine; a playlist channel must still pass.
+            if (MyChannels.defOf(cur) != null) return@LaunchedEffect
             if (live.player.isPlaying && !Kids.isKidsChannel(cur)) {
                 live.player.pause()
                 android.widget.Toast.makeText(ctx, Ui.tr("This channel is showing grown-up shows right now. Pick another one!"), android.widget.Toast.LENGTH_LONG).show()
