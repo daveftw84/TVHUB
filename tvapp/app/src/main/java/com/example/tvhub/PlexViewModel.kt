@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.joinAll
 import org.json.JSONObject
 import kotlinx.coroutines.delay
@@ -1863,7 +1864,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 val last = io { index.getMeta("synced_${lib.id}") }.getOrNull()?.toLongOrNull() ?: 0L
                 // Saved before: only what was added or changed since (and what was watched since), like the Plex apps.
                 // The full read below only happens the first time, or when titles were removed while TV Hub was closed.
-                if (have > 0 && last > 0 && syncChanges(s, lib.id, last) && (io { index.count(lib.id) }.getOrNull() ?: 0) == total) continue
+                // (A count that's a little off, say a title Plex sends oddly, doesn't force a full read more than once a week.)
+                val fullAt = io { index.getMeta("full_${lib.id}") }.getOrNull()?.toLongOrNull() ?: 0L
+                if (have > 0 && last > 0 && syncChanges(s, lib.id, last) &&
+                    ((io { index.count(lib.id) }.getOrNull() ?: 0) == total || System.currentTimeMillis() - fullAt < 7L * 86_400_000)) continue
 
                 val stamp = System.currentTimeMillis()
                 var start = 0
@@ -1894,6 +1898,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     io {
                         index.deleteOlder(lib.id, stamp)
                         index.setMeta("synced_${lib.id}", stamp.toString())
+                        index.setMeta("full_${lib.id}", stamp.toString())
                     }
                 } else {
                     allDone = false
@@ -2470,7 +2475,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         var answered = false
         val found = withContext(Dispatchers.IO) {
             libs.map { lib ->
-                kotlinx.coroutines.async {
+                async {
                     runCatching {
                         PlexApi.page(s, clientId, "/library/sections/${lib.id}/all?type=${if (lib.type == "show") 2 else 1}&title=$q&includeGuids=1", 0, 60)
                             .items.map { it.copy(sectionId = lib.id) }.also { answered = true }
@@ -2501,8 +2506,15 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val key = traktKey()
         val gaps = ids.indices.filter { i -> first[i] == null && ids[i].imdb != null && ids[i].tmdb == null && ids[i].tvdb == null }.take(60)
         if (gaps.isEmpty()) return first
-        val filled = gaps.mapNotNull { i ->
-            runCatching { TraktApi.idsForImdb(key, ids[i].imdb!!) }.getOrNull()?.let { full -> i to ids[i].copy(tmdb = full.tmdb, tvdb = full.tvdb, isShow = full.isShow) }
+        // Several at once (each is asked once ever, then kept), so a new list doesn't wait on them one by one.
+        val filled = kotlinx.coroutines.runBlocking(Dispatchers.IO) {
+            gaps.chunked(8).flatMap { part ->
+                part.map { i ->
+                    async {
+                        runCatching { TraktApi.idsForImdb(key, ids[i].imdb!!) }.getOrNull()?.let { full -> i to ids[i].copy(tmdb = full.tmdb, tvdb = full.tvdb, isShow = full.isShow) }
+                    }
+                }.map { it.await() }
+            }.filterNotNull()
         }
         if (filled.isEmpty()) return first
         val again = index.matchEach(filled.map { it.second })

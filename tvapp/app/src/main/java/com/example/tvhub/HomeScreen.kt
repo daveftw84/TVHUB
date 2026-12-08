@@ -44,6 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -237,7 +239,13 @@ fun HomeScreen(
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
         (if (spot) PivotScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current)) {
     LazyColumn(
-        Modifier.fillMaxSize(),
+        // Under the billboard, the row above the one you're on fades out at the top edge instead of being cut in half.
+        (if (spot) Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(Brush.verticalGradient(0f to Color.Transparent, (56.dp.toPx() / size.height).coerceIn(0f, 1f) to Color.Black),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            } else Modifier).fillMaxSize(),
         contentPadding = PaddingValues(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {

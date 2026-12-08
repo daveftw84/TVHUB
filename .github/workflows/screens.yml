@@ -22,6 +22,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
+      # Compile first, without continue-on-error: a build that doesn't compile must fail this run (not pass with old pictures).
+      - name: Compile
+        working-directory: tvapp
+        run: gradle :app:compileDebugKotlin --stacktrace
       - name: Take the pictures
         working-directory: tvapp
         run: gradle :app:testDebugUnitTest --tests '*Screens' --stacktrace

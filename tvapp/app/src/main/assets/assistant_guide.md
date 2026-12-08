@@ -88,6 +88,9 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   for good, so each title is looked up once ever. Play on a show: Plex's own On Deck episode (in progress, from
   where it stopped, or up next), else the next unwatched one, specials (season 0) skipped; all watched or never
   started: the first episode. Trakt Up Next / Continue Watching cards play their exact season and episode.
+- Detail page (TV): picture on the right, and on the left the logo, year / length / genres / age rating, rating
+  badges (IMDb, Rotten Tomatoes critics and audience, TMDB, from what the Plex server has), the story and "Directed by";
+  a "Resume · 79m left" button; Cast & Crew as round photos (cast, then director and writers).
 - Detail page: play/resume, trailer, seasons, cast, IMDb/TVDB/TMDB/Trakt links, On Live TV, Watch Together,
   Download, "Download every episode, new ones too" (favorite shows: new episodes download by themselves every 6 hours
   while TV Hub runs), Trakt actions (rate, lists, watched).

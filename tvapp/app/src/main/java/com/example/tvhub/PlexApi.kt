@@ -52,6 +52,7 @@ data class PlexItem(
     val markers: List<PlexMarker> = emptyList(),   // intro / credits, when Plex detected them
     val genres: List<String> = emptyList(),
     val cast: List<PlexPerson> = emptyList(),
+    val crew: List<PlexPerson> = emptyList(),      // directors, then writers (role = "Director" / "Writer")
     val ratings: List<PlexRating> = emptyList(),   // IMDb, Rotten Tomatoes, TMDB (whatever the server's agent added)
     val clearLogo: String? = null,    // the title as a logo picture
     val audio: String? = null,        // "EAC3 5.1"
@@ -373,6 +374,10 @@ object PlexApi {
                 PlexPerson(it.optString("id"), it.optString("tag"), it.optString("role").ifEmpty { null }, it.optString("thumb").ifEmpty { null })
             }
         }.orEmpty()
+        fun people(name: String, job: String) = o.optJSONArray(name)?.let { a ->
+            (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { PlexPerson(it.optString("id"), it.optString("tag"), job, it.optString("thumb").ifEmpty { null }) }
+        }.orEmpty()
+        val crew = people("Director", "Director") + people("Writer", "Writer").take(3)
         val ratings = ArrayList<PlexRating>()
         fun addRating(image: String, value: Double) {
             if (value <= 0) return
@@ -400,6 +405,7 @@ object PlexApi {
         return PlexItem(
             genres = tags("Genre"),
             cast = cast,
+            crew = crew,
             ratings = ratings,
             clearLogo = logo,
             audio = audio,

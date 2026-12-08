@@ -994,6 +994,7 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
         val t = vm.detailExtras.firstOrNull { it.title.contains("trailer", true) } ?: vm.detailExtras.firstOrNull()
         if (t != null) vm.play(t) else vm.showNotice("No trailer on your server for this title.")
     }
+    val tv = rememberIsTv()
     fun download() {
         val t = target ?: return vm.showNotice(if (isSeries) "Open an episode to download it." else "Nothing to download.")
         val u = vm.streamUrl(t) ?: return
@@ -1003,9 +1004,10 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item {
+        if (tv) item { DetailHeroTv(vm, full, media, isSeries) { rate = true } }
+        if (!tv) item {
             // Backdrop, the title's logo (or name), facts, ratings and genres.
-            Box(Modifier.fillMaxWidth().height(if (rememberIsTv()) 340.dp else 430.dp)) {
+            Box(Modifier.fillMaxWidth().height(430.dp)) {
                 // Fanart.tv, then TMDB (when you have keys), Plex's art otherwise.
                 var fan by remember(full.ratingKey) { mutableStateOf<Fanart.Art?>(null) }
                 if (Fanart.anyConfigured) LaunchedEffect(full.ratingKey) { fan = Fanart.bestForItem(full) }
@@ -1048,13 +1050,18 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
 
         item {
             // Play, trailer, download, watched, watchlist, more.
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = if (tv) 48.dp else 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (tv) 14.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (target != null) {
                     Button(onClick = { vm.play(target) }, modifier = Modifier.height(52.dp).focusRing(ButtonShape),
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFFEEEEEE), contentColor = Color.Black)) {
-                        Text(if (target.viewOffset > 0) "▶  ${formatTime(target.viewOffset)}" else if (isSeries) "▶  S${target.season} E${target.index}" else "▶  Play",
-                            fontWeight = FontWeight.Bold)
+                        val left = if (target.viewOffset > 0 && target.duration > target.viewOffset) ((target.duration - target.viewOffset) / 60_000).toInt() else 0
+                        Text(when {
+                            left > 0 -> "▶  " + Ui.tr("Resume · {0}m left").replace("{0}", "$left") + if (isSeries) "  ·  S${target.season} E${target.index}" else ""
+                            target.viewOffset > 0 -> "▶  ${formatTime(target.viewOffset)}"
+                            isSeries -> "▶  S${target.season} E${target.index}"
+                            else -> "▶  Play"
+                        }, fontWeight = FontWeight.Bold)
                     }
                 }
                 RoundAction("🎞", "Trailer") { playTrailer() }
@@ -1115,7 +1122,7 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
             }
         }
 
-        (vm.detailOverview ?: full.summary ?: media.summary)?.let { summary ->
+        if (!tv) (vm.detailOverview ?: full.summary ?: media.summary)?.let { summary ->
             item {
                 Text("Overview", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(start = 16.dp, top = 8.dp))
@@ -1154,22 +1161,29 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
             items(vm.episodes) { ep -> EpisodeRow(vm, ep) }
         }
 
-        if (full.cast.isNotEmpty()) item {
+        // Cast & Crew: round photos with the name and the part (cast first, then director and writers).
+        val people = full.cast.take(30) + full.crew
+        if (people.isNotEmpty()) item {
             Column(Modifier.padding(top = 12.dp)) {
-                Text("Cast", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp))
-                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(full.cast.take(30).size) { i ->
-                        val p = full.cast[i]
-                        Column(Modifier.width(120.dp).focusRing(RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
-                            .clickable { vm.openActor(p, full.sectionId ?: media.sectionId) }) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(0.8f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+                Text("Cast & Crew", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = if (tv) 48.dp else 16.dp))
+                val size = if (tv) 128.dp else 92.dp
+                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = if (tv) 40.dp else 12.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 10.dp)) {
+                    items(people.size) { i ->
+                        val p = people[i]
+                        Column(Modifier.width(size + 16.dp).focusRing(RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
+                            .clickable { vm.openActor(p, full.sectionId ?: media.sectionId) }.padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(size).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
                                 contentAlignment = Alignment.Center) {
-                                val ph = p.thumb?.let { vm.image(it, 240, 300) }
+                                val ph = p.thumb?.let { vm.image(it, 300, 300) }
                                 if (ph != null) AsyncImage(model = ph, contentDescription = p.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 else Text(p.name.take(1), style = MaterialTheme.typography.headlineLarge)
                             }
-                            Text(p.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                            p.role?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            Text(p.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(top = 8.dp))
+                            p.role?.let { Text(Ui.tr(it), style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA), maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) }
                         }
                     }
                 }
@@ -1759,6 +1773,95 @@ private fun DetailPill(text: String, onClick: (() -> Unit)? = null) {
     val m = Modifier.clip(RoundedCornerShape(50)).background(Color(0x99000000))
     Text(text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = Color.White,
         modifier = (if (onClick != null) m.focusRing(RoundedCornerShape(50)).clickable(onClick = onClick) else m).padding(horizontal = 12.dp, vertical = 6.dp))
+}
+
+/**
+ * TV detail header, like the big streaming apps: the picture on the right fading into the page, and on the left the
+ * logo (or name), year · length · genres · age rating, rating badges, the story and "Directed by".
+ */
+@Composable
+private fun DetailHeroTv(vm: PlexViewModel, full: PlexItem, media: PlexItem, isSeries: Boolean, onRate: () -> Unit) {
+    val bg = MaterialTheme.colorScheme.background
+    var fan by remember(full.ratingKey) { mutableStateOf<Fanart.Art?>(null) }
+    if (Fanart.anyConfigured) LaunchedEffect(full.ratingKey) { fan = Fanart.bestForItem(full) }
+    Box(Modifier.fillMaxWidth().height(470.dp)) {
+        (fan?.background ?: vm.backdrop(full))?.let { art ->
+            AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight())
+        }
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to bg, 0.32f to bg.copy(alpha = 0.92f), 0.62f to bg.copy(alpha = 0.25f), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.7f to Color.Transparent, 1f to bg)))
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.58f).padding(start = 48.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val logo = fan?.logo ?: full.clearLogo?.let { vm.image(it, 800, 300) }
+            var logoShown by remember(logo) { mutableStateOf(false) }
+            Box(Modifier.height(120.dp).fillMaxWidth(), contentAlignment = Alignment.BottomStart) {
+                if (!logoShown) Text(full.displayTitle, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = Color.White,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (logo != null) AsyncImage(model = logo, contentDescription = full.displayTitle, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
+                    onSuccess = { logoShown = true }, modifier = Modifier.fillMaxSize())
+            }
+            if (full.type == "episode") Text("S${full.season} · E${full.index} · ${full.title}", color = Color.White, fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium)
+            // 1990   1h 42m   Comedy, Family   [PG]   [4K]
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                val m = (full.duration / 60_000).toInt()
+                listOfNotNull(
+                    full.year.takeIf { it > 0 }?.toString(),
+                    m.takeIf { it > 0 && !isSeries }?.let { if (it >= 60) "${it / 60}h ${it % 60}m" else "${it}m" },
+                    if (isSeries && full.leafCount > 0) Ui.tr("{0} episodes").replace("{0}", "${full.leafCount}") else null,
+                    full.genres.take(2).joinToString(", ").ifEmpty { null },
+                ).forEach { Text(it, color = Color(0xFFE6E6E6), style = MaterialTheme.typography.titleMedium) }
+                full.contentRating?.let { OutlineTag(it) }
+                if (full.is4k) OutlineTag("4K")
+            }
+            // IMDb 7.7   🍅 66%   🍿 80%   TMDB 7.5   ★ yours
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                full.ratings.forEach { RatingBadge(it) }
+                Text(if (full.userRating > 0) "★ ${full.userRating.toInt()}/10" else "☆ " + Ui.tr("Rate"), color = Color.White, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.focusRing(RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable(onClick = onRate).padding(horizontal = 8.dp, vertical = 2.dp))
+            }
+            (vm.detailOverview ?: full.summary ?: media.summary)?.let { summary ->
+                val hide = Opt.bool("hide_spoilers", false) && media.type == "episode" && !media.watched
+                Text(if (hide) Ui.tr("Description hidden until you watch it.") else summary, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyLarge)
+            }
+            full.crew.filter { it.role == "Director" }.takeIf { it.isNotEmpty() }?.let { d ->
+                Text(Ui.tr("Directed by {0}").replace("{0}", d.take(2).joinToString(", ") { it.name }), color = Color(0xFFBBBBBB),
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OutlineTag(text: String) {
+    Text(text, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.border(1.5.dp, Color(0xCCFFFFFF), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+}
+
+/** A score with its source's mark: IMDb's yellow tag, a tomato for critics, popcorn for the audience, TMDB's teal tag. */
+@Composable
+private fun RatingBadge(r: PlexRating) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        when (r.source) {
+            "imdb" -> Text("IMDb", color = Color.Black, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFFF5C518)).padding(horizontal = 5.dp, vertical = 1.dp))
+            "tmdb" -> Text("TMDB", color = Color(0xFF0D253F), fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF90CEA1), Color(0xFF01B4E4))))
+                    .padding(horizontal = 5.dp, vertical = 1.dp))
+            "rt" -> Text("🍅", style = MaterialTheme.typography.titleMedium)
+            "rt-audience" -> Text("🍿", style = MaterialTheme.typography.titleMedium)
+            else -> Text("★", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        }
+        val v = when (r.source) {
+            "imdb" -> "%.1f".format(r.value)
+            "tmdb" -> "%.1f".format(r.value / 10)
+            "rt", "rt-audience" -> "${r.value.toInt()}%"
+            else -> r.label.substringAfterLast(' ')
+        }
+        Text(v, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+    }
 }
 
 @Composable
