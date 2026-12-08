@@ -197,7 +197,7 @@ object GuideMeta {
 
     // ---------------------------------------------------------------- Episodes
 
-    private val tags = Regex("<[^>]+>")
+    private val htmlTags = Regex("<[^>]+>")
 
     /**
      * The episode on air, when the guide only names the show: by its season and episode numbers (TMDB with your key,
@@ -227,14 +227,15 @@ object GuideMeta {
                         30 * DAY, "TVMaze")).optInt("id")
                     if (show <= 0) null
                     else if (numbered) JSONObject(Net.cachedText("https://api.tvmaze.com/shows/$show/episodebynumber?season=${p.season}&number=${p.episode}", 30 * DAY, "TVMaze"))
-                        .let { Episode(it.optString("name"), it.optString("summary").replace(tags, "").trim()) }
+                        .let { Episode(it.optString("name"), it.optString("summary").replace(htmlTags, "").trim()) }
                     else JSONArray(Net.cachedText("https://api.tvmaze.com/shows/$show/episodesbydate?date=$day", DAY, "TVMaze")).let { a ->
                         // Only when one episode aired that day; two or more would be a guess.
-                        if (a.length() != 1) null else a.getJSONObject(0).let { Episode(it.optString("name"), it.optString("summary").replace(tags, "").trim()) }
+                        if (a.length() != 1) null else a.getJSONObject(0).let { Episode(it.optString("name"), it.optString("summary").replace(htmlTags, "").trim()) }
                     }
                 }
             }.getOrNull()?.takeIf { it.title.isNotBlank() || it.overview.isNotBlank() }
             MetaDb.put(key, e?.let { JSONObject().put("t", it.title).put("o", it.overview).toString() } ?: "{}")
             e
         }
+    }
 }
