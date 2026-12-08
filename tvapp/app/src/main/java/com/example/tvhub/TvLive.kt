@@ -84,6 +84,8 @@ fun TvFullLive(vm: LiveViewModel) {
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MENU -> { list = true; banner = false; true }
                     KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_LAST_CHANNEL -> { vm.playLast(); true }
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_INFO -> { banner = !banner; true }
+                    // Replays: ⏩ jumps 15 minutes (a game's halftime).
+                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { vm.skipAhead(15); banner = true; true }
                     in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> { digits = (digits + (code - KeyEvent.KEYCODE_0)).take(4); true }
                     in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> { digits = (digits + (code - KeyEvent.KEYCODE_NUMPAD_0)).take(4); true }
                     else -> false
@@ -124,7 +126,9 @@ private fun InfoBanner(vm: LiveViewModel, ch: Channel, number: Int) {
         fmt?.height?.takeIf { it > 0 }?.let { h -> when { h >= 2000 -> "4K"; h >= 1000 -> "FHD"; h >= 700 -> "HD"; else -> "SD" } },
         fmt?.frameRate?.takeIf { it > 0 }?.let { "${it.toInt()} FPS" },
         audio?.channelCount?.takeIf { it > 0 }?.let { if (it >= 6) "5.1" else if (it == 2) "STEREO" else "MONO" },
-        "CATCH-UP".takeIf { ch.archiveDays > 0 },
+        "CATCH-UP".takeIf { ch.archiveDays > 0 && vm.catchupOf == null },
+        Ui.tr("⏩ = +15 MIN").takeIf { vm.catchupOf != null },            // replays: fast-forward skips halftime
+        Ui.tr("🔁 AUTO-SWITCH").takeIf { vm.gameTitle != null && Opt.bool(SportsCenter.AUTOPILOT, false) },
     )
     Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000), Color(0xF2000000))))
         .padding(start = 40.dp, end = 40.dp, top = 60.dp, bottom = 28.dp)) {

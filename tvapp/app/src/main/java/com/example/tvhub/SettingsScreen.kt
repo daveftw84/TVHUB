@@ -422,6 +422,10 @@ private fun SportsSection(live: LiveViewModel) {
         SwitchRow("Show Kalshi odds", Kalshi.KEY, true, "Each team's chance to win from Kalshi's live market, on games and in the game page (hidden in Kid Mode)")
         SettingsDivider()
         SwitchRow("Score pop-ups", Alerts.SCORES, true, "A small corner alert when one of your teams scores, a game starts or ends (while TV Hub is open)")
+        SettingsDivider()
+        SwitchRow("Close-game alerts", SportsCenter.CLOSE_ALERTS, true, "A game in its last minutes within a score, or in overtime: OK jumps to it")
+        SettingsDivider()
+        SwitchRow("Auto-switch to the best game", SportsCenter.AUTOPILOT, false, "While you watch a game: at halftime or in a blowout, TV Hub moves to a game that's heating up (5 seconds' notice, OK to stay)")
     }
     Spacer(Modifier.height(8.dp))
     Text("Sports", style = MaterialTheme.typography.titleMedium)

@@ -459,6 +459,7 @@ private fun PlayerMenu(vm: LiveViewModel, resize: Int, onResize: () -> Unit, onC
             }
             Item("▭", "Picture: " + listOf("Fit", "Fill", "Zoom")[resize]) { onResize() }
             Item("CC", "Subtitles on/off") { toggleSubtitles(vm) }
+            if (vm.catchupOf != null) Item("⏩", Ui.tr("Skip 15 minutes (halftime)")) { vm.skipAhead(15); onClose() }
             Item("▣", if (vm.miniPlayer) "Mini player: on" else "Mini player: off") { vm.toggleMiniPlayer() }
             if (cur != null) {
                 Item("↗", "Play in another app") {

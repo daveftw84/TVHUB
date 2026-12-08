@@ -12,6 +12,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * The Sports Center's shared pieces: spoiler-free scores, the "Live & Marquee" order (your teams, then close games),
@@ -66,10 +69,157 @@ object SportsCenter {
         return (if (ot) "Overtime · " else "") + (if (diff == 0) "Tied" else "$lead by $diff") + " · " + m.status
     }
 
-    /** Live games for the top row: your teams first, then close games, then the rest by start. */
+    /** Live games for the top row: your teams first, then by excitement, then by start. */
     fun marquee(games: List<Espn.Match>, favs: List<String>): List<Espn.Match> =
         games.filter { it.live }.distinctBy { it.id }
-            .sortedWith(compareBy({ if (isFavorite(it, favs)) 0 else 1 }, { if (clutch(it) != null) 0 else 1 }, { it.start }))
+            .sortedWith(compareBy({ if (isFavorite(it, favs)) 0 else 1 }, { -excitement(it, favs) }, { it.start }))
+
+    /**
+     * How exciting a live game is right now, 0–100: how close the score is (judged per sport), late-game pressure,
+     * overtime, a big moment (red zone, bases loaded, full count, power play), an upset in progress, and +25 for
+     * your teams. Halftime and blowouts score low. 0 for games that aren't live.
+     */
+    fun excitement(m: Espn.Match, favs: List<String> = emptyList()): Int {
+        if (!m.live) return 0
+        var s = 20
+        val a = m.away?.score?.toIntOrNull()
+        val h = m.home?.score?.toIntOrNull()
+        val sport = m.path.substringBefore('/')
+        val reg = regulation(m.path)
+        if (a != null && h != null) {
+            val diff = kotlin.math.abs(a - h)
+            s += when (sport) {
+                "soccer", "hockey" -> when { diff == 0 -> 40; diff == 1 -> 30; diff >= 3 -> -15; else -> 0 }
+                "baseball" -> when { diff == 0 -> 35; diff == 1 -> 30; diff == 2 -> 20; diff >= 6 -> -15; else -> 0 }
+                "football" -> when { diff <= 3 -> 40; diff <= 8 -> 25; diff <= 14 -> 10; diff >= 21 -> -15; else -> 0 }
+                "basketball" -> when { diff <= 3 -> 40; diff <= 7 -> 25; diff <= 12 -> 10; diff >= 20 -> -15; else -> 0 }
+                else -> 10
+            }
+            val late = reg > 0 && when (sport) {
+                "soccer" -> m.period >= 2 && m.clock >= 80 * 60
+                "baseball" -> m.period >= 8
+                else -> m.period >= reg && m.clock in 0.0..180.0
+            }
+            val close = when (sport) { "football" -> diff <= 8; "basketball" -> diff <= 8; "baseball" -> diff <= 2; else -> diff <= 1 }
+            if (late) s += if (close) 30 else 5
+            if (reg > 0 && m.period > reg && sport != "baseball" && sport != "soccer") s += 30   // overtime
+            // An upset: the betting underdog leads in the second half.
+            val leader = if (a > h) m.away?.short else if (h > a) m.home?.short else null
+            if (m.favorite.isNotEmpty() && leader != null && leader.isNotEmpty() && leader != m.favorite && reg > 0 && m.period * 2 > reg) s += 10
+        }
+        s += m.leverage
+        if (isFavorite(m, favs)) s += 25
+        if (m.halftime) s = minOf(s, 15)
+        return s.coerceIn(0, 100)
+    }
+
+    // --- Auto-switch ("whip-around") ---
+
+    /** Settings > Sports, and the game's sheet: when your game is at halftime or a blowout, switch to a game that's heating up. */
+    const val AUTOPILOT = "sports_autopilot"
+    @Volatile private var lastSwitch = 0L
+
+    /**
+     * Run every 45 s while a game plays: if it's at halftime or below 25, and another game with your playlist's channels is
+     * at 75 or more and at least 30 higher, a 5-second notice says where it's going ("OK to stay") and then switches.
+     */
+    suspend fun autopilot(live: LiveViewModel, favs: List<String>) {
+        if (!Opt.bool(AUTOPILOT, false) || System.currentTimeMillis() - lastSwitch < 4 * 60_000L) return
+        val title = live.gameTitle ?: return
+        if (!live.player.isPlaying) return
+        val games = withContext(Dispatchers.IO) { runCatching { Espn.todayCached() }.getOrNull() }?.values?.flatten()?.flatMap { it.second }
+            ?.filter { it.live }?.distinctBy { it.id } ?: return
+        val cur = games.firstOrNull { it.title == title } ?: return
+        val now = excitement(cur, favs)
+        if (!cur.halftime && now >= 25) return
+        val (best, score) = games.filter { it.id != cur.id }.map { it to excitement(it, favs) }.maxByOrNull { it.second } ?: return
+        if (score < 75 || score - now < 30) return
+        val feeds = rankFeeds(knownChannels(live, best))
+        if (feeds.isEmpty()) return
+        var stay = false
+        lastSwitch = System.currentTimeMillis()
+        Alerts.post("🔁", Ui.tr("Switching to {0} in 5 s").replace("{0}", best.title),
+            Ui.tr(if (cur.halftime) "Your game is at halftime. Press OK to stay." else "Your game is one-sided. Press OK to stay."), seconds = 6) { stay = true }
+        delay(5_500)
+        if (!stay && live.gameTitle == title) live.watchGame(best.title, feeds)
+    }
+
+    // --- Feed check before kickoff ---
+
+    data class Health(val ok: Boolean, val ms: Long, val at: Long)
+    /** Feed address -> last check. */
+    val health = androidx.compose.runtime.mutableStateMapOf<String, Health>()
+
+    /** Opens the feed, reads a little and closes it (3 s at most). Blocking. */
+    fun probe(ch: Channel): Health {
+        val t0 = System.currentTimeMillis()
+        val ok = runCatching {
+            val req = okhttp3.Request.Builder().url(ch.url).header("Range", "bytes=0-65535").build()
+            Net.client(4).newBuilder().callTimeout(4, java.util.concurrent.TimeUnit.SECONDS).build().newCall(req).execute().use { r ->
+                if (!r.isSuccessful) return@use false
+                val buf = ByteArray(4096)
+                val n = r.body?.byteStream()?.read(buf) ?: -1
+                n > 0 && (!ch.url.contains(".m3u8") || String(buf, 0, n).contains("#EXTM3U"))
+            }
+        }.getOrDefault(false)
+        return Health(ok, System.currentTimeMillis() - t0, System.currentTimeMillis())
+    }
+
+    /**
+     * Ten minutes before kickoff of your teams' games (and the next few others), checks the two best feeds of each, one
+     * at a time, so the first click plays. Only while nothing is playing in TV Hub, so it never takes a stream your
+     * provider counts against you mid-watch.
+     */
+    suspend fun pregameCheck(live: LiveViewModel, favs: List<String>) {
+        if (withContext(Dispatchers.Main) { RingDoor.anyPlaying() || SportMix.active }) return
+        val now = System.currentTimeMillis()
+        val soon = withContext(Dispatchers.IO) { runCatching { Espn.todayCached() }.getOrNull() }?.values?.flatten()?.flatMap { it.second }
+            ?.filter { it.state == "pre" && it.start - now in 0..10 * 60_000L }?.distinctBy { it.id }
+            ?.sortedBy { if (isFavorite(it, favs)) 0 else 1 }?.take(4) ?: return
+        for (m in soon) for (ch in rankFeeds(knownChannels(live, m)).take(2)) {
+            if (health[ch.url]?.let { now - it.at < 20 * 60_000L } == true) continue
+            if (withContext(Dispatchers.Main) { RingDoor.anyPlaying() }) return
+            health[ch.url] = withContext(Dispatchers.IO) { probe(ch) }
+        }
+    }
+
+    // --- Highlights and your Plex ---
+
+    /** A finished game's highlights on YouTube: a 3–25 minute video named after both teams. Blocking. */
+    fun highlights(m: Espn.Match): TubeVideo? {
+        val a = m.away?.nick?.ifEmpty { null } ?: m.away?.name ?: return null
+        val h = m.home?.nick?.ifEmpty { null } ?: m.home?.name ?: return null
+        val day = java.text.SimpleDateFormat("MMMM d yyyy", java.util.Locale.US).format(java.util.Date(m.start))
+        val vids = YouTube.search("$a vs $h highlights $day").first
+        // Both teams in the title, so it's this game and not a preview or a single team's clip.
+        fun named(v: TubeVideo) = listOf(a, h).all { v.title.contains(it.substringAfterLast(' '), true) }
+        return vids.firstOrNull { !it.isShort && !it.isLive && it.durationSec in 180..1500 && named(it) }
+    }
+
+    private val sportTitles = mapOf(
+        "Football" to listOf("Premier League", "World Cup", "Wrexham", "Sunderland", "Ted Lasso", "Bend It Like Beckham", "Goal", "Soccer", "FIFA", "Football Club", "Maradona", "Pelé", "Messi", "Ronaldo"),
+        "American Football" to listOf("NFL", "Super Bowl", "Hard Knocks", "Quarterback", "Receiver", "Friday Night Lights", "Any Given Sunday", "Remember the Titans",
+            "The Blind Side", "Rudy", "Waterboy", "Draft Day", "All or Nothing", "Last Chance U", "30 for 30"),
+        "Basketball" to listOf("NBA", "Basketball", "The Last Dance", "Hoosiers", "Space Jam", "Hustle", "Air", "Coach Carter", "He Got Game", "Starting 5", "30 for 30"),
+        "Baseball" to listOf("Baseball", "MLB", "World Series", "Moneyball", "Field of Dreams", "A League of Their Own", "42", "Major League", "The Sandlot", "Bull Durham", "Fever Pitch"),
+        "Hockey" to listOf("Hockey", "NHL", "Miracle", "Slap Shot", "Mighty Ducks", "Goon", "Stanley Cup"),
+        "Fighting" to listOf("UFC", "Boxing", "Rocky", "Creed", "Raging Bull", "Warrior", "Cinderella Man", "The Fighter", "Million Dollar Baby", "Ali", "Tyson", "The Smashing Machine"),
+        "Motorsport" to listOf("Formula 1", "Drive to Survive", "F1", "Rush", "Senna", "Ford v Ferrari", "Le Mans", "Grand Prix", "NASCAR", "Days of Thunder", "Talladega", "Gran Turismo"),
+        "Golf" to listOf("Golf", "Full Swing", "Tin Cup", "Happy Gilmore", "Caddyshack", "The Legend of Bagger Vance", "The Greatest Game Ever Played", "Masters"),
+        "Tennis" to listOf("Tennis", "Break Point", "King Richard", "Challengers", "Battle of the Sexes", "Borg", "Wimbledon"),
+    )
+
+    /** Your Plex sports films, documentaries and classic games for a sport (and your teams), from the saved library. */
+    suspend fun plexPicks(plex: PlexViewModel, sport: String?, favs: List<String>): List<PlexItem> {
+        val words = (favs.map { it.trim() }.filter { it.length >= 3 } + (sport?.let { sportTitles[it] } ?: sportTitles.values.flatten().take(0))).distinct()
+        val out = LinkedHashMap<String, PlexItem>()
+        for (w in words) {
+            val re = Regex("(?i)(^|\\W)" + Regex.escape(w) + "(\\W|$)")
+            plex.quickSearch(w).filter { re.containsMatchIn(it.title) && (it.type == "movie" || it.type == "show") }.forEach { i -> i.ratingKey?.let { out.putIfAbsent(it, i) } }
+            if (out.size >= 30) break
+        }
+        return out.values.toList()
+    }
 
     // --- Feeds ---
 
@@ -97,22 +247,23 @@ object SportsCenter {
         return out.distinct()
     }
 
-    /** Best feed first: 4K, then FHD, HD, the rest; backups last. Same rank keeps the given order. */
+    /** Best feed first: 4K, then FHD, HD, the rest; backups last; a feed that failed its check before kickoff after those. Checked feeds lead their rank. */
     fun rankFeeds(chs: List<Channel>): List<Channel> = chs.withIndex().sortedWith(compareBy({ (_, c) ->
         val t = feedTags(c.name)
-        (if ("Backup" in t) 10 else 0) + when { "4K" in t -> 0; "FHD" in t -> 1; "HD" in t -> 2; "SD" in t -> 4; else -> 3 }
-    }, { it.index })).map { it.value }
+        (if ("Backup" in t) 10 else 0) + (if (health[c.url]?.ok == false) 20 else 0) + when { "4K" in t -> 0; "FHD" in t -> 1; "HD" in t -> 2; "SD" in t -> 4; else -> 3 }
+    }, { (_, c) -> if (health[c.url]?.ok == true) 0 else 1 }, { it.index })).map { it.value }
 }
 
-/** Little labels on a feed: 4K, 60 FPS, UK, Home feed... */
+/** Little labels on a feed: 4K, 60 FPS, UK, Home feed... and ✓ Checked / ✗ Down from the check before kickoff. */
 @Composable
-fun FeedTags(name: String) {
-    val tags = SportsCenter.feedTags(name)
+fun FeedTags(name: String, url: String? = null) {
+    val h = url?.let { SportsCenter.health[it] }
+    val tags = SportsCenter.feedTags(name) + listOfNotNull(h?.let { if (it.ok) Ui.tr("✓ Checked") else Ui.tr("✗ Down") })
     if (tags.isEmpty()) return
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         tags.forEach { t ->
             Text(t, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (t == "4K") Color(0xFF6A1B9A) else Color(0x55FFFFFF))
+                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(when { t == "4K" -> Color(0xFF6A1B9A); t.startsWith("✓") -> Color(0xFF2E7D32); t.startsWith("✗") -> Color(0xFFC62828); else -> Color(0x55FFFFFF) })
                     .padding(horizontal = 5.dp, vertical = 1.dp))
         }
     }

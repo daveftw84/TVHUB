@@ -371,7 +371,9 @@ private fun AppContent() {
                             onCatchup = { ch, p ->
                                 if (vm.playCatchup(ch, p)) { phonePlayer = true; tab = Tab.LIVE }
                                 else android.widget.Toast.makeText(ctx, Ui.tr("\"${p.title}\" isn't in the archive."), android.widget.Toast.LENGTH_SHORT).show()
-                            })
+                            },
+                            plex = plex, onOpenPlex = { item -> plex.open(item); tab = Tab.LIBRARY },
+                            onHighlights = { v -> tube.openVideo(v); tab = Tab.YOUTUBE })
                         Tab.GUIDE -> GuideScreen(vm, onCatchup = { ch, p ->
                             // Catch-up: your Plex copy first when the library has it (no ads, no provider connection used),
                             // then the provider's archive, then a wider Plex search.
@@ -590,6 +592,16 @@ private fun AppContent() {
                 Alerts.jumpToGame = { m ->
                     val feeds = knownChannels(vm, m)
                     if (feeds.isNotEmpty()) { vm.watchGame(m.title, feeds); phonePlayer = true; tab = Tab.LIVE } else tab = Tab.SPORTS
+                }
+            }
+            // Sports: auto-switch away from a halftime or a blowout, and check big games' feeds before kickoff.
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                while (true) {
+                    kotlinx.coroutines.delay(45_000)
+                    if (Profiles.kids) continue
+                    val favs = AppPrefs(ctx).sportsFavorites.filter { it.isNotBlank() }
+                    runCatching { SportsCenter.autopilot(vm, favs) }
+                    runCatching { SportsCenter.pregameCheck(vm, favs) }
                 }
             }
             AlertsOverlay()

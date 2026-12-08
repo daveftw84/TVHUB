@@ -130,9 +130,22 @@ fun knownChannels(live: LiveViewModel, m: Espn.Match): List<Channel> {
         val local = lineup.filter { it.name.substringBefore(':').trim().equals(net.trim(), true) }
         local.sortedBy { ch -> if (ch.key in live.favorites) 0 else if (live.recentChannels.any { it.key == ch.key }) 1 else 2 }.forEach { out += it }
     }
-    // Event channels from IPTV providers are often named after the game ("NFL 04: Chiefs vs Bills").
+    // Event channels from IPTV providers are often named after the game ("NFL 04: Chiefs vs Bills"). Both teams must be
+    // there, so "Chiefs Postgame Show" never counts; placeholders ("No event") never do.
+    val placeholder = Regex("(?i)\\b(no (event|game)s?|offline|coming soon|standby|off air)\\b")
     val teams = listOfNotNull(m.away?.name, m.home?.name).map { it.substringAfterLast(' ') }.filter { it.length > 2 }
-    if (teams.size == 2) lineup.filter { ch -> teams.all { ch.name.contains(it, true) } }.forEach { out += it }
+    if (teams.size == 2) lineup.filter { ch -> !placeholder.containsMatchIn(ch.name) && teams.all { ch.name.contains(it, true) } }.forEach { out += it }
+    // Abbreviations ("NBA 04 | LAL @ BOS"): both, as whole words, on a channel named for the league or the game.
+    val abbr = listOfNotNull(m.away?.short, m.home?.short).filter { it.length in 2..4 }
+    if (abbr.size == 2 && abbr[0] != abbr[1]) {
+        val league = m.league.uppercase().split(' ').first()
+        val words = abbr.map { Regex("(?i)(^|[^A-Za-z])" + Regex.escape(it) + "([^A-Za-z]|$)") }
+        lineup.filter { ch ->
+            val n = ch.name
+            !placeholder.containsMatchIn(n) && words.all { it.containsMatchIn(n) } &&
+                (n.contains(league, true) || ch.group.contains(league, true) || Regex("(?i)\\s(@|vs\\.?|v)\\s").containsMatchIn(n))
+        }.forEach { out += it }
+    }
     // Your event channels, matched to this game by their name (teams, or a team and the start time).
     lineup.filter { ch -> EventName.event(ch.name)?.let { e -> EventEpg.matchFor(e)?.second?.id == m.id } == true }.forEach { out += it }
     // And the guide.
@@ -145,7 +158,8 @@ fun knownChannels(live: LiveViewModel, m: Espn.Match): List<Channel> {
 
 @Composable
 fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) -> Unit, onSearch: (String) -> Unit,
-                 onCatchup: (Channel, Programme) -> Unit = { _, _ -> }) {
+                 onCatchup: (Channel, Programme) -> Unit = { _, _ -> }, plex: PlexViewModel? = null,
+                 onOpenPlex: (PlexItem) -> Unit = {}, onHighlights: (TubeVideo) -> Unit = {}) {
     LaunchedEffect(Unit) {
         if (vm.leagues.isEmpty()) vm.load()
         // Live scores: refresh every 30 seconds while something is live.
@@ -160,6 +174,11 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
     val favCtx = LocalContext.current
     val favs = remember { AppPrefs(favCtx).sportsFavorites.filter { it.isNotBlank() } }
     SportMix.pending?.let { k -> SportMixScreen(k, live) { SportMix.pending = null }; return }
+    var table by remember { mutableStateOf<Espn.League?>(null) }
+    // From your Plex: sports films, documentaries and classic games for this sport (and your teams).
+    val plexRow by produceState(emptyList<PlexItem>(), plex, vm.sport, vm.liveMode) {
+        value = if (plex == null) emptyList() else runCatching { SportsCenter.plexPicks(plex, if (vm.liveMode) null else vm.sport.name, favs) }.getOrDefault(emptyList())
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Sports", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -209,10 +228,29 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                     MarqueeRow(marquee) { m ->
                         Box(Modifier.focusRing(RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { sheet = m }) {
                             MatchHero(m, null)
+                            // How exciting it is right now (close score, late, big moment, your team).
+                            val hot = SportsCenter.excitement(m, favs)
+                            if (hot >= 50) Text(if (hot >= 75) "🔥 " + Ui.tr("Don't miss") else "🔥 $hot", color = Color.White, fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                                    .clip(RoundedCornerShape(6.dp)).background(Color(0xFFD84315)).padding(horizontal = 8.dp, vertical = 2.dp))
                             val why = SportsCenter.clutch(m) ?: if (SportsCenter.isFavorite(m, favs)) "★ " + Ui.tr("Your team") else null
                             why?.let { Text(it, color = Color.Black, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).clip(RoundedCornerShape(6.dp))
                                     .background(Color(0xFFFFD54F)).padding(horizontal = 8.dp, vertical = 2.dp)) }
+                        }
+                    }
+                }
+            }
+            if (plexRow.isNotEmpty() && plex != null) item(key = "plex") {
+                Column {
+                    Text(Ui.tr("From your Plex"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        items(plexRow, key = { it.ratingKey ?: it.title }) { i ->
+                            Column(Modifier.width(110.dp).focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).clickable { onOpenPlex(i) }) {
+                                AsyncImage(model = plex.poster(i), contentDescription = i.title, contentScale = ContentScale.Crop,
+                                    modifier = Modifier.width(110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Color(0x22000000)))
+                                Text(i.title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                            }
                         }
                     }
                 }
@@ -227,6 +265,9 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                             .padding(horizontal = 24.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(league.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 72.dp))
                             if (matches.any { it.live }) Text("● LIVE  ", color = Color(0xFFE53935), style = MaterialTheme.typography.labelMedium)
+                            if (league.path.substringBefore('/') in setOf("soccer", "football", "basketball", "baseball", "hockey"))
+                                Text("📊 " + Ui.tr("Standings"), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(end = 10.dp)
+                                    .focusRing(RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable { table = league }.padding(horizontal = 8.dp, vertical = 4.dp))
                             Text(if (isOpen) "▲" else "▼")
                         }
                         if (isOpen) matches.forEachIndexed { i, m ->
@@ -243,7 +284,8 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
-    sheet?.let { m -> MatchSheet(m, vm, live, onWatch, onSearch, onCatchup) { sheet = null } }
+    sheet?.let { m -> MatchSheet(m, vm, live, onWatch, onSearch, onCatchup, onHighlights) { sheet = null } }
+    table?.let { l -> StandingsDialog(l) { table = null } }
 }
 
 @Composable
@@ -321,8 +363,16 @@ private fun MatchHero(m: Espn.Match, odds: Kalshi.Odds?) {
                 Text(m.home?.nick?.ifEmpty { null } ?: m.home?.name ?: "", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
-        if (m.note.isNotEmpty()) Text(m.note, color = Color(0xFFCCCCCC), style = MaterialTheme.typography.labelSmall, maxLines = 1,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
+        // Live: the latest play and the situation instead of the venue, and the win chances as a bar (not when scores are hidden).
+        val ticker = if (m.live && !SportsCenter.spoilerFree) listOf(m.situation, m.lastPlay).filter { it.isNotEmpty() }.joinToString("  ·  ") else ""
+        val line = ticker.ifEmpty { m.note }
+        if (line.isNotEmpty()) Text(line, color = if (ticker.isNotEmpty()) Color.White else Color(0xFFCCCCCC), style = MaterialTheme.typography.labelSmall, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp, start = 12.dp, end = 12.dp))
+        if (m.live && m.homeWin in 0.0..1.0 && !SportsCenter.spoilerFree) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp)) {
+            val away = (1.0 - m.homeWin).toFloat().coerceIn(0.02f, 0.98f)
+            Box(Modifier.weight(away).fillMaxHeight().background(teamColor(m.away?.color) ?: Color(0xFF90CAF9)))
+            Box(Modifier.weight(1f - away).fillMaxHeight().background(teamColor(m.home?.color) ?: Color(0xFFFFCC80)))
+        }
     }
 }
 
@@ -347,7 +397,8 @@ private fun TeamLine(t: Espn.Team, showScore: Boolean) {
 /** What you can do with a game: watch it on your channels, search for it, get a reminder, hide its league. */
 @Composable
 private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) -> Unit,
-                       onSearch: (String) -> Unit, onCatchup: (Channel, Programme) -> Unit, onClose: () -> Unit) {
+                       onSearch: (String) -> Unit, onCatchup: (Channel, Programme) -> Unit, onHighlights: (TubeVideo) -> Unit, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var picks by remember { mutableStateOf<List<SportsAi.Pick>?>(null) }
     var odds by remember { mutableStateOf<Kalshi.Odds?>(null) }
@@ -364,6 +415,17 @@ private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, 
                 if (m.away != null && m.home != null) Box(Modifier.padding(vertical = 8.dp)) { MatchHero(m, odds) }
                 else Text(m.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+            // The line and the game's leaders (leaders are stats, so not when scores are hidden).
+            val showLeaders = (m.live || m.ended) && !SportsCenter.spoilerFree && m.leaders.isNotEmpty()
+            if (m.odds.isNotEmpty() || showLeaders) item {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    if (m.odds.isNotEmpty()) Text(Ui.tr("Line: {0}").replace("{0}", m.odds), style = MaterialTheme.typography.labelLarge, color = Color(0xFF69F0AE))
+                    if (showLeaders) {
+                        Text(Ui.tr("Leaders"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                        m.leaders.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
             }
             item {
                 SheetGroup {
@@ -382,7 +444,7 @@ private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, 
                             list.sortedBy { p -> feeds.indexOfFirst { it.key == p.channel.key } }.forEach { p ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.weight(1f)) { SheetItem("▶", p.channel.name + if (p.why.isNotEmpty()) "  ·  " + p.why else "") { watch(p.channel) } }
-                                    Box(Modifier.padding(end = 12.dp)) { FeedTags(p.channel.name) }
+                                    Box(Modifier.padding(end = 12.dp)) { FeedTags(p.channel.name, p.channel.url) }
                                 }
                             }
                             // Started or over: from kickoff, from your provider's archive (channels with catch-up).
@@ -391,9 +453,23 @@ private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, 
                                     val now = System.currentTimeMillis()
                                     val end = if (m.ended) minOf(now, m.start + 4 * 3_600_000L) else now
                                     onClose()
-                                    onCatchup(ch, Programme(ch.tvgId ?: "", m.title, m.note, m.start - 5 * 60_000L, end))
+                                    // Starts at the scheduled start, past the pregame show; ⏩ in the player skips halftime.
+                                    onCatchup(ch, Programme(ch.tvgId ?: "", m.title, m.note, m.start, end, categories = listOf("Sports")))
                                 }
                             }
+                        }
+                    }
+                    // Over: the highlights on YouTube.
+                    if (m.ended && m.away != null && m.home != null) SheetItem("🎬", Ui.tr("Watch highlights")) {
+                        scope.launch {
+                            val v = withContext(Dispatchers.IO) { runCatching { SportsCenter.highlights(m) }.getOrNull() }
+                            if (v != null) { onClose(); onHighlights(v) } else Toast.makeText(ctx, Ui.tr("No highlights found yet."), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    if (m.live) {
+                        var auto by remember { mutableStateOf(Opt.bool(SportsCenter.AUTOPILOT, false)) }
+                        SheetItem("🔁", Ui.tr(if (auto) "Auto-switch to the best game: on" else "Auto-switch to the best game: off")) {
+                            auto = !auto; Opt.set(SportsCenter.AUTOPILOT, auto)
                         }
                     }
                     m.away?.let { SheetItem("🔍", "Search \"${it.name}\"") { onClose(); onSearch(it.name) } }
@@ -433,4 +509,42 @@ fun SheetItem(icon: String, label: String, onClick: () -> Unit) {
         Text(icon, modifier = Modifier.width(40.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge)
     }
+}
+
+/** A league's table, each group (division, conference) on its own. */
+@Composable
+private fun StandingsDialog(league: Espn.League, onClose: () -> Unit) {
+    val tables by produceState<List<Espn.Table>?>(null, league) {
+        value = withContext(Dispatchers.IO) { runCatching { Espn.standings(league) }.getOrDefault(emptyList()) }
+    }
+    androidx.compose.material3.AlertDialog(onDismissRequest = onClose, title = { Text(league.name + " · " + Ui.tr("Standings")) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 520.dp)) {
+                when (val t = tables) {
+                    null -> item { Text(Ui.tr("Loading…")) }
+                    else -> {
+                        if (t.isEmpty()) item { Text(Ui.tr("No standings for this league right now.")) }
+                        t.forEach { g ->
+                            item {
+                                Row(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+                                    Text(g.name, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    g.headers.forEach { h -> Text(h, style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(42.dp)) }
+                                }
+                            }
+                            items(g.rows.size) { i ->
+                                val (team, vals) = g.rows[i]
+                                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${i + 1}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(22.dp))
+                                    if (team.logo != null) AsyncImage(model = team.logo, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Text(team.nick.ifEmpty { team.name }, modifier = Modifier.weight(1f).padding(start = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodySmall)
+                                    vals.forEach { v -> Text(v, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(42.dp)) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onClose, modifier = Modifier.focusRing(ButtonShape)) { Text(Ui.tr("Close")) } })
 }

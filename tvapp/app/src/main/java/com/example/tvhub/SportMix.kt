@@ -48,7 +48,11 @@ object SportMix {
         Kind("mlb", "⚾ Baseball Mix", listOf("baseball/")),
         Kind("nhl", "🏒 NHL Mix", listOf("hockey/")),
         Kind("soccer", "⚽ Soccer Mix", listOf("soccer/")),
+        Kind("close", "🔥 Crunch Time Mix", emptyList()),   // the most exciting live games right now
+        Kind("mine", "⭐ My Teams Mix", emptyList()),       // your favourite teams' games
     )
+    /** True while a mix is on screen (its streams count against the provider's limit). */
+    @Volatile var active = false
     const val GROUP = "⊞ Sport Mixes"
     private const val SCHEME = "mix://"
     /** Set by the app: open a mix (from Live TV, the Guide or Sports). */
@@ -64,11 +68,13 @@ object SportMix {
     fun games(live: LiveViewModel, k: Kind): List<Game> {
         EventEpg.refresh()
         val now = System.currentTimeMillis()
+        val favs = AppPrefs(live.getApplication<android.app.Application>()).sportsFavorites.filter { it.isNotBlank() }
         return EventEpg.games.filter { (l, _) -> k.prefixes.isEmpty() || k.prefixes.any { l.path.startsWith(it) } }
             .filter { (_, m) -> !m.ended && m.start < now + 4 * 3_600_000L }
-            .sortedWith(compareBy({ !it.second.live }, { it.second.start }))
+            .filter { (_, m) -> when (k.id) { "close" -> m.live; "mine" -> SportsCenter.isFavorite(m, favs); else -> true } }
+            .sortedWith(if (k.id == "close") compareBy { -SportsCenter.excitement(it.second, favs) } else compareBy({ !it.second.live }, { it.second.start }))
             .take(40)
-            .mapNotNull { (l, m) -> knownChannels(live, m).takeIf { it.isNotEmpty() }?.let { Game(m, l.name, it) } }
+            .mapNotNull { (l, m) -> SportsCenter.rankFeeds(knownChannels(live, m)).takeIf { it.isNotEmpty() }?.let { Game(m, l.name, it) } }
     }
     fun guide(ch: Channel): List<Programme> {
         val k = kindOf(ch) ?: return emptyList()
@@ -94,8 +100,12 @@ fun SportMixScreen(k: SportMix.Kind, live: LiveViewModel, onClose: () -> Unit) {
     // The main Live TV picture would be a 5th stream: pause it while the mix plays.
     DisposableEffect(Unit) {
         live.player.playWhenReady = false
-        onDispose { players.forEach { it.release() } }
+        SportMix.active = true
+        onDispose { SportMix.active = false; players.forEach { it.release() } }
     }
+    // Which player shows in each frame: promoting a game to the big frame swaps players, so nothing reconnects.
+    val slot = remember { mutableStateListOf(0, 1, 2, 3) }
+    val loaded = remember { arrayOfNulls<String>(4) }
     LaunchedEffect(k) {
         val g = withContext(Dispatchers.IO) { runCatching { SportMix.games(live, k) }.getOrDefault(emptyList()) }
         games = g
@@ -110,12 +120,26 @@ fun SportMixScreen(k: SportMix.Kind, live: LiveViewModel, onClose: () -> Unit) {
         frames.clear(); frames.addAll(g.take(n))
     }
     fun load(i: Int) {
-        val g = frames.getOrNull(i); val p = players[i]
-        if (g == null) { p.stop(); return }
-        p.setMediaItem(MediaItem.fromUri(g.channels.first().url)); p.prepare(); p.playWhenReady = true
+        val g = frames.getOrNull(i); val pi = slot[i]; val p = players[pi]
+        val url = g?.channels?.first()?.url
+        if (url == loaded[pi]) return
+        loaded[pi] = url
+        if (url == null) { p.stop(); return }
+        p.setMediaItem(MediaItem.fromUri(url)); p.prepare(); p.playWhenReady = true
     }
-    LaunchedEffect(frames.toList()) { frames.indices.forEach { load(it) } }
-    LaunchedEffect(sound, frames.size) { players.forEachIndexed { i, p -> p.volume = if (i == sound) 1f else 0f } }
+    LaunchedEffect(frames.toList(), slot.toList()) {
+        frames.indices.forEach { load(it) }
+        // Frames that were removed: stop their players.
+        for (i in frames.size until 4) { val pi = slot[i]; if (loaded[pi] != null) { loaded[pi] = null; players[pi].stop() } }
+    }
+    LaunchedEffect(sound, frames.size, slot.toList()) { players.forEachIndexed { pi, p -> p.volume = if (pi == slot.getOrElse(sound) { -1 }) 1f else 0f } }
+    /** OK on the game that already has the sound: it takes the big frame (the big one moves to its place). */
+    fun promote(i: Int) {
+        if (i == 0 || i >= frames.size) return
+        val g = frames[0]; frames[0] = frames[i]; frames[i] = g
+        val t = slot[0]; slot[0] = slot[i]; slot[i] = t
+        sound = 0
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val list = games
@@ -125,19 +149,22 @@ fun SportMixScreen(k: SportMix.Kind, live: LiveViewModel, onClose: () -> Unit) {
                 Text("No ${k.label.drop(2)} games on your channels right now.", color = Color.White)
                 TextButton(onClick = onClose, modifier = Modifier.focusRing(ButtonShape)) { Text("Close") }
             }
-            else -> Column(Modifier.fillMaxSize()) {
-                val n = frames.size.coerceAtLeast(1)
-                val rows = if (n <= 2) 1 else 2
-                for (r in 0 until rows) Row(Modifier.weight(1f).fillMaxWidth()) {
-                    for (c in 0 until (if (n == 1) 1 else 2)) {
-                        val i = r * 2 + c
-                        if (i < n) MixFrame(players[i], frames.getOrNull(i), i == sound, Modifier.weight(1f).fillMaxHeight(),
-                            first = i == 0, onSound = { sound = i }, onChange = { picking = i })
-                    }
+            // Three or four games: one big frame and the others down the side. Two: side by side.
+            frames.size >= 3 -> Row(Modifier.fillMaxSize()) {
+                MixFrame(players[slot[0]], frames.getOrNull(0), sound == 0, Modifier.weight(2f).fillMaxHeight(),
+                    first = true, onSound = { sound = 0 }, onChange = { picking = 0 })
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    for (i in 1 until frames.size) MixFrame(players[slot[i]], frames.getOrNull(i), sound == i, Modifier.weight(1f).fillMaxWidth(),
+                        first = false, onSound = { if (sound == i) promote(i) else sound = i }, onChange = { picking = i })
+                    if (frames.size == 3) Spacer(Modifier.weight(1f))
                 }
             }
+            else -> Row(Modifier.fillMaxSize()) {
+                for (i in 0 until frames.size.coerceAtLeast(1)) MixFrame(players[slot[i]], frames.getOrNull(i), i == sound, Modifier.weight(1f).fillMaxHeight(),
+                    first = i == 0, onSound = { sound = i }, onChange = { picking = i })
+            }
         }
-        Text("OK: sound to this game · Menu or long press: change game · Back: close", style = MaterialTheme.typography.labelSmall,
+        Text("OK: sound to this game · OK again: make it the big picture · Menu: change game · Back: close", style = MaterialTheme.typography.labelSmall,
             color = Color(0xAAFFFFFF), modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp))
     }
     picking?.let { i ->
@@ -173,7 +200,8 @@ private fun MixFrame(p: ExoPlayer, g: SportMix.Game?, sound: Boolean, modifier: 
             when (e.key) { Key.DirectionCenter, Key.Enter -> { onSound(); true }; Key.Menu -> { onChange(); true }; else -> false }
         }
         .clickable { onSound() }) {
-        AndroidView({ c -> PlayerView(c).apply { useController = false; player = p } }, Modifier.fillMaxSize())
+        AndroidView({ c -> PlayerView(c).apply { useController = false; player = p } }, Modifier.fillMaxSize(),
+            update = { v -> if (v.player !== p) v.player = p })   // promoted to the big frame: same player, new place
         Row(Modifier.align(Alignment.TopStart).padding(6.dp).background(Color(0x99000000), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
             Text((if (sound) "🔊 " else "") + (g?.match?.let { m -> listOfNotNull(m.away?.short?.ifEmpty { null }?.let { "$it ${m.away.score ?: ""}" }, m.home?.short?.ifEmpty { null }?.let { "$it ${m.home.score ?: ""}" }).joinToString(" – ").ifEmpty { m.title } + " · " + m.status } ?: "Empty"),
                 color = Color.White, style = MaterialTheme.typography.labelMedium)

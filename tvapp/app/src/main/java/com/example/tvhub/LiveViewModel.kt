@@ -179,6 +179,14 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         player.playWhenReady = true
         return true
     }
+    /** Replays from the archive: jump [minutes] ahead (⏩ skips a game's halftime, 15 minutes). Asks the archive again from the new time. */
+    fun skipAhead(minutes: Int = 15): Boolean {
+        val p = catchupOf ?: return false
+        val ch = current ?: return false
+        val from = p.start + player.currentPosition + minutes * 60_000L
+        if (from >= minOf(p.end, System.currentTimeMillis()) - 60_000L) return false
+        return playCatchup(ch, p.copy(start = from))
+    }
     /** The programme being watched from the archive (null when live). */
     var catchupOf by mutableStateOf<Programme?>(null)
         private set

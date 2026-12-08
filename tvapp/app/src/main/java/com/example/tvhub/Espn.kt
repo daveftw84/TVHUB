@@ -53,6 +53,14 @@ object Espn {
         val note: String = "",       // venue or headline
         val period: Int = 0,         // quarter, period, half or inning (live games)
         val clock: Double = -1.0,    // seconds left in the period (seconds played, for soccer)
+        val lastPlay: String = "",   // the latest play ("Mahomes pass short right to Kelce for 14 yds")
+        val situation: String = "",  // "3rd & 7 at KC 28", "Bases loaded, 3-2", "Power play"
+        val homeWin: Double = -1.0,  // home team's chance to win, 0..1 (-1: unknown)
+        val leverage: Int = 0,       // extra drama right now: red zone, bases loaded, full count, power play
+        val odds: String = "",       // "LAL -4.5 · O/U 228.5"
+        val favorite: String = "",   // the betting favourite's abbreviation ("LAL")
+        val leaders: List<String> = emptyList(),   // "Passing · P. Mahomes · 245 YDS, 2 TD"
+        val halftime: Boolean = false,
     ) {
         val live: Boolean get() = state == "in"
         val ended: Boolean get() = state == "post"
@@ -63,6 +71,7 @@ object Espn {
         val ttl = when {
             "/teams?" in url -> 7 * 86_400_000L
             "/schedule" in url -> 3_600_000L
+            "/standings" in url -> 3_600_000L
             Regex("dates=(\\d{8})").find(url)?.groupValues?.get(1)?.let { it < java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 86_400_000L)) } == true -> 30L * 86_400_000L
             else -> 20_000L
         }
@@ -117,9 +126,47 @@ object Espn {
             val note = comp?.optJSONArray("headlines")?.optJSONObject(0)?.optString("shortLinkText")?.ifEmpty { null }
                 ?: comp?.optJSONArray("notes")?.optJSONObject(0)?.optString("headline")?.ifEmpty { null }
                 ?: comp?.optJSONObject("venue")?.optString("fullName").orEmpty()
+            // Live situation: last play, down & distance or runners and count, win probability.
+            val sit = comp?.optJSONObject("situation")
+            val last = sit?.optJSONObject("lastPlay")
+            val parts = ArrayList<String>()
+            var lev = 0
+            sit?.optString("downDistanceText")?.takeIf { it.isNotEmpty() }?.let { parts += it }
+            if (sit?.optBoolean("isRedZone") == true) { lev += 20; parts += "Red zone" }
+            val on = listOf("onFirst", "onSecond", "onThird").count { sit?.optBoolean(it) == true }
+            if (on == 3) { lev += 20; parts += "Bases loaded" } else if (on > 0) parts += if (on == 2) "2 on" else "Runner on"
+            if (sit != null && sit.has("balls")) {
+                val b = sit.optInt("balls"); val k = sit.optInt("strikes")
+                if (b == 3 && k == 2) lev += 15
+                parts += "$b-$k, ${sit.optInt("outs")} out"
+            }
+            if (sit?.optBoolean("isPowerPlay") == true || last?.optJSONObject("type")?.optString("text")?.contains("Power Play", true) == true) { lev += 10; parts += "Power play" }
+            val prob = last?.optJSONObject("probability")?.optDouble("homeWinPercentage", -1.0) ?: -1.0
+            // Pregame line, and leaders (team-level for basketball and hockey, game-level for football).
+            val oddsO = comp?.optJSONArray("odds")?.optJSONObject(0)
+            val details = oddsO?.optString("details").orEmpty()
+            val ou = oddsO?.optDouble("overUnder", 0.0)?.takeIf { it > 0 }
+            val odds = listOfNotNull(details.ifEmpty { null }, ou?.let { "O/U " + (if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()) }).joinToString(" · ")
+            val fav = Regex("^([A-Z]{2,5})\\s*-").find(details)?.groupValues?.get(1).orEmpty()
+            val leaders = ArrayList<String>()
+            fun readLeaders(a: org.json.JSONArray?, team: String) {
+                if (a == null) return
+                for (k in 0 until minOf(a.length(), 3)) a.optJSONObject(k)?.let { cat ->
+                    val top = cat.optJSONArray("leaders")?.optJSONObject(0) ?: return@let
+                    val who = top.optJSONObject("athlete")?.optString("shortName").orEmpty().ifEmpty { top.optJSONObject("athlete")?.optString("displayName").orEmpty() }
+                    if (who.isNotEmpty()) leaders += listOf(cat.optString("shortDisplayName").ifEmpty { cat.optString("displayName") }, who + (if (team.isNotEmpty()) " ($team)" else ""), top.optString("displayValue"))
+                        .filter { it.isNotEmpty() }.joinToString(" · ")
+                }
+            }
+            readLeaders(comp?.optJSONArray("leaders"), "")
+            if (leaders.isEmpty()) teams?.let { t -> for (k in 0 until t.length()) t.optJSONObject(k)?.let { c ->
+                readLeaders(c.optJSONArray("leaders"), c.optJSONObject("team")?.optString("abbreviation").orEmpty()) } }
             Match(e.optString("id"), league.name, title, parseTime(e.optString("date")), type?.optString("state") ?: "pre",
                 type?.optString("shortDetail").orEmpty(), away, home, nets.filter { it.isNotBlank() }, league.path, note,
-                st?.optInt("period") ?: 0, st?.optDouble("clock", -1.0) ?: -1.0)
+                st?.optInt("period") ?: 0, st?.optDouble("clock", -1.0) ?: -1.0,
+                lastPlay = last?.optString("text").orEmpty(), situation = parts.joinToString(" · "), homeWin = prob, leverage = lev,
+                odds = odds, favorite = fav, leaders = leaders.take(6),
+                halftime = type?.optString("name") == "STATUS_HALFTIME" || type?.optString("shortDetail").orEmpty().startsWith("Half", true))
         }.sortedBy { it.start }
     }
 
@@ -149,6 +196,47 @@ object Espn {
             val f = SPORTS.flatMap { s -> s.leagues.map { l -> Triple(s, l, pool.submit<List<Match>> { runCatching { scoreboard(l, day) }.getOrDefault(emptyList()) }) } }
             return f.map { (s, l, x) -> Triple(s, l, x.get()) }.filter { it.third.isNotEmpty() }.groupBy({ it.first }, { it.second to it.third })
         } finally { pool.shutdown() }
+    }
+
+    /** One group of a league table ("AFC East", "Eastern Conference", or the whole league). */
+    data class Table(val name: String, val headers: List<String>, val rows: List<Pair<Team, List<String>>>)
+
+    /** The league's standings (kept an hour). Columns depend on the sport: points for soccer and hockey, win % and games behind for the rest. */
+    fun standings(league: League): List<Table> {
+        val o = JSONObject(get("https://site.api.espn.com/apis/v2/sports/${league.path}/standings?schedule=standings"))
+        val sport = league.path.substringBefore('/')
+        val want = when (sport) {
+            "soccer" -> listOf("gamesPlayed", "wins", "ties", "losses", "pointDifferential", "points")
+            "hockey" -> listOf("gamesPlayed", "wins", "losses", "otLosses", "points")
+            "football" -> listOf("wins", "losses", "ties", "winPercent", "pointDifferential")
+            else -> listOf("wins", "losses", "winPercent", "gamesBehind", "streak")
+        }
+        val out = ArrayList<Table>()
+        fun read(node: JSONObject) {
+            val entries = node.optJSONObject("standings")?.optJSONArray("entries")
+            if (entries != null && entries.length() > 0) {
+                var headers = want.map { it }
+                val rows = (0 until entries.length()).mapNotNull { i ->
+                    val e = entries.optJSONObject(i) ?: return@mapNotNull null
+                    val t = e.optJSONObject("team") ?: return@mapNotNull null
+                    val stats = e.optJSONArray("stats")
+                    val byName = HashMap<String, Pair<String, String>>()
+                    if (stats != null) for (k in 0 until stats.length()) stats.optJSONObject(k)?.let { st ->
+                        byName[st.optString("name")] = st.optString("abbreviation").ifEmpty { st.optString("shortDisplayName") } to st.optString("displayValue")
+                    }
+                    headers = want.map { byName[it]?.first?.ifEmpty { null } ?: it.take(3).uppercase() }
+                    Team(t.optString("displayName"), t.optJSONArray("logos")?.optJSONObject(0)?.optString("href"), null, null,
+                        t.optString("abbreviation"), t.optString("shortDisplayName")) to want.map { byName[it]?.second ?: "" }
+                }
+                // Best first: points, then wins.
+                val pi = want.indexOf("points").takeIf { it >= 0 } ?: want.indexOf("winPercent").takeIf { it >= 0 } ?: want.indexOf("wins")
+                out += Table(node.optString("name").ifEmpty { league.name }, headers,
+                    rows.sortedByDescending { it.second.getOrNull(pi)?.replace(Regex("[^0-9.\\-]"), "")?.toDoubleOrNull() ?: 0.0 })
+            }
+            node.optJSONArray("children")?.let { c -> for (i in 0 until c.length()) c.optJSONObject(i)?.let { read(it) } }
+        }
+        read(o)
+        return out
     }
 
     /**
