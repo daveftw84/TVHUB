@@ -80,6 +80,9 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   changes are fetched at each start (Plex's updatedAt / lastViewedAt). While TV Hub is open it listens to Plex's live
   notifications: new or removed titles update the list, and play / pause / stop on any device refreshes Continue
   Watching within seconds. The list only speeds things up: titles not in it are still looked up on the server.
+  The list keeps only light fields (title, year, poster path, rating, watched counts, IMDb/TMDB/TVDB IDs) and is read
+  in pages of 1,000 without file, cast or summary details, so even an 80,000+ title library is a few MB. Library
+  browsing never uses it: those grids load 60 at a time from the server, sorted and filtered by the server (A-Z too).
 - Detail page: play/resume, trailer, seasons, cast, IMDb/TVDB/TMDB/Trakt links, On Live TV, Watch Together,
   Download, "Download every episode, new ones too" (favorite shows: new episodes download by themselves every 6 hours
   while TV Hub runs), Trakt actions (rate, lists, watched).

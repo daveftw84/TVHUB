@@ -256,8 +256,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun syncChanges(s: PlexServer, lib: String, since: Long): Boolean {
         val t = since / 1000 - 60
         val stamp = System.currentTimeMillis()
-        val changed = io { PlexApi.page(s, clientId, "/library/sections/$lib/all?includeGuids=1&updatedAt>>=$t", 0, 5000).items }.getOrNull() ?: return false
-        val watched = io { PlexApi.page(s, clientId, "/library/sections/$lib/all?includeGuids=1&lastViewedAt>>=$t", 0, 2000).items }.getOrNull().orEmpty()
+        val changed = io { PlexApi.page(s, clientId, "/library/sections/$lib/all?includeGuids=1$LIGHT&updatedAt>>=$t", 0, 5000, kidsFilter = false).items }.getOrNull() ?: return false
+        val watched = io { PlexApi.page(s, clientId, "/library/sections/$lib/all?includeGuids=1$LIGHT&lastViewedAt>>=$t", 0, 2000, kidsFilter = false).items }.getOrNull().orEmpty()
         io {
             val all = (changed + watched).filter { it.type == "movie" || it.type == "show" }.distinctBy { it.ratingKey }
             if (all.isNotEmpty()) index.upsert(lib, all, stamp)
@@ -495,11 +495,11 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         if (aiJob?.isActive == true) return
         val ctx = getApplication<Application>()
         aiJob = viewModelScope.launch {
-            val movies = io { index.allOfType("movie") }.getOrNull().orEmpty()
-            val shows = io { index.allOfType("show") }.getOrNull().orEmpty()
-            val byKey = (movies + shows).associateBy { it.ratingKey }
-            fun cardsFor(keys: List<String>) = keys.mapNotNull { byKey[it] }.map { m ->
-                HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m) }
+            // Only the titles needed are read from the saved list (a big library is never loaded whole).
+            suspend fun cardsFor(keys: List<String>): List<HubTitle> {
+                val byKey = io { index.byKeys(keys) }.getOrNull().orEmpty().associateBy { it.ratingKey }
+                return keys.mapNotNull { byKey[it] }.map { m -> HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m) }
+            }
             // Reuse today's picks.
             val saved = prefs.getString("ai_rows", null)
             if (!force && saved != null && System.currentTimeMillis() - prefs.getLong("ai_rows_at", 0) < 12 * 3_600_000L) {
@@ -511,7 +511,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (hubAi.isNotEmpty()) return@launch
             }
-            if (movies.isEmpty() && shows.isEmpty()) return@launch
+            if ((io { index.count() }.getOrNull() ?: 0) == 0) return@launch
             aiStatus = "Claude is picking titles for you…"
             // Everything we know about your taste (titles and habits only).
             val key = traktKey()
@@ -529,9 +529,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 if (history.isEmpty() && loved.isEmpty() && hubContinue.isEmpty()) appendLine("New viewer: no history yet; make broadly appealing, varied rows.")
             }
             // Titles on the server (unwatched first, a fresh mix each day), numbered for Claude.
-            val rnd = java.util.Random(cal.get(java.util.Calendar.DAY_OF_YEAR).toLong())
-            val pool = ((movies + shows).filter { it.viewCount == 0 && it.viewedLeafCount == 0 }.shuffled(rnd).take(450) +
-                (movies + shows).filter { it.viewCount > 0 || it.viewedLeafCount > 0 }.shuffled(rnd).take(100)).distinctBy { it.ratingKey }
+            val pool = io { index.sample(false, 450) + index.sample(true, 100) }.getOrNull().orEmpty().distinctBy { it.ratingKey }
             val candidates = pool.mapIndexed { i, m -> AiPicks.Candidate(i, m.title, m.year, if (m.type == "show") "show" else "movie") }
             val r = io { AiPicks.build(profile, candidates) }
             r.onSuccess { rows ->
@@ -1854,12 +1852,12 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     indexStatus = "Saving ${lib.title} for fast search… " +
                         "%,d / %,d".format(start, total)
                     var page = io {
-                        PlexApi.page(s, clientId, "/library/sections/${lib.id}/all?sort=titleSort&includeGuids=1", start, 300)
+                        PlexApi.page(s, clientId, "/library/sections/${lib.id}/all?sort=titleSort&includeGuids=1$LIGHT", start, 1000, kidsFilter = false)
                     }
                     if (page.isFailure) {          // one retry
                         delay(3_000)
                         page = io {
-                            PlexApi.page(s, clientId, "/library/sections/${lib.id}/all?sort=titleSort&includeGuids=1", start, 300)
+                            PlexApi.page(s, clientId, "/library/sections/${lib.id}/all?sort=titleSort&includeGuids=1$LIGHT", start, 1000, kidsFilter = false)
                         }
                     }
                     val items = page.getOrNull()?.items
@@ -2747,7 +2745,14 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    companion object { const val PAGE_SIZE = 60 }
+    companion object {
+        const val PAGE_SIZE = 60
+        /**
+         * For reading titles into the saved list: leave out what it doesn't keep (file and stream details, cast, crew,
+         * summaries), so a 80,000-title library comes over in far fewer, smaller pages. The IDs (Guid) stay.
+         */
+        const val LIGHT = "&excludeFields=summary,tagline,file&excludeElements=Media,Genre,Country,Director,Writer,Role,Producer,Collection,Label,Similar,Mood,Field,UltraBlurColors"
+    }
 
     // Last, so every property above is ready before it runs.
     init {

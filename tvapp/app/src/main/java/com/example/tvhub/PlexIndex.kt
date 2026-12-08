@@ -61,6 +61,17 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_library.db",
     fun allOfType(type: String): List<PlexItem> =
         readableDatabase.rawQuery("SELECT $COLUMNS FROM items WHERE type = ?", arrayOf(type)).use { read(it) }
 
+    /** A random handful (for Claude's picks), without loading a big library whole. */
+    fun sample(watched: Boolean, n: Int): List<PlexItem> =
+        readableDatabase.rawQuery("SELECT $COLUMNS FROM items WHERE type IN ('movie', 'show') AND " +
+            (if (watched) "(views > 0 OR viewed > 0)" else "views = 0 AND viewed = 0") + " ORDER BY RANDOM() LIMIT ?", arrayOf(n.toString())).use { read(it) }
+
+    /** Just these titles, by Plex number. */
+    fun byKeys(keys: Collection<String>): List<PlexItem> =
+        keys.distinct().chunked(500).flatMap { part ->
+            readableDatabase.rawQuery("SELECT $COLUMNS FROM items WHERE rk IN (${part.joinToString(",") { "?" }})", part.toTypedArray()).use { read(it) }
+        }.distinctBy { it.ratingKey }
+
     fun count(lib: String? = null): Int {
         val sql = if (lib == null) "SELECT COUNT(*) FROM items" else "SELECT COUNT(*) FROM items WHERE lib = ?"
         return readableDatabase.rawQuery(sql, if (lib == null) null else arrayOf(lib)).use {

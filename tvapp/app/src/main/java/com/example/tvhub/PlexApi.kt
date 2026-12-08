@@ -194,13 +194,14 @@ object PlexApi {
     /** Kid mode: movies and shows rated for the kids' age (seasons and episodes follow their show). */
     private fun kidsOk(i: PlexItem): Boolean = !Profiles.kids || i.type !in setOf("movie", "show") || Kids.safe(i)
 
-    fun page(s: PlexServer, clientId: String, path: String, start: Int, size: Int): PlexPageResult {
+    /** [kidsFilter] false: everything (for the saved library list, which filters for Kids profiles itself). */
+    fun page(s: PlexServer, clientId: String, path: String, start: Int, size: Int, kidsFilter: Boolean = true): PlexPageResult {
         val sep = if (path.contains('?')) '&' else '?'
         val url = "${s.url}$path${sep}X-Plex-Container-Start=$start&X-Plex-Container-Size=$size"
         val container = JSONObject(request(url, s.token, clientId)).getJSONObject("MediaContainer")
         val arr = container.optJSONArray("Metadata")
         val items = if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { runCatching { parseItem(arr.getJSONObject(it)) }.getOrNull() }   // one odd title can't break the page
-            .filter { kidsOk(it) }
+            .filter { !kidsFilter || kidsOk(it) }
         return PlexPageResult(items, container.optInt("totalSize", start + items.size))
     }
 
