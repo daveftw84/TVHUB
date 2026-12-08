@@ -22,7 +22,7 @@ object XtreamApi {
 
     /** For the username and password inside stream links (/live/user/pass/id.ts): kept as typed, like other IPTV apps,
      *  only escaping what would break the link. (Form-encoding them turned "@" into "%40" and broke some logins.) */
-    private fun seg(s: String) = s.replace("%", "%25").replace(" ", "%20").replace("#", "%23").replace("?", "%3F").replace("/", "%2F")
+    fun seg(s: String) = s.replace("%", "%25").replace(" ", "%20").replace("#", "%23").replace("?", "%3F").replace("/", "%2F")
 
     /** "example.com:8080" or "http://example.com:8080/" becomes "http://example.com:8080". */
     /** The panel's http and https ports (server_info), for the https → http fallback. */
@@ -48,7 +48,7 @@ object XtreamApi {
         return s.removeSuffix("/player_api.php").removeSuffix("/get.php")
     }
 
-    private fun api(a: Account, action: String?): String {
+    fun api(a: Account, action: String?): String {
         var url = "${normalize(a.server)}/player_api.php?username=${enc(a.user)}&password=${enc(a.pass)}"
         if (action != null) url += "&action=$action"
         return Net.text(url, USER_AGENT, 90, "The provider")

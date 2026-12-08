@@ -180,6 +180,8 @@ My Channels appear in Live TV and the Guide, and every show, collection, genre, 
   updated or watched titles) at each start. While TV Hub is open it listens to Plex's live notifications, so new
   titles, removed ones and Continue Watching (from any device) update within seconds. Saved privately on the device
   and deleted when you sign out of Plex.
+- **Xtream Movies & Series**: with an Xtream Codes login, your provider's VOD movies and series are browsable by
+  category (menu > Movies & Series), with series grouped into seasons and episodes, like TiviMate.
 - **One ID for every list**: Trakt, IMDb, Cinemeta and TVDB titles are matched to Plex by IMDb, TMDB or TVDB
   number; IMDb-only titles get their other numbers once from a permanent on-device ID crosswalk. **Play** on a show
   starts Plex's On Deck episode (partway through or up next), else the next unwatched one, skipping specials.

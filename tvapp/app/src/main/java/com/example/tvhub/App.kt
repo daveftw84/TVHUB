@@ -455,7 +455,9 @@ private fun AppContent() {
                         SideItem(Friends.friends.count { it.online }.let { if (it > 0) "Friends · $it" else "Friends" }, HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFF80CBC4), Friends.panel) { Friends.panel = true },
                         SideItem(if (AppShare.active) "Sharing · ${OnlineRooms.guests.size}" else "Share", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFFB74D), ScreenShare.panel) { ScreenShare.panel = true },
                         SideItem(if (Party.active) "Party ${Party.members.size}/${Party.MAX}" else "Party", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFF80AB), Party.panel) { Party.panel = true },
-                        SideItem(LangQuick.current().substringAfter(' '), HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFA5D6A7), LangQuick.open) { LangQuick.open = true })
+                        SideItem(LangQuick.current().substringAfter(' '), HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFA5D6A7), LangQuick.open) { LangQuick.open = true }) +
+                        // Movies & Series from your Xtream Codes login (M3U links have none to ask for).
+                        (if (XtreamVod.available) listOf(SideItem("Movies & Series", HubIcons.Library, androidx.compose.ui.graphics.Color(0xFFCE93D8), XtreamVod.open) { XtreamVod.open = true }) else emptyList())
                     if (!Profiles.kids) {
                         // Everyone but kids: a bar across the top (like the big streaming apps) instead of a side menu.
                         // Home draws its big picture under the bar; every other screen starts below it.
@@ -570,6 +572,7 @@ private fun AppContent() {
             ShareScreenPanel()
             KidsAiScreen()
             AppsUi.open?.let { mode -> AllAppsScreen(gamesOnly = mode == "games") { AppsUi.open = null } }
+            if (XtreamVod.open && !Profiles.kids) XtreamVodScreen { XtreamVod.open = false }
             InviteDialog()
             Box(Modifier.fillMaxSize()) { PartyBadge() }
             AlertsOverlay()

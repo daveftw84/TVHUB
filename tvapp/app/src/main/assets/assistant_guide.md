@@ -88,6 +88,10 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   for good, so each title is looked up once ever. Play on a show: Plex's own On Deck episode (in progress, from
   where it stopped, or up next), else the next unwatched one, specials (season 0) skipped; all watched or never
   started: the first episode. Trakt Up Next / Continue Watching cards play their exact season and episode.
+- Movies & Series (menu ☰ on TV, side menu on phones; shown when the active playlist is an Xtream Codes login): the
+  provider's VOD movies and series from player_api.php, by its categories (loaded one at a time), posters, plots and
+  ratings; a series opens with seasons and episodes. Plays /movie/... and /series/... links in the video player. Lists
+  are kept 6 hours. M3U links have no movie or series lists, so the entry doesn't show for them.
 - Detail page (TV): picture on the right, and on the left the logo, year / length / genres / age rating, rating
   badges (IMDb, Rotten Tomatoes critics and audience, TMDB, from what the Plex server has), the story and "Directed by";
   a "Resume · 79m left" button; Cast & Crew as round photos (cast, then director and writers).
