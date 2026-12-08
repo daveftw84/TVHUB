@@ -296,7 +296,8 @@ private fun XtreamSeriesPage(s: XtreamVod.Series, onClose: () -> Unit) {
                             // The episodes after this one play next (specials left out), up to 40.
                             val order = eps.filter { it.season > 0 }.sortedWith(compareBy({ it.season }, { it.number }))
                             val after = order.dropWhile { it.id != e.id }.drop(1).take(40).mapNotNull { x ->
-                                XtreamVod.url("series", x.id, x.ext)?.let { VideoActivity.Queued(it, "${s.name} S${x.season}E${x.number}", tm(x)) }
+                                XtreamVod.url("series", x.id, x.ext)?.let { VideoActivity.Queued(it, "${s.name} S${x.season}E${x.number}", tm(x),
+                                    "S${x.season} · E${x.number}  " + x.title.ifEmpty { "Episode ${x.number}" }, x.image ?: info?.backdrop ?: s.cover, x.plot) }
                             }
                             VideoActivity.play(ctx, u, "${s.name} S${e.season}E${e.number}", trakt = tm(e), next = after) } }
                         .padding(10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {

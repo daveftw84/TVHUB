@@ -59,8 +59,8 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   4-digit code. The phone page has Xtream Codes (server, username, password) or M3U link, plus optional name, guide
   link and Trakt Client ID. The TV checks the Xtream login before saving (a wrong password shows on the phone), then
   switches to it. Sending the same server and username again updates that playlist instead of adding a copy.
-- Your provider's series (Movies & Series): the episodes after the one you open play next. In the last 25 seconds a card
-  shows the next episode with a 10 second countdown (Watch credits stops it); "Are you still watching?" after 3 in a row
+- Your provider's series (Movies & Series): the episodes after the one you open play next. In the last 25 seconds the video shrinks
+  into the corner and the next episode (picture, title, summary) shows with a 10 second countdown (Watch credits stops it); "Are you still watching?" after 3 in a row
   or 90 minutes without a button press; kids near bedtime get "That's the last one for tonight".
 - Movies with a scene after the credits (Plex found two credits sections, or the credits end well before the movie):
   the end card's button says "Watch credits ✨ scene after".

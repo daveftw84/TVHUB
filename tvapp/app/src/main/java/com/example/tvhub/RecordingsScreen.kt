@@ -159,15 +159,23 @@ fun SimplePlayer(uri: Uri, headers: Map<String, String> = emptyMap(), ua: String
             if (ended || (!dismissed && d > 0 && d - player.currentPosition in 1..25_000L)) card = true
         }
     }
-    Box(Modifier.fillMaxSize()) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } },
-        )
-        if (card && upNext != null && !Pip.active) UpNextCard(upNext, countdown = !dismissed && AppPrefs(context).autoPlayNext,
+    val showCard = card && upNext != null && !Pip.active
+    // Like Plex: the video shrinks into the corner while the next episode shows.
+    val size by androidx.compose.animation.core.animateFloatAsState(if (showCard) 0.36f else 1f,
+        androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "squeeze")
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
+        if (showCard && upNext != null) UpNextCard(upNext, countdown = !dismissed && AppPrefs(context).autoPlayNext,
             onGo = { auto -> if (auto) Binge.autoCount++ else Binge.input(); card = false; onNext() },
             onCredits = { card = false; dismissed = true },
             onBed = { card = false; dismissed = true; player.pause(); (context as? android.app.Activity)?.finish() })
+        Box(Modifier.align(Alignment.TopEnd).padding(if (showCard) 28.dp else 0.dp).fillMaxWidth(size).fillMaxHeight(size)
+            .then(if (showCard) Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) else Modifier)) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } },
+                update = { it.useController = !showCard },
+            )
+        }
     }
 }
 
@@ -181,15 +189,35 @@ private fun BoxScope.UpNextCard(next: VideoActivity.Queued, countdown: Boolean, 
     val go = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { runCatching { go.requestFocus() } }
     BackHandler { onCredits() }
+    val white = androidx.compose.ui.graphics.Color.White
+    val grey = androidx.compose.ui.graphics.Color(0xFFAAAAAA)
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
-    Column(Modifier.align(Alignment.BottomEnd).padding(28.dp).widthIn(max = 460.dp).clip(shape)
-        .background(androidx.compose.ui.graphics.Color(0xE6101114)).padding(18.dp)) {
+    // The next episode's picture fills the screen, darkened, behind the card.
+    if (!bed) next.image?.let { coil.compose.AsyncImage(model = it, contentDescription = null,
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(
+        androidx.compose.ui.graphics.Color(0xF5000000), androidx.compose.ui.graphics.Color(0xD9000000), androidx.compose.ui.graphics.Color(0x66000000)))))
+    Column(Modifier.align(Alignment.CenterStart).padding(start = 48.dp, end = 24.dp).widthIn(max = 560.dp)) {
         androidx.compose.material3.Text(
             when { bed -> Ui.tr("That's the last one for tonight 🌙"); ask -> Ui.tr("Are you still watching?"); else -> Ui.tr("Next episode") },
-            color = androidx.compose.ui.graphics.Color(0xFFBBBBBB))
-        if (!bed) androidx.compose.material3.Text(next.title, color = androidx.compose.ui.graphics.Color.White,
-            style = MaterialTheme.typography.titleLarge, maxLines = 2)
-        Spacer(Modifier.height(12.dp))
+            color = androidx.compose.ui.graphics.Color(0xFFBBBBBB), style = MaterialTheme.typography.titleSmall)
+        if (!bed) {
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.width(360.dp).aspectRatio(16f / 9f).clip(shape).background(androidx.compose.ui.graphics.Color(0xFF222222))) {
+                next.image?.let { coil.compose.AsyncImage(model = it, contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                if (count) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(androidx.compose.ui.graphics.Color(0x55FFFFFF))) {
+                    val f by androidx.compose.animation.core.animateFloatAsState((10 - left) / 10f, androidx.compose.animation.core.tween(950), label = "count")
+                    Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(white))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            androidx.compose.material3.Text(next.title.substringBeforeLast(" S"), color = white, style = MaterialTheme.typography.headlineSmall, maxLines = 2)
+            if (next.episode.isNotEmpty()) androidx.compose.material3.Text(next.episode, color = androidx.compose.ui.graphics.Color(0xFFDDDDDD), maxLines = 1)
+            next.plot?.takeIf { it.isNotBlank() }?.let { androidx.compose.material3.Text(it, color = grey, style = MaterialTheme.typography.bodySmall,
+                maxLines = 3, modifier = Modifier.padding(top = 4.dp)) }
+        }
+        Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (bed) Button(onClick = onBed, modifier = Modifier.focusRequester(go).focusRing(ButtonShape)) { androidx.compose.material3.Text(Ui.tr("Goodnight!")) }
             else Button(onClick = { onGo(false) }, modifier = Modifier.focusRequester(go).focusRing(ButtonShape)) {

@@ -20,7 +20,8 @@ import androidx.compose.ui.graphics.Color
 /** Full-screen player for a single video link (add-on streams, web videos). */
 class VideoActivity : ComponentActivity() {
     /** A video waiting its turn (the following episodes of a provider series). */
-    data class Queued(val url: String, val title: String, val trakt: TraktMedia?)
+    data class Queued(val url: String, val title: String, val trakt: TraktMedia?,
+                      val episode: String = "", val image: String? = null, val plot: String? = null)
 
     companion object {
         /** The episodes after the one being opened; handed to the next VideoActivity, then cleared. */
