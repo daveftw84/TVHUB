@@ -182,7 +182,7 @@ My Channels appear in Live TV and the Guide, and every show, collection, genre, 
   and deleted when you sign out of Plex.
 - **One ID for every list**: Trakt, IMDb, Cinemeta and TVDB titles are matched to Plex by IMDb, TMDB or TVDB
   number; IMDb-only titles get their other numbers once from a permanent on-device ID crosswalk. **Play** on a show
-  starts the episode you're partway through, else the next unwatched one.
+  starts Plex's On Deck episode (partway through or up next), else the next unwatched one, skipping specials.
 - **Detail pages**: resume, trailers, seasons, cast, ratings, links to IMDb/TVDB/TMDB/Trakt, *On Live TV*, Watch
   Together, Download (or "download every episode, new ones too"), rate, add to lists.
 - **My Channels**: build your own TV channels from Plex libraries, genres, studios/networks, collections, a language,

@@ -212,6 +212,14 @@ object PlexApi {
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("key") to it.optString("title") }.filter { it.first.isNotEmpty() }
     }
 
+    /** Plex's own "On Deck" episode for a show (in progress or up next), or null when there's none. */
+    fun onDeckOf(s: PlexServer, clientId: String, showRatingKey: String): PlexItem? {
+        val m = JSONObject(request(s.url + "/library/metadata/$showRatingKey?includeOnDeck=1", s.token, clientId))
+            .getJSONObject("MediaContainer").optJSONArray("Metadata")?.optJSONObject(0) ?: return null
+        val ep = m.optJSONObject("OnDeck")?.optJSONArray("Metadata")?.optJSONObject(0) ?: return null
+        return runCatching { parseItem(ep) }.getOrNull()?.takeIf { kidsOk(it) }
+    }
+
     fun children(s: PlexServer, clientId: String, ratingKey: String): List<PlexItem> =
         page(s, clientId, "/library/metadata/$ratingKey/children", 0, 500).items
 

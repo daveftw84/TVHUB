@@ -1238,7 +1238,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             when {
                 full == null -> notice = "Couldn't load that title from Plex."
                 full.playable -> play(if (full.viewOffset == 0L && item.viewOffset > 0) full.copy(viewOffset = item.viewOffset) else full)
-                // A show: the episode you're partway through, else the next unwatched one (its page when all are watched).
+                // A show: Plex's On Deck episode, else the next unwatched one, else the first (specials skipped).
                 full.type == "show" || full.type == "season" -> {
                     val ep = nextToWatch(full.ratingKey ?: rk)
                     if (ep != null) resume(ep) else openDetail(full)
@@ -1248,13 +1248,19 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** A show's (or season's) episode to play now: one in progress, else the first unwatched after the last watched one. */
+    /**
+     * A show's (or season's) episode to play now. 1. Plex's own On Deck (the episode in progress, with its resume
+     * point, or up next). 2. From the episode list, specials (season 0) skipped: one in progress, else the first
+     * unwatched after the last watched one, else the first episode.
+     */
     suspend fun nextToWatch(showOrSeason: String): PlexItem? {
         val s = server ?: return null
-        val leaves = io { PlexApi.page(s, clientId, "/library/metadata/$showOrSeason/allLeaves", 0, 3000).items }.getOrNull().orEmpty()
+        io { PlexApi.onDeckOf(s, clientId, showOrSeason) }.getOrNull()?.let { return it }
+        val all = io { PlexApi.page(s, clientId, "/library/metadata/$showOrSeason/allLeaves", 0, 3000).items }.getOrNull().orEmpty()
+        val leaves = all.filter { it.season > 0 }.ifEmpty { all }
         leaves.firstOrNull { it.viewOffset > 0 && it.viewCount == 0 }?.let { return it }
         val lastWatched = leaves.indexOfLast { it.viewCount > 0 }
-        return leaves.drop(lastWatched + 1).firstOrNull() ?: leaves.firstOrNull { it.viewCount == 0 }
+        return leaves.drop(lastWatched + 1).firstOrNull() ?: leaves.firstOrNull { it.viewCount == 0 } ?: leaves.firstOrNull()
     }
 
     fun goHome() {

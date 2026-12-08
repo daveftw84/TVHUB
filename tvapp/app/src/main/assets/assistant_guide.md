@@ -85,8 +85,9 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   browsing never uses it: those grids load 60 at a time from the server, sorted and filtered by the server (A-Z too).
 - Matching any list to Plex (Trakt, IMDb lists, Cinemeta, TVDB): by IMDb, TMDB or TVDB number. Titles that arrive
   with only an IMDb number get their TMDB / TVDB numbers from an ID crosswalk (Trakt's ID search) kept on the device
-  for good, so each title is looked up once ever. Play on a show starts the episode in progress, else the next
-  unwatched one (all watched: the show's page).
+  for good, so each title is looked up once ever. Play on a show: Plex's own On Deck episode (in progress, from
+  where it stopped, or up next), else the next unwatched one, specials (season 0) skipped; all watched or never
+  started: the first episode. Trakt Up Next / Continue Watching cards play their exact season and episode.
 - Detail page: play/resume, trailer, seasons, cast, IMDb/TVDB/TMDB/Trakt links, On Live TV, Watch Together,
   Download, "Download every episode, new ones too" (favorite shows: new episodes download by themselves every 6 hours
   while TV Hub runs), Trakt actions (rate, lists, watched).
