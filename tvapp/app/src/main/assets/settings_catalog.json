@@ -333,6 +333,22 @@
   "subtitle": "A small corner alert when one of your teams scores, a game starts or ends (while TV Hub is open)"
  },
  {
+  "section": "Acknowledgements",
+  "title": "Close-game alerts",
+  "kind": "switch",
+  "key": "alerts_close_games",
+  "default": "true",
+  "subtitle": "A game in its last minutes within a score, or in overtime: OK jumps to it"
+ },
+ {
+  "section": "Acknowledgements",
+  "title": "Auto-switch to the best game",
+  "kind": "switch",
+  "key": "sports_autopilot",
+  "default": "false",
+  "subtitle": "While you watch a game: at halftime or in a blowout, TV Hub moves to a game that's heating up (5 seconds' notice, OK to stay)"
+ },
+ {
   "section": "App",
   "title": "App language",
   "kind": "choice",

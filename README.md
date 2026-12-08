@@ -179,7 +179,24 @@ channel banner shows the rating too.
 - **Close-game alerts**: any live game in its last two minutes within one score, a one-goal game late, a one-run
   game from the 9th, or overtime pops up in the corner; OK jumps straight to it.
 - **Your team on Home**: a favourite team's game pins to the top of Home 30 minutes before it starts.
-- **Sport mixes** never open more screens than your provider allows at once.
+- **Sport mixes** never open more screens than your provider allows at once. 🔥 Crunch Time Mix fills the screens
+  with the most exciting live games, ⭐ My Teams Mix with yours. With 3–4 games one is big and the rest sit down the
+  side: OK moves the sound to a game, OK again makes it the big picture without reconnecting anything.
+- **Excitement score**: every live game is rated 0–100 from how close it is (judged per sport), how late, overtime,
+  big moments (red zone, bases loaded, full count, power play), an upset in progress, and your teams. The marquee is
+  sorted by it and the hottest games say 🔥 Don't miss.
+- **Auto-switch** (Settings › Sports, or a game's page): when your game hits halftime or turns into a blowout, TV Hub
+  gives 5 seconds' notice ("OK to stay") and moves to a game that's heating up.
+- **Play-by-play on the card**: the latest play, down and distance or runners and count, and a win-chance bar in the
+  teams' colours. The game page adds the betting line (LAL -4.5 · O/U 228.5) and the game's leaders.
+- **Standings** (📊 on each league): every division or conference table, from ESPN.
+- **Highlights**: a finished game's page has 🎬 Watch highlights (the YouTube recap with both teams in its title).
+- **From your Plex**: sports films, documentaries and classic games from your library under the sport's games.
+- **Feeds checked before kickoff**: ten minutes before your teams' games (and the next few), the two best feeds are
+  opened for a moment, only while nothing is playing. Working feeds get ✓ Checked and go first; dead ones ✗ Down, last.
+- **Skip halftime**: replays start at the scheduled start, past the pregame show; ⏩ jumps 15 minutes.
+- **Matching**: channels named with team codes ("NBA 04 | LAL @ BOS") match too; both teams must be in the name, so a
+  "Lakers Postgame" show or a "No event" placeholder never counts.
 
 **One title, every source.** A title page for something that isn't on your Plex offers, in order: *Live now on
 <channel>* when a channel is showing it, *Play from your provider* (your Xtream Codes movies and series, matched by

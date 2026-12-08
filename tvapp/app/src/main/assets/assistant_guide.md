@@ -217,6 +217,23 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
 - A game's page has a banner (logos, score, odds, venue) and "Where to watch": Claude picks the right channels from
   the user's playlist and guide (falls back to name matching without an Anthropic key).
 - The scene tool answers "how did they score?" / "what did I miss?" from ESPN's play-by-play for the game on screen.
+- Excitement score (0–100, live games): closeness per sport, late game, overtime, leverage (red zone, bases loaded,
+  full count, power play), an underdog leading in the second half, +25 for the user's teams; halftime caps it at 15.
+  The Live & Marquee row sorts by it; 50+ shows 🔥 and the number, 75+ "🔥 Don't miss".
+- Auto-switch (Settings > Sports > Auto-switch to the best game, or 🔁 on a live game's page): checked every 45 s while
+  a game plays. If it's at halftime or below 25 and another live game on the user's channels is 75+ and 30 higher,
+  a 5-second notice appears (OK stays), then it switches. At most once every 4 minutes. The banner shows 🔁 AUTO-SWITCH.
+- Marquee cards show the latest play and situation and a win-chance bar (hidden when scores are hidden). A game's
+  page shows the betting line and leaders; finished games have 🎬 Watch highlights (YouTube, 3–25 minutes, both teams
+  in the title). League headers have 📊 Standings.
+- "From your Plex" under the sport's games: library titles matching the sport's well-known films and series and the
+  user's teams.
+- Sport mixes: 🔥 Crunch Time Mix (most exciting live games) and ⭐ My Teams Mix. 3–4 frames: one big, the rest on the
+  side; OK moves sound, OK again on the frame with sound makes it the big one (no reconnect).
+- Feed check: 10 minutes before kickoff of favourite games (and up to 4 games), the top 2 feeds each are opened briefly,
+  only when nothing plays in TV Hub. ✓ Checked / ✗ Down tags; dead feeds are ranked last.
+- Replays from a game's page start at the scheduled start. ⏩ (fast-forward) on a replay jumps 15 minutes (halftime);
+  phones: the player menu's "Skip 15 minutes".
 
 ## Event channel names stay current
 - Settings > Live TV > Playlist updates and guide > Sync event channel names (on): every 5 minutes TV Hub asks the
