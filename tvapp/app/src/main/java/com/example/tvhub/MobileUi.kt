@@ -72,7 +72,7 @@ fun FloatingNavBar(items: List<NavItem>, modifier: Modifier = Modifier) {
 /** "More" on phones: the sections that don't fit in the bar. */
 @Composable
 fun MoreSheet(items: List<Pair<String, () -> Unit>>, onClose: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose) {
+    HubSheet(scroll = true, onDismissRequest = onClose) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
             SheetGroup { items.forEach { (label, go) -> SheetItem("›", label) { onClose(); go() } } }
         }
@@ -215,7 +215,7 @@ private fun ChannelMenu(vm: LiveViewModel, ch: Channel, onClose: () -> Unit, onP
     var renaming by remember { mutableStateOf(false) }
     var groupEdit by remember { mutableStateOf<String?>(null) }   // "fav" or "hide"
     val now = vm.nowNext(ch).first
-    ModalBottomSheet(onDismissRequest = onClose) {
+    HubSheet(onDismissRequest = onClose) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {

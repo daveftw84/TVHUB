@@ -538,14 +538,21 @@ Versions 4.24 to 4.41 downloaded updates but couldn't open Android's installer (
 once, for example with Downloader and `https://github.com/daveftw84/TVHUB/releases/latest/download/tvhub.apk`. After
 that, updates install by themselves. Versions before 4.24 had no updater.
 
-## Support TV Hub
+## Setup wizard
 
-TV Hub is free. The **Support** screen (Settings › Support TV Hub, and on launch unless a playlist is already loaded)
-has a button for every feature; people tip toward the ones they love, and because each button tags the feature on the
-PayPal donation, you can see in your PayPal activity which features people appreciate most. On a TV each button shows a
-QR code to scan with a phone. Set where donations go in Settings › About › Support TV Hub — a PayPal email or hosted
-Donate link gives the per-feature breakdown; a paypal.me handle works too but can't be tagged. Donating is optional and
-unlocks nothing; kids' profiles never see it.
+After the welcome tips, a **setup wizard** walks through every sign-in, one step each, explaining what it adds and
+what you need: **Live TV** (Xtream Codes or M3U, typed on the TV or on your phone via QR), **Plex** (movies and TV
+shows, 4-letter code at plex.tv/link), **Trakt**, **RomM** (games), **YouTube**, **Claude AI** (Anthropic API key) and
+**Requests & ratings** (Seerr, MDBList, Fanart.tv, TMDB, Twitch). Every step can be skipped.
+
+Leave the wizard with neither Live TV nor Plex added and you land on the **Setup page** (also on each start until one
+is added, and from Settings › Accounts › Setup). It lists every account with ✓ Connected or Set up ›, and has two
+optional PayPal tip buttons, **Movies** and **TV Shows** (QR codes on a TV). Each tip is tagged with its button's
+name in your PayPal activity. Set where donations go in Settings › About › Support TV Hub. Tips unlock nothing; kids'
+profiles never see setup.
+
+Sections follow what's set up: no playlist hides Live TV, the Guide and Sports; no Plex hides Library (movies and TV
+shows) and Home's movie and show rows. Opening a hidden section takes you to the setup step that adds it.
 
 
 ---

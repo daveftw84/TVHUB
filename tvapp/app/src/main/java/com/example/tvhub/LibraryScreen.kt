@@ -1347,7 +1347,7 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
         dismissButton = { androidx.compose.material3.TextButton(onClick = { rate = false }) { Text("Cancel") } },
     )
     // "Add to…": your Plex Watchlist and your Trakt lists.
-    if (addTo) androidx.compose.material3.ModalBottomSheet(onDismissRequest = { addTo = false }) {
+    if (addTo) HubSheet(scroll = true, onDismissRequest = { addTo = false }) {
         Column(Modifier.padding(bottom = 24.dp)) {
             Text("Add to…", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
@@ -1366,7 +1366,7 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
             }
         }
     }
-    if (more) androidx.compose.material3.ModalBottomSheet(onDismissRequest = { more = false }) {
+    if (more) HubSheet(scroll = true, onDismissRequest = { more = false }) {
         Column(Modifier.padding(bottom = 24.dp)) {
             Text(full.displayTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))

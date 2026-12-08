@@ -24,19 +24,14 @@ import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
 
 /**
- * "Support TV Hub". TV Hub is free; this is where people can tip the developer. There's a button for every feature,
- * so what people choose to support shows which features they love most: each button opens PayPal with that feature's
- * name tagged on the donation (item_name), so the developer sees the breakdown by feature in their PayPal activity.
- * Donating is entirely optional and unlocks nothing.
+ * Optional PayPal tips. TV Hub is free; the Setup page has a Movies and a TV Shows tip button, and each opens PayPal
+ * with its name tagged on the donation (item_name), so the developer sees which one each tip came from in their PayPal
+ * activity. Donating is entirely optional and unlocks nothing; kids' profiles never see it.
  *
  * The PayPal destination comes from Settings (the "paypal_donate" option the developer sets), or from the bundled
  * assets/donate_url.txt. Set it to a PayPal email or a hosted Donate button/link to get the per-feature breakdown;
  * a plain paypal.me link also works but PayPal can't tag the feature on those.
  */
-object SupportUi {
-    var open by mutableStateOf(false)
-}
-
 object Donate {
     const val KEY = "paypal_donate"
     private var btnDefault = ""
@@ -121,76 +116,4 @@ object Donate {
         "🤖" to "AI Assistant", "🌐" to "Language Modes", "✨" to "AI Picks", "🔆" to "Upscaling", "🔔" to "Ring Doorbell",
         "📱" to "Second Screen", "🔎" to "Stream Finder", "⬆" to "Auto Update",
     )
-}
-
-/** The full-screen Support page: a general tip at the top, then a button for every feature. */
-@Composable
-fun SupportScreen(onDone: () -> Unit) {
-    val ctx = LocalContext.current
-    val tv = rememberIsTv()
-    var qr by remember { mutableStateOf<Pair<String, String>?>(null) }   // feature label, url
-    BackHandler { onDone() }
-    Box(Modifier.fillMaxSize().background(Color(0xFF0B0B0C))) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(if (tv) 220.dp else 150.dp),
-            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(top = 26.dp, bottom = 110.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                    Text("Support TV Hub", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Spacer(Modifier.height(8.dp))
-                    Text("TV Hub is free and always will be. If something here saves you money or makes the TV better, " +
-                        "you can tip whatever you like toward the part you love. It helps me see what to keep improving.",
-                        style = MaterialTheme.typography.bodyMedium, color = Color(0xFFA3A3A8), textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(if (tv) 0.7f else 1f))
-                    Spacer(Modifier.height(14.dp))
-                    if (Donate.configured(ctx)) Button(onClick = {
-                        if (tv) qr = "TV Hub" to (Donate.url(ctx, null) ?: "").also { Donate.tap(null) } else Donate.open(ctx, null)
-                    }, modifier = Modifier.focusRing(ButtonShape)) { Text("Donate to TV Hub") }
-                    else Text("Set your PayPal in Settings › About › Support TV Hub to turn the buttons on.",
-                        style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFC107), textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(4.dp))
-                    Text(if (tv) "Scan a button with your phone to tip for that feature." else "Tap a feature to tip for it.",
-                        style = MaterialTheme.typography.bodySmall, color = Color(0xFF888888))
-                }
-            }
-            if (Donate.configured(ctx)) items(Donate.features) { (_, name) ->
-                SupportTile(name) {
-                    if (tv) qr = name to (Donate.url(ctx, name) ?: "").also { Donate.tap(name) } else Donate.open(ctx, name)
-                }
-            }
-        }
-        // Always a clear way into the app: never a trap.
-        Button(onClick = onDone, modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp).focusRing(ButtonShape)) {
-            Text("Continue to TV Hub  ▸")
-        }
-    }
-    qr?.let { (label, url) ->
-        AlertDialog(onDismissRequest = { qr = null },
-            confirmButton = { TextButton(onClick = { qr = null }, modifier = Modifier.focusRing(ButtonShape)) { Text("Close") } },
-            title = { Text("Tip for $label") },
-            text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    val img = remember(url) { runCatching { SetupServer.qr(url, 420) }.getOrNull() }
-                    if (img != null) Image(img, contentDescription = "Scan to donate", modifier = Modifier.size(220.dp).clip(RoundedCornerShape(8.dp)))
-                    Spacer(Modifier.height(8.dp))
-                    Text("Scan with your phone's camera to tip for $label. Thank you!", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-                }
-            })
-    }
-}
-
-@Composable
-private fun SupportTile(name: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
-    Row(Modifier.focusRing(shape).clip(shape).background(Color(0xFF18181B))
-        .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 18.dp).fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(name, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text("Tip", style = MaterialTheme.typography.labelLarge, color = Color(0xFFA3A3A8))
-    }
 }

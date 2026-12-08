@@ -92,6 +92,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     var state by mutableStateOf<PlexState>(PlexState.SignedOut)
         private set
+    /** A Plex account has been added (signed in once and not signed out), even while the server is still connecting. */
+    var hasAccount by mutableStateOf(prefs.getString("plex_token", null) != null)
+        private set
     var server by mutableStateOf<PlexServer?>(null)
         private set
     var libraries by mutableStateOf<List<PlexLibrary>>(emptyList())
@@ -216,6 +219,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 val token = io { PlexApi.checkPin(pin, clientId) }.getOrNull()
                 if (token != null) {
                     prefs.edit().putString("plex_token", token).apply()
+                    hasAccount = true
                     connect(token)
                     return@launch
                 }
@@ -335,6 +339,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     fun signOut() {
         live.stop()
         prefs.edit().remove("plex_token").apply()
+        hasAccount = false
         homeJob?.cancel()
         searchJob?.cancel()
         indexJob?.cancel()

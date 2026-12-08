@@ -113,13 +113,27 @@ private fun AppContent() {
             var kidSwitch by remember { mutableStateOf(false) }
             var tvControl by remember { mutableStateOf(false) }
             val tv = rememberIsTv()
+            remember { Opt.init(ctx); Playlists.load(ctx); true }
+            // Sections that need an account stay hidden until it's added: Live TV, the Guide and Sports need a playlist,
+            // Library (movies and TV shows) needs Plex. Kids profiles also hide what a grown-up turned off.
+            fun hidden(t: Tab) = Profiles.blocks(t.name) ||
+                (!SetupUi.hasLive && (t == Tab.LIVE || t == Tab.GUIDE || t == Tab.SPORTS)) ||
+                (!SetupUi.showAll && !plex.hasAccount && t == Tab.LIBRARY)
             var tab by remember {
                 // Settings > App Behavior > "On app load open" (or where you left off).
                 Opt.init(ctx)
                 val start = Opt.str(Opt.START_TAB, "HOME").let { if (it == "LAST") Opt.str("last_tab", "HOME") else it }
-                mutableStateOf(Tab.values().firstOrNull { it.name == start && it != Tab.SETTINGS && !Profiles.blocks(it.name) } ?: Tab.HOME)
+                mutableStateOf(Tab.values().firstOrNull { it.name == start && it != Tab.SETTINGS && !hidden(it) } ?: Tab.HOME)
             }
             LaunchedEffect(tab) { Opt.set("last_tab", tab.name) }
+            // Going to a section that isn't set up yet (a remote button, "Sign in to Plex", a shortcut): Home, and the
+            // setup step that adds it.
+            LaunchedEffect(tab, SetupUi.hasLive, plex.hasAccount) {
+                if (hidden(tab)) {
+                    if (!Profiles.kids && !Profiles.blocks(tab.name)) SetupUi.open(if (tab == Tab.LIBRARY) SetupStep.PLEX else SetupStep.LIVE)
+                    tab = Tab.HOME
+                }
+            }
             // My Channels live in Live TV and the Guide too: picking one there opens the channel player.
             MyChannels.plexRef = plex
             MyChannels.watchFromLive = { d -> MyChannels.pendingWatch = d; plex.showChannels = true; tab = Tab.LIBRARY }
@@ -337,9 +351,11 @@ private fun AppContent() {
                 }
             }
 
+            // Setup covers everything: nothing behind it can take the remote's focus.
+            val setupShown = !Profiles.kids && (SetupUi.wizard || SetupUi.page)
             val body: @Composable (Modifier) -> Unit = { m ->
                 Box(m) {
-                    when (tab) {
+                    if (!setupShown) when (tab) {
                         Tab.HOME -> if (Profiles.kids) KidsHome(vm, plex, tube,
                             onWatchChannel = { ch -> vm.play(ch); phonePlayer = true; tab = Tab.LIVE },
                             onOpenPlex = { item -> plex.open(item); tab = Tab.LIBRARY },
@@ -460,7 +476,7 @@ private fun AppContent() {
                 }
                 LaunchedEffect(tvFullVideo) { if (tvFullVideo) menuOpen = false }
                 Box(Modifier.fillMaxSize()) {
-                    val tabs = Tab.values().filter { !Profiles.blocks(it.name) }.mapIndexed { i, t ->
+                    val tabs = Tab.values().filter { !hidden(it) }.mapIndexed { i, t ->
                         SideItem(t.label, t.icon, if (Profiles.kids) KidColors[i % KidColors.size] else tabColor(t.name), tab == t) { tab = t } }
                     val extras = if (Profiles.kids) emptyList() else listOf(
                         SideItem("Apps", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFF90CAF9), AppsUi.open != null) { AppsUi.open = "all" },
@@ -476,9 +492,9 @@ private fun AppContent() {
                         val underBar = tab == Tab.HOME && Spotlight.on
                         body(Modifier.fillMaxSize().padding(top = if (tvFullVideo || underBar) 0.dp else TopBarHeight,
                             start = if (tvFullVideo) 0.dp else 24.dp))
-                        if (!tvFullVideo) {
+                        if (!tvFullVideo && !setupShown) {
                             val main = listOf(Tab.HOME, Tab.LIVE, Tab.GUIDE, Tab.LIBRARY, Tab.SPORTS, Tab.YOUTUBE, Tab.MUSIC, Tab.GAMES)
-                            val allowed = Tab.values().filter { !Profiles.blocks(it.name) }
+                            val allowed = Tab.values().filter { !hidden(it) }
                             val white = androidx.compose.ui.graphics.Color.White
                             fun itemOf(t: Tab) = SideItem(t.label, t.icon, white, tab == t) { tab = t; if (t == Tab.LIVE) phonePlayer = false; picked++ }
                             val more = listOf(SideItem("Ask", HubIcons.Search, white, Assistant.open) { Assistant.open = true }) +
@@ -522,8 +538,8 @@ private fun AppContent() {
                     (tube.playing != null && tab == Tab.YOUTUBE)
                 Box(Modifier.fillMaxSize()) {
                     body(Modifier.fillMaxSize().padding(bottom = if (fullScreenVideo) 0.dp else 84.dp))
-                    if (!fullScreenVideo) {
-                        val main = listOf(Tab.HOME, Tab.LIVE, Tab.LIBRARY, Tab.SPORTS).filter { !Opt.bool(Opt.navHidden(it.name), false) && !Profiles.blocks(it.name) }
+                    if (!fullScreenVideo && !setupShown) {
+                        val main = listOf(Tab.HOME, Tab.LIVE, Tab.LIBRARY, Tab.SPORTS).filter { !Opt.bool(Opt.navHidden(it.name), false) && !hidden(it) }
                         FloatingNavBar(
                             main.map { t -> NavItem(t.label, t.icon, tab == t) { tab = t; if (t == Tab.LIVE) phonePlayer = false } } +
                                 NavItem("More", Icons.Default.Menu, tab !in main) { more = true },
@@ -558,7 +574,7 @@ private fun AppContent() {
                     }
                     if (more) MoreSheet(
                         (listOf(Tab.HOME, Tab.LIVE, Tab.LIBRARY, Tab.SPORTS).filter { Opt.bool(Opt.navHidden(it.name), false) } +
-                            listOf(Tab.GUIDE, Tab.YOUTUBE, Tab.MUSIC, Tab.GAMES, Tab.RECORDINGS, Tab.FILES, Tab.WEB, Tab.SETTINGS)).filter { !Profiles.blocks(it.name) }.map { t -> t.label to { tab = t } } +
+                            listOf(Tab.GUIDE, Tab.YOUTUBE, Tab.MUSIC, Tab.GAMES, Tab.RECORDINGS, Tab.FILES, Tab.WEB, Tab.SETTINGS)).filter { !hidden(it) }.map { t -> t.label to { tab = t } } +
                             (if (Profiles.kids) emptyList() else listOf<Pair<String, () -> Unit>>(
                                 "Ask" to { Assistant.open = true },
                                 (if (Friends.requests.isNotEmpty()) "Friends •" else "Friends") to { Friends.panel = true },
@@ -619,15 +635,14 @@ private fun AppContent() {
                 tips = false
                 Opt.set("onboarded", true)
                 if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { notifyAsk.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
-                // Straight into Support after the tutorial (a brand-new install has no playlist yet).
-                if (!Profiles.kids && Playlists.all.isEmpty() && Donate.configured(ctx)) SupportUi.open = true
+                // Straight into the setup wizard after the tips.
+                if (!Profiles.kids) SetupUi.open()
             }
-            // On every later launch: open Support first, unless a live-TV playlist is already loaded. Never for kids.
+            // Every later start with neither Live TV nor Plex added: the Setup page first. Never for kids.
             LaunchedEffect(Unit) {
-                Playlists.load(ctx)
-                if (!tips && !Profiles.kids && Playlists.all.isEmpty() && Donate.configured(ctx)) SupportUi.open = true
+                if (!tips && !Profiles.kids && !SetupUi.hasLive && !plex.hasAccount) SetupUi.page = true
             }
-            if (!tvFullVideo && !picking && !Profiles.kids && SupportUi.open) SupportScreen { SupportUi.open = false }
+            if (!picking && !tips && setupShown) { if (SetupUi.wizard) SetupWizard(vm, plex) else SetupPage(plex) }
 
             // A video cast here (DLNA apps, or a link from a phone) plays over everything; Back stops it.
             if (CastHub.castTitle != null) CastPlayerScreen()

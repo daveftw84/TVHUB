@@ -35,7 +35,7 @@ import java.util.Locale
 // ---------------------------------------------------------------- Playlists Manager
 
 @Composable
-fun PlaylistsManager(live: LiveViewModel) {
+fun PlaylistsManager(live: LiveViewModel, compact: Boolean = false) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var actionsFor by remember { mutableStateOf<Playlist?>(null) }
@@ -86,11 +86,11 @@ fun PlaylistsManager(live: LiveViewModel) {
     if (Playlists.all.isEmpty()) Text("No playlists yet. Add your Xtream Codes login or M3U link.", modifier = Modifier.padding(8.dp))
     Spacer(Modifier.height(12.dp))
     Button(onClick = { adding = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("+  Add Playlist") }
-    PlaylistMixSettings(live)
+    if (!compact) PlaylistMixSettings(live)
     if (rememberIsTv()) PhoneSetup(live)
 
     actionsFor?.let { p ->
-        ModalBottomSheet(onDismissRequest = { actionsFor = null }) {
+        HubSheet(scroll = true, onDismissRequest = { actionsFor = null }) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(p.name, style = MaterialTheme.typography.headlineSmall)
                 SheetGroup {
@@ -118,7 +118,7 @@ fun PlaylistsManager(live: LiveViewModel) {
         }
     }
     if (adding) {
-        ModalBottomSheet(onDismissRequest = { adding = false }) {
+        HubSheet(scroll = true, onDismissRequest = { adding = false }) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
                 Text("Add playlist", style = MaterialTheme.typography.headlineSmall)
                 Text("Choose your playlist source.", color = Color(0xFFAAAAAA))
@@ -133,10 +133,7 @@ fun PlaylistsManager(live: LiveViewModel) {
                 }
                 SettingsHeader("Movies & TV shows")
                 SheetGroup {
-                    SheetItem("▷", "Plex  ·  Connect your Plex account on the Library tab") {
-                        adding = false
-                        Toast.makeText(ctx, Ui.tr("Open the Library tab to sign in to Plex."), Toast.LENGTH_LONG).show()
-                    }
+                    SheetItem("▷", "Plex  ·  Sign in with a code on your phone") { adding = false; SetupUi.open(SetupStep.PLEX) }
                 }
             }
         }
@@ -164,7 +161,7 @@ private fun EditPlaylist(p: Playlist, onClose: () -> Unit, onSave: (Playlist) ->
     var url by remember { mutableStateOf(p.url) }
     var customEpg by remember { mutableStateOf(p.epgCustom.isNotEmpty()) }
     var epg by remember { mutableStateOf(p.epgCustom) }
-    ModalBottomSheet(onDismissRequest = onClose) {
+    HubSheet(scroll = true, onDismissRequest = onClose) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (p.name.isEmpty()) "Add Playlist" else "Edit Playlist", style = MaterialTheme.typography.headlineSmall)
             OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())

@@ -409,7 +409,7 @@ private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, 
     var reminder by remember { mutableStateOf(Reminders.isSet(ctx, m.id)) }
     val notifyPermission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
-    ModalBottomSheet(onDismissRequest = onClose) {
+    HubSheet(onDismissRequest = onClose) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
                 if (m.away != null && m.home != null) Box(Modifier.padding(vertical = 8.dp)) { MatchHero(m, odds) }
@@ -547,4 +547,17 @@ private fun StandingsDialog(league: Espn.League, onClose: () -> Unit) {
             }
         },
         confirmButton = { androidx.compose.material3.TextButton(onClick = onClose, modifier = Modifier.focusRing(ButtonShape)) { Text(Ui.tr("Close")) } })
+}
+
+/**
+ * Every pop-up sheet in the app: opens all the way (never half-height, where a TV remote can't reach the lower
+ * fields) and, with [scroll], its content scrolls as the remote moves down a long form like Add Playlist.
+ */
+@Composable
+fun HubSheet(onDismissRequest: () -> Unit, scroll: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismissRequest,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        if (scroll) Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()), content = content)
+        else content()
+    }
 }

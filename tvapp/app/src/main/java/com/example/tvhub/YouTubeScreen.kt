@@ -133,7 +133,7 @@ private fun TubeTopBar(vm: YouTubeViewModel) {
 
 /** Sign in with Google (code at google.com/device), then sync subscriptions, likes and playlists. */
 @Composable
-private fun GoogleSignInDialog(vm: YouTubeViewModel, onClose: () -> Unit) {
+fun GoogleSignInDialog(vm: YouTubeViewModel, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var id by remember { mutableStateOf(GoogleAccount.clientId(ctx)) }
     var secret by remember { mutableStateOf(GoogleAccount.clientSecret(ctx)) }

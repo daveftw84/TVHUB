@@ -154,7 +154,7 @@ private fun GameRow(list: List<Espn.Match>, tv: Boolean, onClick: (Espn.Match) -
 @Composable
 private fun ChooseLeagues(onClose: () -> Unit) {
     var on by remember { mutableStateOf(followed()) }
-    ModalBottomSheet(onDismissRequest = onClose) {
+    HubSheet(onDismissRequest = onClose) {
         Text("Sports to follow", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         LazyColumn(Modifier.heightIn(max = 560.dp), contentPadding = PaddingValues(bottom = 24.dp)) {

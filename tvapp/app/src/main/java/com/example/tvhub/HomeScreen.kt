@@ -114,9 +114,13 @@ fun HomeScreen(
     var section by remember { mutableStateOf(0) }
     val hidden = Opt.set(Opt.HOME_HIDDEN)
     fun show(c: HomeCategory) = c.name !in hidden
-    val vod = section == 0 || section == 1
-    val liveOn = section == 0 || section == 2
-    val sportsOn = section == 0 || section == 3
+    // Movies & TV need Plex; Live TV and Sports need a playlist. What isn't set up stays off Home.
+    val hasVod = plex.hasAccount || SetupUi.showAll
+    val hasLive = SetupUi.hasLive
+    fun chipOn(i: Int) = when (i) { 1 -> hasVod; 2, 3 -> hasLive; else -> true }
+    val vod = (section == 0 || section == 1) && hasVod
+    val liveOn = (section == 0 || section == 2) && hasLive
+    val sportsOn = (section == 0 || section == 3) && hasLive
 
     // Reload when Home is shown, when Plex comes online, and after signing in or out of Trakt.
     LaunchedEffect(plex.server, TraktAccount.signedIn, plex.libraries) { plex.loadHub(); plex.loadCustomRowItems() }
@@ -128,7 +132,7 @@ fun HomeScreen(
     // TV: about five and a half posters across the screen, big enough to read from the sofa.
     val posterW: Dp = if (tv) 140.dp else 110.dp
     // TV: the Netflix-style spotlight (the focused title's backdrop, logo and story fill the top; rows glide).
-    val spot = tv && Spotlight.on
+    val spot = tv && Spotlight.on && hasVod
     // With the spotlight, Home runs under the TV's top bar (App.kt); its own pages start below it.
     val barPad = if (spot) TopBarHeight else 0.dp
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -217,9 +221,9 @@ fun HomeScreen(
         return
     }
     // Nothing set up: the welcome page, unless there's already something to show (trending titles need no sign-in).
-    val notSetUp = Playlists.all.isEmpty() && plex.server == null
-    if (notSetUp && !plex.hubLoading && plex.hubTrendingMovies.isEmpty() && plex.hubDynamic.isEmpty() && plex.hubTrending.isEmpty()) {
-        Box(Modifier.padding(top = barPad)) { Welcome(onAdd = { setup = true }, onPlex = { onGoTab("LIBRARY") }, onGames = { onGoTab("GAMES") }) }
+    val notSetUp = !hasLive && !hasVod
+    if (notSetUp) {
+        Box(Modifier.padding(top = barPad)) { Welcome(onAdd = { setup = true }, onPlex = { SetupUi.open(SetupStep.PLEX) }, onGames = { onGoTab("GAMES") }) }
         return
     }
 
@@ -275,7 +279,7 @@ fun HomeScreen(
         if (!tv) item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 listOf("All", "Movies & TV", "Live TV", "Sports").forEachIndexed { i, name ->
-                    Text(name, color = if (section == i) Color.White else Color(0xFFA3A3A8),
+                    if (chipOn(i)) Text(name, color = if (section == i) Color.White else Color(0xFFA3A3A8),
                         fontWeight = if (section == i) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { section = i }.padding(horizontal = 8.dp, vertical = 6.dp))
                 }
@@ -337,7 +341,7 @@ fun HomeScreen(
         if (!spot && tv) item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
                 val names = listOf("All", "Movies & TV", "Live TV", "Sports")
-                items(names.size) { i -> PillChip(names[i], section == i) { section = i } }
+                items(names.indices.filter(::chipOn)) { i -> PillChip(names[i], section == i) { section = i } }
             }
         }
 
@@ -380,7 +384,7 @@ fun HomeScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp)
             @Composable fun SetupButtons() {
                 androidx.compose.material3.Button(onClick = { setup = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("Add a playlist") }
-                OutlinedButton(onClick = { onGoTab("LIBRARY") }, modifier = Modifier.focusRing(ButtonShape)) { Text("Sign in to Plex") }
+                OutlinedButton(onClick = { SetupUi.open(SetupStep.PLEX) }, modifier = Modifier.focusRing(ButtonShape)) { Text("Sign in to Plex") }
             }
             if (tv) Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -747,6 +751,8 @@ private fun Welcome(onAdd: () -> Unit, onPlex: () -> Unit, onGames: () -> Unit) 
         Spacer(Modifier.height(40.dp))
         Text("Welcome to TV Hub", style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
+        Button(onClick = { SetupUi.open() }, modifier = Modifier.focusRing(ButtonShape)) { Text("Run the setup wizard") }
+        Spacer(Modifier.height(16.dp))
         Text("Before using the app, add a playlist for Live TV", textAlign = TextAlign.Center)
         Text("Add a Playlist", color = Color(0xFF4D8DFF), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             modifier = Modifier.focusRing(RoundedCornerShape(6.dp)).clickable(onClick = onAdd).padding(8.dp))
@@ -836,7 +842,7 @@ private fun FollowTeamSheet(onClose: () -> Unit) {
         list = null
         list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Espn.teams(league) }.getOrDefault(emptyList()) }
     }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose) {
+    HubSheet(onDismissRequest = onClose) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp).heightIn(max = 640.dp)) {
             Text("Follow a Team", style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())

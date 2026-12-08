@@ -112,7 +112,7 @@ fun PhoneLivePlayer(vm: LiveViewModel, onBack: () -> Unit) {
             }
             if (cur != null) ChannelDetails(vm, cur) else Text("Pick a channel.", modifier = Modifier.padding(16.dp))
         }
-        if (channels) ModalBottomSheet(onDismissRequest = { channels = false; Corners.picking = false }) {
+        if (channels) HubSheet(onDismissRequest = { channels = false; Corners.picking = false }) {
             Box(Modifier.fillMaxWidth().heightIn(max = 560.dp)) { ChannelPickList(vm) { channels = false } }
         }
     }
@@ -450,7 +450,7 @@ private fun ChannelPickList(vm: LiveViewModel, onDone: () -> Unit) {
 private fun PlayerMenu(vm: LiveViewModel, resize: Int, onResize: () -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val cur = vm.current
-    ModalBottomSheet(onDismissRequest = onClose) {
+    HubSheet(scroll = true, onDismissRequest = onClose) {
         Column(Modifier.padding(bottom = 24.dp)) {
             @Composable fun Item(icon: String, label: String, go: () -> Unit) {
                 Row(Modifier.fillMaxWidth().clickable { go() }.padding(horizontal = 24.dp, vertical = 14.dp)) {

@@ -181,7 +181,7 @@ fun ManageLibrariesPage(plex: PlexViewModel) {
         }
     }
     actions?.let { l ->
-        ModalBottomSheet(onDismissRequest = { actions = null }) {
+        HubSheet(scroll = true, onDismissRequest = { actions = null }) {
             Column(Modifier.padding(bottom = 24.dp)) {
                 Text(l.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
                 listOf(Triple("⟳", "Scan Library Files", "scan"), Triple("📊", "Analyze", "analyze"),

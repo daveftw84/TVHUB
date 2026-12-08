@@ -71,7 +71,8 @@ fun SettingsScreen(live: LiveViewModel) {
                     }
                     SettingsHeader("Accounts")
                     SettingsCard {
-                        MenuRow("👥", "Profiles", "${Profiles.all.size} profile${if (Profiles.all.size == 1) "" else "s"} · active: ${Profiles.active?.name ?: "Me"}" +
+                        MenuRow("🧩", "Setup", "Sign in to Live TV, Plex, Trakt, RomM, YouTube and more, with what each one does") { SetupUi.page = true }
+                        SettingsDivider(); MenuRow("👥", "Profiles", "${Profiles.all.size} profile${if (Profiles.all.size == 1) "" else "s"} · active: ${Profiles.active?.name ?: "Me"}" +
                             (plex.activeProfile?.let { " (Plex: $it)" } ?: "")) { go(SPage.PROFILES) }
                         SettingsDivider(); MenuRow("🧒", "Kids", "Kid mode and what kids can open") { go(SPage.KIDS) }
                         SettingsDivider(); MenuRow("🖥", "Plex Server", plex.server?.name ?: "Not connected") { go(SPage.SERVER) }
@@ -93,7 +94,6 @@ fun SettingsScreen(live: LiveViewModel) {
                         SettingsDivider(); MenuRow("🎮", "Button Mapper", "Remote, controller and touch buttons") { go(SPage.BUTTONS) }
                         SettingsDivider(); MenuRow("⬇", "App updates", "Automatic updates") { go(SPage.UPDATES) }
                         SettingsDivider(); MenuRow("🛠", "Advanced & Backup", "Backups, logs, image cache, reset, export and import") { go(SPage.ADVANCED) }
-                        SettingsDivider(); MenuRow("❤", "Support TV Hub", "Tip toward the features you love") { SupportUi.open = true }
                         SettingsDivider(); MenuRow("ℹ", "About", "Version, support") { go(SPage.ABOUT) }
                     }
                 }
@@ -262,7 +262,7 @@ private fun MenuRow(icon: String, title: String, subtitle: String? = null, onCli
 
 
 @Composable
-private fun TraktAccountSection(scope: kotlinx.coroutines.CoroutineScope) {
+fun TraktAccountSection(scope: kotlinx.coroutines.CoroutineScope) {
     val ctx = LocalContext.current
     remember { TraktAccount.load(ctx); true }
     Text("Trakt account", style = MaterialTheme.typography.titleMedium)

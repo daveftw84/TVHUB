@@ -511,13 +511,21 @@ different signing key" (uninstall TV Hub once and install the newest tvhub.apk f
 https://github.com/daveftw84/TVHUB/releases/latest/download/tvhub.apk (for example with Downloader). Before 4.24
 there was no updater.
 
-## Support TV Hub
-TV Hub is free. Settings > Support TV Hub (and the screen that opens on launch, unless a live-TV playlist is already
-loaded) has a donate button for every feature. Tipping is optional and unlocks nothing; kids' profiles never see it.
-On a TV each button shows a QR code to scan with a phone. The owner sets the PayPal destination in Settings > About >
-Support TV Hub; a PayPal email or hosted Donate link tags each donation with the feature's name (so the owner sees
-what people appreciate most), while a paypal.me handle can't be tagged. If someone asks why they see donate buttons:
-they're a way to support the free app, nothing is locked, and they can continue straight past the screen.
+## Setup wizard and Setup page
+After the welcome tips, a setup wizard walks through every account TV Hub can use, one step each, saying what it
+adds and what you need: Live TV (Xtream Codes login or M3U link, typed on the TV or on a phone with the QR code),
+Plex (movies and TV shows; a 4-letter code at plex.tv/link), Trakt, RomM (games), YouTube (Google sign-in), Claude AI
+(an Anthropic API key) and Requests & ratings (Seerr, MDBList, Fanart.tv, TMDB, Twitch). Every step can be skipped;
+"Exit setup" or Back on the first step leaves it. Leaving it with neither Live TV nor Plex added opens the Setup page,
+and so does every start until one of them is added. The Setup page lists each account with ✓ Connected or Set up ›,
+reopens the wizard at any step, and has two optional PayPal tip buttons (Movies, TV Shows; on a TV they show a QR
+code). Tips unlock nothing and kids' profiles never see setup. Settings > Accounts > Setup opens it any time.
+
+Sections that need an account stay hidden until it's added: with no playlist, Live TV, the Guide and Sports (and
+Home's live and sports rows) are hidden; with no Plex, Library (movies and TV shows) and Home's movie and show rows
+are hidden. Going to a hidden section (a remote button, "Sign in to Plex") opens the setup step that adds it.
+
+All pop-up sheets (Add Playlist, Edit Playlist, title menus) open full height and scroll with the remote.
 
 
 ## Pop-ups

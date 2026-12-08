@@ -133,8 +133,8 @@ object Backup {
 
 /**
  * "Support TV Hub" in Settings: the developer sets where donations go (a PayPal email or hosted Donate link gives the
- * per-feature breakdown; a plain paypal.me link also works but can't be tagged), and can open the full Support screen
- * with a button for every feature. A bundled assets/donate_url.txt is used when nothing is set here. Optional; unlocks nothing.
+ * per-feature breakdown; a plain paypal.me link also works but can't be tagged), used by the
+ * tip buttons on the Setup page. A bundled assets/donate_url.txt is used when nothing is set here. Optional; unlocks nothing.
  */
 @Composable
 fun SupportCard() {
@@ -143,8 +143,8 @@ fun SupportCard() {
     SettingsHeader("Support TV Hub")
     SettingsCard {
         Column(Modifier.padding(horizontal = 22.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("TV Hub is free. People can tip toward the features they love — a button for every feature — and you see " +
-                "which features they picked in your PayPal activity.", style = MaterialTheme.typography.bodySmall)
+            Text("TV Hub is free. The Setup page has two optional PayPal tip buttons (Movies and TV Shows), and you see " +
+                "which one each tip came from in your PayPal activity.", style = MaterialTheme.typography.bodySmall)
             Text(if (Donate.configured(ctx)) "Donations are set up and the buttons are live." else "No donation button is set yet.",
                 style = MaterialTheme.typography.bodySmall, color = if (Donate.configured(ctx)) Color(0xFF8BC34A) else Color(0xFFFFC107))
             OutlinedTextField(pay, { pay = it; Opt.set(Donate.KEY, it.trim()) }, singleLine = true,
@@ -154,7 +154,6 @@ fun SupportCard() {
                 "PayPal tag the feature name on each tip; a paypal.me handle works but can't be tagged.",
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { SupportUi.open = true }, modifier = Modifier.focusRing()) { Text("Open Support screen") }
                 if (Donate.configured(ctx)) TextButton(onClick = { Donate.open(ctx, null) }, modifier = Modifier.focusRing()) { Text("❤ Test donate") }
             }
         }
