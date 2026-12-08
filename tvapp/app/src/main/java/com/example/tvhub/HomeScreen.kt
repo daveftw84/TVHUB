@@ -243,7 +243,8 @@ fun HomeScreen(
         (if (spot) Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                drawRect(Brush.verticalGradient(0f to Color.Transparent, (56.dp.toPx() / size.height).coerceIn(0f, 1f) to Color.Black),
+                drawRect(Brush.verticalGradient(0f to Color.Transparent, (48.dp.toPx() / size.height).coerceIn(0f, 1f) to Color.Transparent,
+                    (100.dp.toPx() / size.height).coerceIn(0f, 1f) to Color.Black),
                     blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
             } else Modifier).fillMaxSize(),
         contentPadding = PaddingValues(vertical = 16.dp),
