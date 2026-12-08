@@ -305,9 +305,17 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private fun log(line: String) { loadLog = loadLog + line }
 
-    /** (Re)loads playlist and guide from the saved settings. */
-    fun reload() {
+    /** What a saved channel list belongs to: this playlist with this login or link. */
+    private fun cacheKey(pl: Playlist) = listOf(pl.id, pl.type, pl.server.trim(), pl.user.trim(), pl.url.trim()).joinToString("|")
+
+    /**
+     * (Re)loads playlist and guide from the saved settings. With [useSaved] (app start, switching playlists) Live TV opens
+     * from the copy saved last time and checks for changes in the background; otherwise (first time, Force Update, your
+     * edits) everything is read again now.
+     */
+    fun reload(useSaved: Boolean = false) {
         loadJob?.cancel()
+        shortGuide = emptyMap(); shortAsked.clear(); groupAsked.clear()
         val app = getApplication<Application>()
         Playlists.load(app)
         val pl = Playlists.active
@@ -324,6 +332,22 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         loadLog = emptyList(); loadState = "loading"
         log("Starting playlist download…")
         loadJob = viewModelScope.launch {
+            val saved = if (useSaved) withContext(Dispatchers.IO) { LiveCache.loadChannels(app, cacheKey(pl)) } else null
+            if (saved != null && saved.first.isNotEmpty()) {
+                allChannels = saved.first
+                migrateKeys(allChannels)
+                groupIndex = if (Opt.bool("live_favorites_default", false) && favorites.isNotEmpty()) 1 else 0
+                log("Opened your saved channel list (${allChannels.size} channels)")
+                loadState = "done"
+                (recentChannels.firstOrNull() ?: channels.firstOrNull())?.let { play(it, remember = false) }
+                // The guide from its saved copy too; downloaded again only when it's old.
+                launch { loadGuide(guide, useSaved = true); runCatching { SeriesRecordings.apply(app, this@LiveViewModel) } }
+                themesJob?.cancel()
+                themesJob = viewModelScope.launch(Dispatchers.Default) { delay(5_000); while (true) { runCatching { LiveThemes.rebuild(this@LiveViewModel) }; delay(20 * 60_000L) } }
+                // New channels and renamed ones since last time, without touching what's playing.
+                if (System.currentTimeMillis() - saved.second > 30 * 60_000L) { delay(4_000); quietly { quietRefresh() } }
+                return@launch
+            }
             try {
                 log("Getting channels…")
                 allChannels = withContext(Dispatchers.IO) {
@@ -347,6 +371,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 log("Found ${allChannels.size} channels in ${allChannels.map { it.group }.distinct().size} groups")
                 Playlists.touched(app, pl.id)
                 markNew(allChannels)
+                val toSave = allChannels
+                launch(Dispatchers.IO) { LiveCache.saveChannels(app, cacheKey(pl), toSave) }
                 (recentChannels.firstOrNull() ?: channels.firstOrNull())?.let { play(it, remember = false) }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -358,7 +384,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             if (guide.isNotEmpty()) log("Downloading EPG content…") else log("No TV guide link for this playlist")
-            loadGuide(guide)
+            loadGuide(guide, useSaved = false)
             // Dynamic categories from the guide (Olympics, election night, Christmas...), then every 20 minutes.
             themesJob?.cancel()
             themesJob = viewModelScope.launch(Dispatchers.Default) { while (true) { runCatching { LiveThemes.rebuild(this@LiveViewModel) }; delay(20 * 60_000L) } }
@@ -372,7 +398,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         // Playlist update interval (Settings > General).
         refreshPlaylistJob?.cancel()
         val hours = Opt.int("playlist_interval", 24)
-        if (hours > 0) refreshPlaylistJob = viewModelScope.launch { delay(hours * HOUR); reload() }
+        if (hours > 0) refreshPlaylistJob = viewModelScope.launch { while (true) { delay(hours * HOUR); quietly { quietRefresh() } } }
         startHourly()
     }
     fun startHourly() {
@@ -426,7 +452,11 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         if (groups.isEmpty()) return
         if (pl.type != "xc") { if (fullForM3u) quietRefresh(); return }
         val xc = XtreamApi.Account(pl.server.trim(), pl.user.trim(), pl.pass)
-        val names = withContext(Dispatchers.IO) { XtreamApi.namesIn(xc, groups) }
+        applyNames(withContext(Dispatchers.IO) { XtreamApi.namesIn(xc, groups) })
+    }
+
+    /** Puts the provider's current channel names ("xc:<id>" -> name) on the channels, if any changed. */
+    private suspend fun applyNames(names: Map<String, String>) {
         if (names.isEmpty()) return
         var changed = false
         val updated = allChannels.map { c -> val n = c.uid?.let { names[it] }; if (n != null && n.isNotEmpty() && n != c.name) { changed = true; c.copy(name = n) } else c }
@@ -455,8 +485,11 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             list = list + withContext(Dispatchers.IO) { runCatching { FreeChannels.forMode() }.getOrDefault(emptyList()) }.filter { it.url !in own }
         }
         list = withContext(Dispatchers.IO) { PlaylistMix.apply(list + PlaylistMix.loadExtra(pl)) }
+        if (Playlists.active?.id != pl.id) return   // switched playlists meanwhile
         allChannels = list
         migrateKeys(list)
+        markNew(list)
+        withContext(Dispatchers.IO) { LiveCache.saveChannels(getApplication(), cacheKey(pl), list) }
         // The channel on screen gets its new name, without restarting it.
         current?.let { c -> list.firstOrNull { it.key == c.key || it.url == c.url }?.let { current = it } }
         EventEpg.forget()
@@ -490,44 +523,123 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     /** Switches Live TV to another playlist. */
     fun usePlaylist(id: String) {
         Playlists.select(getApplication(), id)
-        reload()
+        reload(useSaved = true)
     }
 
     private var guideUrl = ""
     private var refreshJob: Job? = null
 
-    private suspend fun loadGuide(guide: String) {
+    /** When the guide was last downloaded (or came from its saved copy). */
+    private var guideFetchedAt = 0L
+
+    /**
+     * The guide: from its saved copy when [useSaved] and it's recent, else downloaded (only your channels, yesterday to
+     * tomorrow) and saved. A stale saved copy is shown first while the new one downloads.
+     */
+    private suspend fun loadGuide(guide: String, useSaved: Boolean) {
         guideUrl = guide
         if (guide.isEmpty()) {
             epg = emptyMap()
             loadSports()
             return
         }
-        // The guide is optional: failures just leave it empty.
-        try {
+        val app = getApplication<Application>()
+        var fresh = false
+        if (useSaved) withContext(Dispatchers.IO) { LiveCache.loadGuide(app, guide) }?.let { (g, at) ->
+            showGuide(g); guideFetchedAt = at
+            fresh = System.currentTimeMillis() - at < GUIDE_MAX_AGE
+        }
+        // The guide is optional: failures just leave it as it was.
+        if (!fresh) try {
             val ids = allChannels.mapNotNull { it.tvgId }.toSet()
             val names = allChannels.map { normalizeChannelName(it.name) }.filter { it.isNotEmpty() }.toSet()
             val now = System.currentTimeMillis()
             val g = withContext(Dispatchers.IO) {
                 XmltvParser.fetch(guide, ids, names, now - 24 * HOUR, now + 30 * HOUR)
             }
-            // Settings > General > EPG offset (hours), for guides in the wrong time zone.
-            val shift = Opt.int("epg_offset", 0) * HOUR
-            epg = if (shift == 0L) g.programmes else g.programmes.mapValues { (_, l) -> l.map { it.copy(start = it.start + shift, end = it.end + shift) } }
-            guideIdsByName = g.idsByName
-            guideUpdatedAt = System.currentTimeMillis()
-        } catch (_: Exception) {
+            if (guideUrl != guide) return   // switched playlists meanwhile
+            showGuide(g); guideFetchedAt = now
+            withContext(Dispatchers.IO) { LiveCache.saveGuide(app, guide, g) }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            // Try again in half an hour, not on every tick.
+            guideFetchedAt = System.currentTimeMillis() - GUIDE_MAX_AGE + 30 * 60_000L
         }
         loadSports()
-        // Keep the guide fresh while the app runs (it's always downloaded again at start-up).
+        // Keep the guide fresh while the app runs.
         if (refreshJob?.isActive != true) {
             refreshJob = viewModelScope.launch {
                 while (true) {
-                    delay(4 * HOUR)
-                    if (guideUrl.isNotEmpty()) loadGuide(guideUrl)
+                    delay((GUIDE_MAX_AGE - (System.currentTimeMillis() - guideFetchedAt)).coerceAtLeast(60_000L))
+                    if (guideUrl.isNotEmpty() && System.currentTimeMillis() - guideFetchedAt >= GUIDE_MAX_AGE - 60_000L) loadGuide(guideUrl, useSaved = false)
                 }
             }
         }
+    }
+
+    private fun showGuide(g: Guide) {
+        // Settings > General > EPG offset (hours), for guides in the wrong time zone.
+        val shift = Opt.int("epg_offset", 0) * HOUR
+        epg = if (shift == 0L) g.programmes else g.programmes.mapValues { (_, l) -> l.map { it.copy(start = it.start + shift, end = it.end + shift) } }
+        guideIdsByName = g.idsByName
+        guideUpdatedAt = System.currentTimeMillis()
+    }
+
+    /** Runs a background step; failures are ignored (a failed download never empties Live TV). */
+    private suspend fun quietly(block: suspend () -> Unit) {
+        try { block() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+    }
+
+    // --- On-demand pieces (Xtream Codes): one channel's guide, one category's names ---
+
+    /** Guides fetched one channel at a time from the panel, for channels the full guide doesn't cover. */
+    private var shortGuide by mutableStateOf<Map<String, List<Programme>>>(emptyMap())
+    private val shortAsked = HashMap<String, Long>()
+    private val shortGate = kotlinx.coroutines.sync.Semaphore(3)
+    private val groupAsked = HashMap<String, Long>()
+
+    private fun fullGuideFor(ch: Channel): List<Programme>? {
+        ch.tvgId?.let { id -> epg[id]?.takeIf { it.isNotEmpty() }?.let { return it } }
+        return epg[guideIdsByName[normalizeChannelName(ch.name)]]?.takeIf { it.isNotEmpty() }
+    }
+
+    /** The active Xtream login, when this channel comes from it (not from a playlist merged in). */
+    private fun ownXc(ch: Channel): XtreamApi.Account? {
+        val pl = Playlists.active ?: return null
+        if (pl.type != "xc" || ch.uid?.startsWith("xc:") != true) return null
+        if (!ch.url.contains("/" + XtreamApi.seg(pl.user.trim()) + "/" + XtreamApi.seg(pl.pass) + "/")) return null
+        return XtreamApi.Account(pl.server.trim(), pl.user.trim(), pl.pass)
+    }
+
+    /** A channel is on screen: if the full guide has nothing coming up for it, ask the panel for just this channel. */
+    fun wantGuide(ch: Channel) {
+        val xc = ownXc(ch) ?: return
+        val uid = ch.uid ?: return
+        val now = System.currentTimeMillis()
+        if (fullGuideFor(ch)?.any { it.end > now } == true) return
+        if (shortGuide[uid]?.any { it.end > now + 30 * 60_000L } == true) return
+        if ((shortAsked[uid] ?: 0L) > now - 30 * 60_000L) return
+        shortAsked[uid] = now
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) {
+                shortGate.acquire()
+                try { runCatching { XtreamApi.shortEpg(xc, uid.removePrefix("xc:")) }.getOrDefault(emptyList()) } finally { shortGate.release() }
+            }
+            if (list.isNotEmpty()) shortGuide = shortGuide + (uid to list)
+        }
+    }
+
+    /** Opening a category: its channel names fresh from the panel (at most every 10 minutes), not the whole list. */
+    private fun freshenGroup(name: String) {
+        val pl = Playlists.active ?: return
+        if (pl.type != "xc") return
+        val cats = allChannels.filter { it.group == name }.map { it.origGroup ?: it.group }.toSet()
+        if (cats.isEmpty()) return
+        val now = System.currentTimeMillis()
+        if ((groupAsked[name] ?: 0L) > now - 10 * 60_000L) return
+        groupAsked[name] = now
+        val xc = XtreamApi.Account(pl.server.trim(), pl.user.trim(), pl.pass)
+        viewModelScope.launch { quietly { applyNames(withContext(Dispatchers.IO) { XtreamApi.namesIn(xc, cats) }) } }
     }
 
     // ------------------------------------------------------------ Sports
@@ -577,7 +689,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Downloads the guide again now. */
     fun refreshGuide() {
-        if (guideUrl.isNotEmpty()) viewModelScope.launch { loadGuide(guideUrl) }
+        if (guideUrl.isNotEmpty()) viewModelScope.launch { loadGuide(guideUrl, useSaved = false) }
     }
 
     /** This channel's guide: by its tvg-id, or else by its name. */
@@ -587,6 +699,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         ch.tvgId?.let { id -> epg[id]?.takeIf { it.isNotEmpty() }?.let { return it } }
         val id = guideIdsByName[normalizeChannelName(ch.name)]
         epg[id]?.takeIf { it.isNotEmpty() }?.let { return it }
+        ch.uid?.let { u -> shortGuide[u]?.takeIf { it.isNotEmpty() }?.let { return it } }
         return eventProgramme(ch)
     }
 
@@ -892,6 +1005,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             recentKeys = (listOf(ch.key) + recentKeys.filter { it != ch.key }).take(20)
             prefs.recentChannels = recentKeys
         }
+        wantGuide(ch)
         viewModelScope.launch {
             delay(5_000)   // let it start, then tell Trakt about the channel change
             try { checkLiveScrobble() } catch (_: Exception) {}
@@ -909,8 +1023,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     fun previous() = step(-1)
     fun playLast() { last?.let { play(it) } }
 
-    fun cycleGroup() { groupIndex = (groupIndex + 1) % groups.size }
-    fun selectGroup(i: Int) { if (i in groups.indices) groupIndex = i }
+    fun cycleGroup() { groupIndex = (groupIndex + 1) % groups.size; freshenGroup(groupName) }
+    fun selectGroup(i: Int) { if (i in groups.indices) { groupIndex = i; freshenGroup(groupName) } }
 
     fun toggleFavorite(ch: Channel) {
         favorites = if (ch.key in favorites) favorites - ch.key else favorites + ch.key
@@ -1031,13 +1145,13 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun normalizeTitle(t: String) = t.lowercase().replace(Regex("\\(.*?\\)|\\[.*?]|\\b(new|live|hd)\\b"), "").filter { it.isLetterOrDigit() }
 
-    companion object { const val HOUR = 3_600_000L; const val HOURLY = "playlist_hourly"; const val EVENT_SYNC = "event_title_sync" }
+    companion object { const val HOUR = 3_600_000L; const val GUIDE_MAX_AGE = 4 * HOUR; const val HOURLY = "playlist_hourly"; const val EVENT_SYNC = "event_title_sync" }
 
     // Last, so every property above is ready before the first load (it uses several of them).
     init {
         FreeChannels.onChange = { reload() }
         MyChannels.liveSource = { allChannels }
-        reload()
+        reload(useSaved = true)
         // Series recordings: look for new airings every hour (the guide grows as days pass).
         viewModelScope.launch { while (true) { delay(HOUR); runCatching { SeriesRecordings.apply(getApplication(), this@LiveViewModel) } } }
         // Count watching time per channel (only while it plays).

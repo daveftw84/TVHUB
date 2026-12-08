@@ -162,6 +162,7 @@ private fun ChannelDetails(vm: LiveViewModel, ch: Channel) {
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); tick++ } }
     val now = remember(tick) { System.currentTimeMillis() }
+    GuideOnDemand(vm, ch)
     val (cur, _) = vm.nowNext(ch, now)
     val all = vm.programmesFor(ch)
     val timeFmt = remember { SimpleDateFormat("hh:mm a", Locale.getDefault()) }

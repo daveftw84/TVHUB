@@ -149,6 +149,31 @@ object XtreamApi {
         return out
     }
 
+    /**
+     * One channel's next few programmes straight from the panel (get_short_epg), asked for only when that channel is on
+     * screen and the full guide has nothing for it. Titles and descriptions usually come base64-encoded.
+     */
+    fun shortEpg(a: Account, streamId: String, limit: Int = 12): List<Programme> {
+        val o = try { JSONObject(api(a, "get_short_epg&stream_id=" + enc(streamId) + "&limit=$limit")) } catch (_: Exception) { return emptyList() }
+        val arr = o.optJSONArray("epg_listings") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val e = arr.optJSONObject(i) ?: return@mapNotNull null
+            val start = e.optString("start_timestamp").toLongOrNull() ?: return@mapNotNull null
+            val end = e.optString("stop_timestamp").ifEmpty { e.optString("end_timestamp") }.toLongOrNull() ?: return@mapNotNull null
+            Programme(channelId = "xc:$streamId", title = unb64(e.optString("title")), desc = unb64(e.optString("description")),
+                start = start * 1000, end = end * 1000)
+        }.filter { it.title.isNotEmpty() && it.end > it.start }.sortedBy { it.start }
+    }
+
+    private val b64 = Regex("^[A-Za-z0-9+/]+={0,2}$")
+    /** Base64 text decoded, or the text as it is when it isn't base64 (some panels send it plain). */
+    private fun unb64(s: String): String {
+        val t = s.trim()
+        if (t.length < 4 || t.length % 4 != 0 || !b64.matches(t)) return t
+        val d = try { String(android.util.Base64.decode(t, android.util.Base64.DEFAULT), Charsets.UTF_8) } catch (_: Exception) { return t }
+        return if (d.any { it == '\uFFFD' || (it < ' ' && it != '\n' && it != '\t' && it != '\r') }) t else d.trim()
+    }
+
     /** The provider's guide for its channels. */
     fun guideUrl(a: Account) = "${normalize(a.server)}/xmltv.php?username=${enc(a.user)}&password=${enc(a.pass)}"
 }

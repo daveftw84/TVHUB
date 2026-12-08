@@ -159,6 +159,12 @@ Wi-Fi is the problem. FSR 1 upscaling on the GPU, and the Shield's AI upscaler o
 The channel list refreshes itself quietly at the top of every hour (1:00, 2:00...), so event channels that rename
 themselves through the day ("NFL 04: Chiefs vs Bills") always show the current game, without interrupting what's playing.
 
+Live TV opens at once: the channel list and guide are kept from last time, your last channel starts playing right
+away, and changes are checked in the background. Only the first load (and Force Update) reads the whole playlist.
+With an Xtream Codes login, things are asked for when you look at them: opening a category refreshes just that
+category's channel names, and a channel on screen that the full guide doesn't cover gets its own programmes from the
+panel.
+
 ### Playlist manager
 
 - Combine several playlists (M3U links, files, Xtream logins) into one Live TV.

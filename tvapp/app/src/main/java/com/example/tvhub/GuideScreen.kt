@@ -75,6 +75,7 @@ fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _
 
         LazyColumn(Modifier.fillMaxSize()) {
             items(vm.visibleChannels) { ch ->
+                GuideOnDemand(vm, ch)
                 val programmes = vm.programmesFor(ch)
                 Row(Modifier.height(ROW_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.width(channelCol).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {

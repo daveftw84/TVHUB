@@ -55,6 +55,10 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
 ## Live TV
 - Sources: Settings > Manage > Playlists. Xtream Codes (server, username, password) or M3U link/file. The provider's
   guide is used automatically for Xtream Codes; an XMLTV link can be set for M3U.
+- Live TV starts from the channel list and guide saved last time (the last channel plays at once) and checks for
+  changes in the background; only the first load and Force Update (Settings > Manage > Playlists) read everything.
+  The guide is downloaded again when it's over 4 hours old. With Xtream Codes, opening a category refreshes that
+  category's channel names, and channels on screen with no guide data get their programmes from the panel one by one.
 - Groups: hide, reorder, favorites (Settings > Manage). Channels with the same tvg-id are kept apart.
 - Multiview: up to 9 screens (Settings > Screens). PiP: TV in the corner while browsing.
 - Auto stream failover (on by default, Settings › Player Behavior): if a channel buffers for over 7 seconds or the

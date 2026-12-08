@@ -201,6 +201,7 @@ private fun KidSky() {
 
 @Composable
 private fun KidChannelCard(live: LiveViewModel, ch: Channel, tv: Boolean, onClick: () -> Unit) {
+    GuideOnDemand(live, ch)
     val (now, next) = live.nowNext(ch)
     Column(Modifier.width(if (tv) 240.dp else 180.dp).focusRing(RoundedCornerShape(20.dp), 1.08f).clip(RoundedCornerShape(20.dp))
         .background(Color(0x2EFFFFFF)).clickable(onClick = onClick).padding(10.dp)) {

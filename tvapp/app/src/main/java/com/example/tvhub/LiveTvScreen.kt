@@ -167,6 +167,7 @@ private fun ChannelsPanel(vm: LiveViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp))
         }
         items(vm.visibleChannels) { ch ->
+            GuideOnDemand(vm, ch)
             val (now, _) = vm.nowNext(ch)
             ListRow(
                 title = (if (ch.key in vm.favorites) "★ " else "") + ch.name,
@@ -250,6 +251,7 @@ private fun LiveSearchPanel(vm: LiveViewModel) {
             }
         }
         items(chans) { ch ->
+            GuideOnDemand(vm, ch)
             ListRow(title = ch.name, subtitle = vm.nowNext(ch).first?.title ?: ch.group, onClick = { pick(ch) })
         }
         items(progs) { h ->

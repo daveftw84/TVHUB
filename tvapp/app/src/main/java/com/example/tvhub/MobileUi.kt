@@ -167,6 +167,7 @@ fun MobileLiveScreen(vm: LiveViewModel, onOpenPlayer: () -> Unit) {
 
 @Composable
 private fun ChannelCard(vm: LiveViewModel, ch: Channel, timeFmt: SimpleDateFormat, onClick: () -> Unit, onLongClick: () -> Unit) {
+    GuideOnDemand(vm, ch)
     val (now, _) = vm.nowNext(ch)
     val shape = RoundedCornerShape(22.dp)
     Row(
@@ -357,7 +358,7 @@ private fun MobileLiveSearch(vm: LiveViewModel, initial: String, onPick: (Channe
                 item { PillChip("Clear", false) { prefs.clearRecentSearches("live"); recents = emptyList() } }
             }
         }
-        items(chans) { ch -> ListRow(title = vm.nameOf(ch), subtitle = vm.nowNext(ch).first?.title ?: ch.group, onClick = { pick(ch) }) }
+        items(chans) { ch -> GuideOnDemand(vm, ch); ListRow(title = vm.nameOf(ch), subtitle = vm.nowNext(ch).first?.title ?: ch.group, onClick = { pick(ch) }) }
         items(progs) { h ->
             val onNow = h.programme.start <= System.currentTimeMillis()
             ListRow(title = h.programme.title, subtitle = (if (onNow) "On now" else fmt.format(java.util.Date(h.programme.start))) + " · " + vm.nameOf(h.channel),
