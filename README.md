@@ -159,6 +159,12 @@ Wi-Fi is the problem. FSR 1 upscaling on the GPU, and the Shield's AI upscaler o
 The channel list refreshes itself quietly at the top of every hour (1:00, 2:00...), so event channels that rename
 themselves through the day ("NFL 04: Chiefs vs Bills") always show the current game, without interrupting what's playing.
 
+The Guide's info panel shows what you stop on like a streaming app does: a widescreen backdrop, the show's title
+logo, its IMDb rating, age rating and genres. Guide titles are cleaned first ("NEW: The Bear - S02E07 (HD)" becomes
+"The Bear"), then found on TMDB with your free key (Settings > Services) or on Cinemeta without one; the IMDb rating
+comes from Cinemeta. Answers are saved on the device (a week, misses a day), and sports and news are skipped. The
+channel banner shows the rating too.
+
 Live TV opens at once: the channel list and guide are kept from last time, your last channel starts playing right
 away, and changes are checked in the background. Only the first load (and Force Update) reads the whole playlist.
 With an Xtream Codes login, things are asked for when you look at them: opening a category refreshes just that

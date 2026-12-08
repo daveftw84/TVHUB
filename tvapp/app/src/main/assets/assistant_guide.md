@@ -55,6 +55,10 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
 ## Live TV
 - Sources: Settings > Manage > Playlists. Xtream Codes (server, username, password) or M3U link/file. The provider's
   guide is used automatically for Xtream Codes; an XMLTV link can be set for M3U.
+- Guide info panel (top of the Guide) and the channel banner: for films and shows, the IMDb rating, age rating,
+  genres, and on TV a backdrop and title logo. Looked up after a short pause on a programme: TMDB with the user's key
+  (Settings > Services), else Cinemeta (no key); IMDb rating from Cinemeta. Saved on the device for a week (misses a
+  day). Sports, news and "vs" matchups aren't looked up.
 - Live TV starts from the channel list and guide saved last time (the last channel plays at once) and checks for
   changes in the background; only the first load and Force Update (Settings > Manage > Playlists) read everything.
   The guide is downloaded again when it's over 4 hours old. With Xtream Codes, opening a category refreshes that

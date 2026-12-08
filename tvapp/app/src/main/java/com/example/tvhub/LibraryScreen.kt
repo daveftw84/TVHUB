@@ -1842,7 +1842,7 @@ private fun OutlineTag(text: String) {
 
 /** A score with its source's mark: IMDb's yellow tag, a tomato for critics, popcorn for the audience, TMDB's teal tag. */
 @Composable
-private fun RatingBadge(r: PlexRating) {
+fun RatingBadge(r: PlexRating) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         when (r.source) {
             "imdb" -> Text("IMDb", color = Color.Black, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium,

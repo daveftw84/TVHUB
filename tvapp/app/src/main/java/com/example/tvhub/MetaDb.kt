@@ -41,6 +41,11 @@ object MetaDb {
         return try { fetch().also { write(key, it) } } catch (e: Exception) { hit?.first ?: throw e }
     }
 
+    /** The saved answer for [key] and when it was saved, without fetching. */
+    fun peek(key: String): Pair<String, Long>? = read(key)
+    /** Saves an answer now. */
+    fun put(key: String, value: String) = write(key, value)
+
     /** Always asks the service (for your own lists, which change), keeps the answer for when it can't be reached. */
     fun fallback(key: String, fetch: () -> String): String = cached(key, 0L, fetch)
 

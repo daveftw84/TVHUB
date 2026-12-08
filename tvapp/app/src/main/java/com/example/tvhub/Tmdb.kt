@@ -18,10 +18,10 @@ object Tmdb {
     val configured: Boolean get() = Opt.str(KEY, "").isNotBlank()
 
     /** The artwork language: the app's (Spanish) or the language mode's, else English. */
-    private fun lang(): String = LangMode.storyLang ?: "en"
+    fun lang(): String = LangMode.storyLang ?: "en"
 
     /** Accepts either kind of TMDB key: the short "API key" or the long "API Read Access Token". */
-    private fun get(path: String): JSONObject {
+    fun get(path: String): JSONObject {
         val key = Opt.str(KEY, "").trim()
         val token = key.length > 60
         val url = "https://api.themoviedb.org/3$path" + if (token) "" else (if ('?' in path) "&" else "?") + "api_key=$key"

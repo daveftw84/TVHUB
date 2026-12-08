@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -149,6 +150,19 @@ private fun InfoBanner(vm: LiveViewModel, ch: Channel, number: Int) {
                 Spacer(Modifier.height(6.dp))
                 Text(now?.title ?: "No information", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (now != null) {
+                    // IMDb rating, age rating and genres for films and shows (GuideMeta, saved on the device).
+                    val info by produceState<GuideMeta.Info?>(null, now.title, now.start) {
+                        value = null
+                        if (!GuideMeta.skip(now)) { delay(300); value = runCatching { GuideMeta.lookup(now) }.getOrNull() }
+                    }
+                    info?.takeIf { it.rating != null || it.certification != null }?.let { i ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
+                            i.rating?.let { RatingBadge(PlexRating("imdb", it)) }
+                            i.certification?.let { Text(it, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.border(1.dp, Color(0xAAFFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) }
+                            i.genres.take(3).joinToString(", ").ifEmpty { null }?.let { Text(it, color = Color(0xFFCCCCCC), fontSize = 14.sp) }
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                         Text("${clock(now.start)} – ${clock(now.end)}", color = Color(0xFFCCCCCC), fontSize = 15.sp)
                         Spacer(Modifier.width(12.dp))
