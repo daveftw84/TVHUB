@@ -174,6 +174,7 @@ function renderPills() {
   const pill = (go, t) => `<button class="pill ${here === go ? "on" : ""}" data-go="${go}">${esc(t)}</button>`;
   $("#pills").innerHTML = (server ? [pill("#home", "Home")].concat(libraries.map(l => pill("#lib/" + l.key, l.title))) : [])
     .concat(hub ? hub.live.map(p => pill("#live/" + p.id, hub.live.length > 1 ? "📺 " + p.name : "📺 Live TV")) : [])
+    .concat(server || hub ? [pill("#discover", "🔥 Discover")] : [])
     .concat(hub && hub.requests ? [pill("#request", "➕ Request")] : []).join("");
 }
 
@@ -312,6 +313,8 @@ function route() {
   if (h === "#search") return done(search());
   if (h.startsWith("#live/")) return done(liveTv(decodeURIComponent(h.slice(6))));
   if (h === "#request" && hub) return done(requestPage());
+  if (h === "#discover") return done(discoverHome());
+  if (h.startsWith("#discover/")) return done(discoverList(h.slice(10)));
   if (!server) return;
   return done(home());
 }

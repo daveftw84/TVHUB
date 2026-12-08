@@ -30,6 +30,7 @@ object WebHost {
     var channels: () -> List<Channel> = { emptyList() }
     lateinit var app: Context
 
+    private val TMDB_OK = Regex("^/(trending|discover|movie|tv)/[a-z0-9_/]+$")
     private val PLEX_OK = Regex("^/(library|hubs|photo|video/:/transcode|:/timeline|:/scrobble|:/unscrobble|identity|search)")
     private val secret: String get() = Opt.str("web_app_secret", "").ifEmpty {
         val b = ByteArray(24).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
@@ -86,7 +87,7 @@ object WebHost {
             "config" -> {
                 val chs = channels()
                 json(out, JSONObject().put("hub", true).put("host", "tv").put("name", CastHub.deviceName).put("pin", !authed(headers))
-                    .put("plex", plex() != null).put("requests", false).put("party", OnlineRooms.server(app))
+                    .put("plex", plex() != null).put("requests", false).put("tmdb", Tmdb.configured).put("party", OnlineRooms.server(app))
                     .put("live", JSONArray().apply { if (chs.isNotEmpty()) put(JSONObject().put("id", "tv").put("name", "Live TV").put("count", chs.size)) }))
                 return true
             }
@@ -104,6 +105,14 @@ object WebHost {
                 channels().forEachIndexed { n, c -> put(JSONObject().put("n", n).put("name", c.name).put("group", c.group).put("logo", c.logo ?: "").put("kind", kindOf(c.url))) }
             })
             "ch" -> { val c = channels().getOrNull(parts.getOrNull(2)?.toIntOrNull() ?: -1); if (c == null) err(out, "404 Not Found", "No such channel") else pipe(c.url, headers, out) }
+            // Discover lists (trending, top rated, by streaming service) with this device's TMDB key; the key stays here.
+            "tmdb" -> {
+                val sub = "/" + parts.drop(1).joinToString("/")
+                if (!Tmdb.configured) err(out, "404 Not Found", "No TMDB key on this device")
+                else if (!TMDB_OK.containsMatchIn(sub)) err(out, "403 Forbidden", "No")
+                else runCatching { Tmdb.get(sub + (if (rawQuery.isNotEmpty()) "?$rawQuery" else ""), 6 * 3_600_000L) }
+                    .onSuccess { json(out, it) }.onFailure { err(out, "502 Bad Gateway", it.message ?: "TMDB didn't answer") }
+            }
             "seg" -> { val u = query["u"].orEmpty(); if (sign(u) != query["s"]) err(out, "403 Forbidden", "No") else pipe(u, headers, out) }
             else -> err(out, "404 Not Found", "Not found")
         }

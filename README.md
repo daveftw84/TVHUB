@@ -429,6 +429,12 @@ can watch in a browser** at `http://<device>/app` (a QR code is shown):
 - **Your passwords stay home**: the Plex token never leaves the host; streams pass through it. An optional PIN
   keeps it to your household.
 - **Live TV in any browser**, with channels re-packaged so browsers can play them.
+- **🔥 Discover**: trending and top rated movies and shows, overall and on Netflix, Disney+, Max, Prime Video, Hulu,
+  Apple TV+, Peacock, Paramount+ and Crunchyroll (TMDB, your country), each marked **On Plex · Spanish**, **On Plex ·
+  no Spanish** or **Not on Plex** (the audio language is your choice). Filter to what's missing, open what you have,
+  request through the PC's Radarr/Sonarr, or copy your request bot's command (e.g. `/movie category:Spanish
+  name:tmdb:155`, editable) and open its channel. A TV host uses its own TMDB key; otherwise paste one in Discover ›
+  Settings (kept in that browser).
 - The **server bundle** also has a web version for outside your home, where each viewer signs in with their own Plex.
 
 ## Binge like the big streaming apps

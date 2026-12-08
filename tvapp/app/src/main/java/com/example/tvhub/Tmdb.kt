@@ -21,12 +21,12 @@ object Tmdb {
     fun lang(): String = LangMode.storyLang ?: "en"
 
     /** Accepts either kind of TMDB key: the short "API key" or the long "API Read Access Token". */
-    fun get(path: String): JSONObject {
+    fun get(path: String, ttlMs: Long? = null): JSONObject {
         val key = Opt.str(KEY, "").trim()
         val token = key.length > 60
         val url = "https://api.themoviedb.org/3$path" + if (token) "" else (if ('?' in path) "&" else "?") + "api_key=$key"
         // IMDb → TMDB number lookups never change: kept for good. Pictures: a week.
-        val ttl = if (path.startsWith("/find/")) 3650L * 86_400_000L else 7 * 86_400_000L
+        val ttl = ttlMs ?: if (path.startsWith("/find/")) 3650L * 86_400_000L else 7 * 86_400_000L
         val text = MetaDb.cached("tmdb:$path", ttl) {
             val req = okhttp3.Request.Builder().url(url).header("User-Agent", "TVHub")
             if (token) req.header("Authorization", "Bearer $key")

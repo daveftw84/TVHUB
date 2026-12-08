@@ -426,6 +426,13 @@ everything to that brand. Leaving needs the exit PIN. Parents can see what kids 
 - TV Hub for Windows › Web app, or on a TV/phone Settings > Network > Web app: anyone on the Wi-Fi opens
   http://<device>/app (QR shown) in a browser and watches without signing in, using that device's Plex and live TV
   (and requests, from the PC). Optional PIN. The Plex token stays on the hosting device; streams pass through it.
+- Web app 🔥 Discover tab: trending / top rated / now playing / airing / coming soon lists, and trending and top rated
+  per streaming service (TMDB, country set in Discover › Settings). Each title is searched on the Plex server and marked
+  "On Plex · Spanish", "On Plex · no Spanish" or "Not on Plex" (audio language selectable; shows check their first
+  episode). Filters: Not on Plex, No Spanish, Missing or no Spanish. A title's sheet: Open on Plex, Request (PC hub with
+  Radarr/Sonarr), Copy request command (a request bot's slash command, templates with {tmdb} {title} {year}; it can't
+  send to Discord itself, you paste it) and Open request channel (link set in Discover settings). TMDB: the TV host's
+  key, or one pasted in Discover › Settings; settings stay in that browser.
 - TV Hub for Windows can run as a Windows service (Settings › Run as a Windows service): the hub starts with the PC
   before anyone signs in and restarts by itself; starting Steam games still needs the user signed in with TV Hub in the tray.
 

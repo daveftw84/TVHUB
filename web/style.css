@@ -36,4 +36,13 @@ input[type=search]{width:min(640px,92vw);font:inherit;padding:14px 16px;border-r
 #closePlayer{position:absolute;top:14px;right:14px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:10px;z-index:30}
 @media (max-width:600px){.brand{font-size:0}.brand .logo{font-size:14px}}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;padding:6px max(16px,4vw)}
+.dtile{border:0;border-radius:14px;padding:16px;text-align:left;background:linear-gradient(135deg,#232a48,#1a1f36);display:flex;flex-direction:column;gap:4px}
+.dtile b{font-size:16px}.dtile span{color:var(--dim);font-size:13px}
+.dstate{margin-top:4px;min-height:22px}
+.dbadge{display:inline-block;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;background:#ffffff1f;color:var(--dim)}
+.dbadge.ok{background:#1f8a4c;color:#fff}.dbadge.warn{background:#b7791f;color:#fff}.dbadge.miss{background:#ffffff26;color:#fff}.dbadge.soon{background:#3d7bff55;color:#fff}
+.dsheet{position:fixed;inset:0;z-index:25;background:#000a;display:grid;place-items:end center;padding:16px}
+.dbox{width:min(640px,100%);background:var(--card);border-radius:18px;padding:20px;max-height:90vh;overflow:auto}
+.dcmd,.dinput{width:100%;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #334;background:#0b1020;color:var(--text)}
 [hidden]{display:none !important}
