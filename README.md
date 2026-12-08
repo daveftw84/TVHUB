@@ -180,6 +180,9 @@ My Channels appear in Live TV and the Guide, and every show, collection, genre, 
   updated or watched titles) at each start. While TV Hub is open it listens to Plex's live notifications, so new
   titles, removed ones and Continue Watching (from any device) update within seconds. Saved privately on the device
   and deleted when you sign out of Plex.
+- **One ID for every list**: Trakt, IMDb, Cinemeta and TVDB titles are matched to Plex by IMDb, TMDB or TVDB
+  number; IMDb-only titles get their other numbers once from a permanent on-device ID crosswalk. **Play** on a show
+  starts the episode you're partway through, else the next unwatched one.
 - **Detail pages**: resume, trailers, seasons, cast, ratings, links to IMDb/TVDB/TMDB/Trakt, *On Live TV*, Watch
   Together, Download (or "download every episode, new ones too"), rate, add to lists.
 - **My Channels**: build your own TV channels from Plex libraries, genres, studios/networks, collections, a language,

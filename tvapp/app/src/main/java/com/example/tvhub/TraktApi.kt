@@ -80,6 +80,17 @@ object TraktApi {
         return TraktId(obj.optString("title"), id("imdb"), id("tmdb"), id("tvdb"), isShow)
     }
 
+    /**
+     * The ID crosswalk: an IMDb number (from IMDb lists, Cinemeta, ...) to the title's TMDB and TVDB numbers and
+     * whether it's a show. IDs never change, so each answer is kept on the device for good (one lookup per title, ever).
+     */
+    fun idsForImdb(clientId: String, imdb: String): TraktId? {
+        val a = JSONArray(MetaDb.cached("ids:imdb:$imdb", 3650L * 86_400_000L) { text(call(clientId, "/search/imdb/$imdb?type=movie,show")) })
+        val el = a.optJSONObject(0) ?: return null
+        val show = el.optString("type") == "show"
+        return idsOf(el.optJSONObject(if (show) "show" else "movie") ?: return null, show)
+    }
+
     /** Pulls the movie or show out of any Trakt list item (wrapped or plain). */
     private fun parseItems(arr: JSONArray, kindHint: String?): List<Pair<JSONObject, TraktId>> {
         val out = ArrayList<Pair<JSONObject, TraktId>>()

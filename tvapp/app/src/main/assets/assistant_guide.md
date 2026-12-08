@@ -83,6 +83,10 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   The list keeps only light fields (title, year, poster path, rating, watched counts, IMDb/TMDB/TVDB IDs) and is read
   in pages of 1,000 without file, cast or summary details, so even an 80,000+ title library is a few MB. Library
   browsing never uses it: those grids load 60 at a time from the server, sorted and filtered by the server (A-Z too).
+- Matching any list to Plex (Trakt, IMDb lists, Cinemeta, TVDB): by IMDb, TMDB or TVDB number. Titles that arrive
+  with only an IMDb number get their TMDB / TVDB numbers from an ID crosswalk (Trakt's ID search) kept on the device
+  for good, so each title is looked up once ever. Play on a show starts the episode in progress, else the next
+  unwatched one (all watched: the show's page).
 - Detail page: play/resume, trailer, seasons, cast, IMDb/TVDB/TMDB/Trakt links, On Live TV, Watch Together,
   Download, "Download every episode, new ones too" (favorite shows: new episodes download by themselves every 6 hours
   while TV Hub runs), Trakt actions (rate, lists, watched).

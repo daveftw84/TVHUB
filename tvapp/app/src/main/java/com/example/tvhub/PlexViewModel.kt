@@ -551,7 +551,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         for (service in listOf("Netflix", "Hulu", "Prime Video", "Disney+")) {
             val list = io { TraktApi.publicList(key, "shows", "trending", 30, 1, network = service) }.getOrNull().orEmpty()
                 .ifEmpty { io { TraktApi.publicList(key, "shows", "popular", 30, 1, network = service) }.getOrNull().orEmpty() }
-            val have = io { index.matchEach(list.map { it.id }) }.getOrNull() ?: list.map { null }
+            val have = io { matchAll(list.map { it.id }) }.getOrNull() ?: list.map { null }
             val cards = list.mapIndexed { i, t -> HubTitle(t.id.title, service, have.getOrNull(i)?.let { poster(it) } ?: t.poster, have.getOrNull(i), 0f, t.overview, traktId = t.id, facts = t.facts) }
                 .filter { it.poster != null }
             if (cards.size >= 4) { out += service to cards; hubServices = out.toList() }
@@ -589,7 +589,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadTrendingRows(key: String) {
         for (kind in listOf("movies", "shows")) {
             val list = io { TraktApi.trending(key, kind, 40) }.getOrNull().orEmpty()
-            val have = io { index.matchEach(list.map { it.id }) }.getOrNull() ?: list.map { null }
+            val have = io { matchAll(list.map { it.id }) }.getOrNull() ?: list.map { null }
             val cards = list.mapIndexed { i, t ->
                 val item = have.getOrNull(i)
                 HubTitle(t.id.title, t.year.takeIf { it > 0 }?.toString().orEmpty(), item?.let { poster(it) } ?: t.poster, item, 0f, t.overview, traktId = t.id, facts = t.facts)
@@ -688,7 +688,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     if (row.years == "trakt") syncAutoToTrakt(row.name, items)
                     continue
                 }
-                val matches = io { index.matchEach(entries.map { it.id }) }.getOrNull() ?: entries.map { null }
+                val matches = io { matchAll(entries.map { it.id }) }.getOrNull() ?: entries.map { null }
                 val cards = entries.zip(matches).map { (e, item) ->
                     HubTitle(e.title, e.subtitle, item?.let { poster(it) } ?: e.poster, item, 0f, e.overview, traktId = e.id)
                 }.sortedByDescending { it.item != null }   // what you can play first
@@ -889,14 +889,14 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun loadEpisodeRows(key: String, token: String) {
         val fresh = io { TraktApi.newEpisodes(key, token, 10) }.getOrNull().orEmpty()
-        val freshShows = io { index.matchEach(fresh.map { it.id }) }.getOrNull() ?: fresh.map { null }
+        val freshShows = io { matchAll(fresh.map { it.id }) }.getOrNull() ?: fresh.map { null }
         hubNewEpisodes = fresh.mapIndexed { i, e ->
             val ep = episodeOnPlex(freshShows.getOrNull(i), e.season, e.episode)
             HubTitle(e.title, if (ep != null) "New · S${e.season} E${e.episode}" else "S${e.season} E${e.episode} · not on Plex yet",
                 e.poster ?: freshShows.getOrNull(i)?.let { poster(it) }, ep ?: freshShows.getOrNull(i), 0f, e.overview, resume = ep != null, traktId = e.id)
         }.sortedByDescending { it.resume }   // ready to watch first
         val soon = io { TraktApi.upcomingEpisodes(key, token, 30) }.getOrNull().orEmpty()
-        val soonShows = io { index.matchEach(soon.map { it.id }) }.getOrNull() ?: soon.map { null }
+        val soonShows = io { matchAll(soon.map { it.id }) }.getOrNull() ?: soon.map { null }
         hubUpcoming = soon.mapIndexed { i, e ->
             HubTitle(e.title, "${e.badge ?: ""} · S${e.season} E${e.episode}", e.poster ?: soonShows.getOrNull(i)?.let { poster(it) },
                 soonShows.getOrNull(i), 0f, e.overview, traktId = e.id)
@@ -905,7 +905,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun loadComingSoon(key: String, token: String?) {
         val movies = io { TraktApi.comingSoon(key, token) }.getOrNull().orEmpty().take(40)
-        val have = io { index.matchEach(movies.map { it.id }) }.getOrNull() ?: movies.map { null }
+        val have = io { matchAll(movies.map { it.id }) }.getOrNull() ?: movies.map { null }
         hubComingSoon = movies.mapIndexed { i, e ->
             HubTitle(e.title, e.subtitle.substringBefore(" · "), e.poster ?: have.getOrNull(i)?.let { poster(it) }, have.getOrNull(i), 0f, e.overview, traktId = e.id, facts = e.facts)
         }
@@ -1198,7 +1198,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Trakt's paused movies and episodes, matched to the exact Plex movie or episode. */
     private suspend fun matchPlayback(list: List<TraktApi.Playback>): List<HubTitle> {
-        val matches = io { index.matchEach(list.map { it.id }) }.getOrNull() ?: list.map { null }
+        val matches = io { matchAll(list.map { it.id }) }.getOrNull() ?: list.map { null }
         val s = server
         return list.mapIndexed { i, p ->
             var item = matches.getOrNull(i)
@@ -1238,9 +1238,23 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             when {
                 full == null -> notice = "Couldn't load that title from Plex."
                 full.playable -> play(if (full.viewOffset == 0L && item.viewOffset > 0) full.copy(viewOffset = item.viewOffset) else full)
+                // A show: the episode you're partway through, else the next unwatched one (its page when all are watched).
+                full.type == "show" || full.type == "season" -> {
+                    val ep = nextToWatch(full.ratingKey ?: rk)
+                    if (ep != null) resume(ep) else openDetail(full)
+                }
                 else -> openDetail(full)
             }
         }
+    }
+
+    /** A show's (or season's) episode to play now: one in progress, else the first unwatched after the last watched one. */
+    suspend fun nextToWatch(showOrSeason: String): PlexItem? {
+        val s = server ?: return null
+        val leaves = io { PlexApi.page(s, clientId, "/library/metadata/$showOrSeason/allLeaves", 0, 3000).items }.getOrNull().orEmpty()
+        leaves.firstOrNull { it.viewOffset > 0 && it.viewCount == 0 }?.let { return it }
+        val lastWatched = leaves.indexOfLast { it.viewCount > 0 }
+        return leaves.drop(lastWatched + 1).firstOrNull() ?: leaves.firstOrNull { it.viewCount == 0 }
     }
 
     fun goHome() {
@@ -2436,7 +2450,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
      * TMDB / TVDB number, or by the same name and year. Answers are remembered while the app runs.
      */
     suspend fun findOnServer(title: String, year: Int, id: TraktId?): PlexItem? {
-        id?.let { t -> io { index.matchEach(listOf(t)).firstOrNull() }.getOrNull() }?.let { return it }
+        id?.let { t -> io { matchAll(listOf(t)).firstOrNull() }.getOrNull() }?.let { return it }
         val s = server ?: return null
         val key = listOf(id?.imdb, id?.tmdb, title.lowercase(), year.toString(), id?.isShow?.toString()).joinToString("|")
         synchronized(serverMatches) { if (key in serverMatches) return serverMatches[key] }
@@ -2470,10 +2484,31 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     }
     private val serverMatches = HashMap<String, PlexItem?>()
 
+    /**
+     * Matches titles from any list (Trakt, IMDb, Cinemeta, TVDB) to the saved Plex list by IMDb, TMDB or TVDB
+     * number. Titles that came with only an IMDb number and didn't match get their other numbers from the ID
+     * crosswalk (kept for good), then are tried again: a show Plex knows by its TVDB number still matches.
+     * Blocking: call it off the main thread.
+     */
+    private fun matchAll(ids: List<TraktId>): List<PlexItem?> {
+        val first = index.matchEach(ids)
+        val key = traktKey()
+        val gaps = ids.indices.filter { i -> first[i] == null && ids[i].imdb != null && ids[i].tmdb == null && ids[i].tvdb == null }.take(60)
+        if (gaps.isEmpty()) return first
+        val filled = gaps.mapNotNull { i ->
+            runCatching { TraktApi.idsForImdb(key, ids[i].imdb!!) }.getOrNull()?.let { full -> i to ids[i].copy(tmdb = full.tmdb, tvdb = full.tvdb, isShow = full.isShow) }
+        }
+        if (filled.isEmpty()) return first
+        val again = index.matchEach(filled.map { it.second })
+        val out = first.toMutableList()
+        filled.forEachIndexed { j, (i, _) -> again[j]?.let { out[i] = it } }
+        return out
+    }
+
     /** For custom channels: Trakt titles that are on this Plex server. */
-    fun onPlex(ids: List<TraktId>): List<PlexItem> = index.matchExternal(ids)
+    fun onPlex(ids: List<TraktId>): List<PlexItem> = matchAll(ids).filterNotNull().distinctBy { it.ratingKey }
     /** One answer per id (null = not in your library). */
-    fun onPlexEach(ids: List<TraktId>): List<PlexItem?> = index.matchEach(ids)
+    fun onPlexEach(ids: List<TraktId>): List<PlexItem?> = matchAll(ids)
 
     /** For custom channels: a Plex listing (blocking, up to [max] items). */
     fun listing(path: String, max: Int = 500): List<PlexItem> {
@@ -2676,7 +2711,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             if (list == null) {
                 notice = r.exceptionOrNull()?.message?.let { if (it.startsWith("Sign in") || it.startsWith("Add your")) it else "Couldn't load from Trakt: $it" }
             } else {
-                val matches = io { index.matchEach(list.map { it.id }) }.getOrNull() ?: list.map { null }
+                val matches = io { matchAll(list.map { it.id }) }.getOrNull() ?: list.map { null }
                 // Everything is shown; what's on your Plex server is marked and opens there (like Umbrella's library links).
                 traktEntries = list.zip(matches).filter { !traktOnlyPlex || it.second != null }
                     .distinctBy { (it.second?.ratingKey ?: it.first.id.imdb ?: it.first.title) + it.first.subtitle }
