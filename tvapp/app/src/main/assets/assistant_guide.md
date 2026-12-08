@@ -55,6 +55,12 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
 ## Live TV
 - Sources: Settings > Manage > Playlists. Xtream Codes (server, username, password) or M3U link/file. The provider's
   guide is used automatically for Xtream Codes; an XMLTV link can be set for M3U.
+- Typing on a phone instead of the remote (TV only): Settings > Manage > Playlists shows a QR code, an address and a
+  4-digit code. The phone page has Xtream Codes (server, username, password) or M3U link, plus optional name, guide
+  link and Trakt Client ID. The TV checks the Xtream login before saving (a wrong password shows on the phone), then
+  switches to it. Sending the same server and username again updates that playlist instead of adding a copy.
+- Plex Skip intro / Skip credits: uses Plex's markers; files without them use chapters named Intro / Credits. On a TV
+  the button takes focus when it appears, so one press of OK skips.
 - Guide info panel (top of the Guide) and the channel banner: for films and shows, the IMDb rating, age rating,
   genres, and on TV a backdrop and title logo. Looked up after a short pause on a programme: TMDB with the user's key
   (Settings > Services), else Cinemeta (no key); IMDb rating from Cinemeta. Saved on the device for a week (misses a

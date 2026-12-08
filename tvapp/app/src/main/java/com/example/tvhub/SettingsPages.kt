@@ -198,13 +198,23 @@ private fun PhoneSetup(live: LiveViewModel) {
     val ctx = LocalContext.current
     var address by remember { mutableStateOf<String?>(null) }
     val server = remember {
-        SetupServer { p, e, tk ->
+        SetupServer { f ->
             Handler(Looper.getMainLooper()).post {
-                if (p.isNotEmpty()) {
-                    Playlists.upsert(ctx, Playlist(Playlists.newId(), "Playlist from phone", "m3u", url = p, epgCustom = e))
-                    live.reload()
+                val p = when (f.type) {
+                    "xc" -> Playlist(Playlists.newId(), f.name.ifEmpty { f.user }, "xc", server = f.server, user = f.user, pass = f.pass, epgCustom = f.epg)
+                    "m3u" -> Playlist(Playlists.newId(), f.name.ifEmpty { "Playlist from phone" }, "m3u", url = f.playlist, epgCustom = f.epg)
+                    else -> null
                 }
-                if (tk.isNotEmpty()) AppPrefs(ctx).traktClientId = tk
+                if (p != null) {
+                    // The same login again replaces the old one instead of adding a copy.
+                    val same = Playlists.all.firstOrNull { o -> o.type == p.type &&
+                        (if (p.type == "xc") XtreamApi.normalize(o.server) == p.server && o.user == p.user else o.url == p.url) }
+                    val saved = if (same != null) p.copy(id = same.id, name = if (f.name.isEmpty()) same.name else p.name) else p
+                    Playlists.upsert(ctx, saved)
+                    live.usePlaylist(saved.id)
+                    Toast.makeText(ctx, Ui.tr("Playlist saved from your phone. Loading…"), Toast.LENGTH_LONG).show()
+                }
+                if (f.trakt.isNotEmpty()) AppPrefs(ctx).traktClientId = f.trakt
             }
         }
     }
@@ -214,14 +224,14 @@ private fun PhoneSetup(live: LiveViewModel) {
         val ip = withContext(Dispatchers.IO) { SetupServer.localIp() }
         address = if (port > 0 && ip != null) "http://$ip:$port" else null
     }
-    SettingsHeader("Easier: add a playlist from your phone")
+    SettingsHeader("Easier: add your Xtream Codes login or playlist from your phone")
     address?.let { a ->
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(remember(a) { SetupServer.qr(a) }, contentDescription = null, modifier = Modifier.size(180.dp))
             Column {
                 Text(a)
                 Text("Code: ${server.code}", style = MaterialTheme.typography.titleLarge)
-                Text("Scan it or open the address on a device on your Wi-Fi, then enter the code.", style = MaterialTheme.typography.bodySmall)
+                Text("Scan it or open the address on a device on your Wi-Fi. Type your Xtream Codes server, username and password (or an M3U link), then the code.", style = MaterialTheme.typography.bodySmall)
             }
         }
     } ?: Text("Starting…")

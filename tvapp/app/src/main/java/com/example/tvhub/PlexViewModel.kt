@@ -2331,7 +2331,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Lists leave out subtitle files, intro markers and the library; fetch the full item first.
         viewModelScope.launch {
-            val full = io { PlexApi.page(s, clientId, "/library/metadata/$rk?includeMarkers=1", 0, 1).items.firstOrNull() }.getOrNull()
+            val full = io { PlexApi.page(s, clientId, "/library/metadata/$rk?includeMarkers=1&includeChapters=1", 0, 1).items.firstOrNull() }.getOrNull()
             if (ExternalPlayer.on) {
                 val it = if (full?.playable == true) full else item
                 streamUrl(it)?.let { u ->

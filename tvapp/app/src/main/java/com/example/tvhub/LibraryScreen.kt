@@ -1677,13 +1677,16 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
         if (cornerPicker) CornerPickerDialog { cornerPicker = false }
         skipFor?.let { m ->
             if (!Pip.active && post == null) {
+                // On a TV the button takes focus when it appears, so one press of OK skips.
+                val skipFocus = remember { FocusRequester() }
+                LaunchedEffect(m.start) { runCatching { skipFocus.requestFocus() } }
                 androidx.compose.material3.Button(
                     onClick = {
                         val n = nextUp
                         if (m.type == "credits" && n != null) vm.playNow(n) else player.seekTo(m.end)
                         skipFor = null
                     },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 90.dp, end = 24.dp).focusRing(ButtonShape),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 90.dp, end = 24.dp).focusRequester(skipFocus).focusRing(ButtonShape),
                 ) { Text(if (m.type == "credits") (if (nextUp != null) "Next episode ▶" else "Skip credits") else "Skip intro") }
             }
         }

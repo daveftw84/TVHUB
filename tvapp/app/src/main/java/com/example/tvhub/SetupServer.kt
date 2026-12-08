@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
- * Tiny web server so you can type your URLs on a phone instead of the TV remote.
+ * Tiny web server so you can type your Xtream Codes login or URLs on a phone instead of the TV remote.
  *
  * - Only runs while the Settings screen is open.
  * - Only reachable on your local network.
@@ -29,8 +29,12 @@ import kotlin.concurrent.thread
  * - The page never shows your saved URLs (they often contain provider logins).
  */
 class SetupServer(
-    private val onSave: (playlist: String, epg: String, trakt: String) -> Unit,
+    private val onSave: (Setup) -> Unit,
 ) {
+    /** What the phone sent. type is "xc" (server, user, pass) or "m3u" (playlist); either may be empty when only Trakt is set. */
+    data class Setup(val type: String, val name: String, val server: String, val user: String, val pass: String,
+                     val playlist: String, val epg: String, val trakt: String)
+
     val code: String = (SecureRandom().nextInt(9000) + 1000).toString()
     private val failures = AtomicInteger(0)
     @Volatile private var server: ServerSocket? = null
@@ -110,9 +114,15 @@ class SetupServer(
                     else URLDecoder.decode(kv.substring(0, i), "UTF-8") to URLDecoder.decode(kv.substring(i + 1), "UTF-8")
                 }.toMap()
 
-                val playlist = form["playlist"].orEmpty().trim()
+                val xc = form["type"] == "xc"
+                val playlist = if (xc) "" else form["playlist"].orEmpty().trim()
+                val server = if (xc) form["server"].orEmpty().trim() else ""
+                val user = if (xc) form["user"].orEmpty().trim() else ""
+                val pass = if (xc) form["pass"].orEmpty() else ""
                 val epg = form["epg"].orEmpty().trim()
                 val trakt = form["trakt"].orEmpty().trim()
+                val name = form["name"].orEmpty().trim().take(60)
+                val hasXc = server.isNotEmpty() || user.isNotEmpty() || pass.isNotEmpty()
                 when {
                     failures.get() >= MAX_FAILURES ->
                         respond(out, "429 Too Many Requests", page("Too many wrong codes. Close and reopen Settings on the TV to get a new code."))
@@ -120,13 +130,25 @@ class SetupServer(
                         failures.incrementAndGet()
                         respond(out, "403 Forbidden", page("Wrong code. Go back and check the code on your TV."))
                     }
-                    playlist.isEmpty() && trakt.isEmpty() ->
-                        respond(out, "400 Bad Request", page("Enter a playlist URL or a Trakt Client ID."))
+                    playlist.isEmpty() && !hasXc && trakt.isEmpty() ->
+                        respond(out, "400 Bad Request", page("Enter your Xtream Codes login, a playlist URL or a Trakt Client ID."))
+                    hasXc && (server.isEmpty() || user.isEmpty() || pass.isEmpty()) ->
+                        respond(out, "400 Bad Request", page("Xtream Codes needs the server address, the username and the password."))
                     (playlist.isNotEmpty() && !playlist.startsWith("http")) || (epg.isNotEmpty() && !epg.startsWith("http")) ->
                         respond(out, "400 Bad Request", page("URLs must start with http:// or https://"))
                     else -> {
-                        onSave(playlist, epg, trakt)
-                        respond(out, "200 OK", page("Saved. You can close this page."))
+                        // Check the Xtream login first, so a typo shows up on the phone, not later on the TV.
+                        val problem = if (!hasXc) null else try {
+                            XtreamApi.login(XtreamApi.Account(server, user, pass)); null
+                        } catch (e: Exception) {
+                            e.message ?: "Couldn't reach the server."
+                        }
+                        if (problem != null) respond(out, "400 Bad Request", page("Not saved: $problem Go back to fix it."))
+                        else {
+                            onSave(Setup(if (hasXc) "xc" else if (playlist.isNotEmpty()) "m3u" else "", name,
+                                XtreamApi.normalize(server).takeIf { hasXc }.orEmpty(), user, pass, playlist, epg, trakt))
+                            respond(out, "200 OK", page("Saved. Your TV is loading it now. You can close this page."))
+                        }
                     }
                 }
             } else {
@@ -158,15 +180,38 @@ class SetupServer(
 
         private const val FORM = """<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TV Hub setup</title>
-<body style="font-family:sans-serif;padding:24px;max-width:520px;margin:auto">
+<style>
+body{font-family:sans-serif;padding:24px;max-width:520px;margin:auto}
+input{width:100%;padding:10px;font-size:16px;box-sizing:border-box}
+.pick label{display:inline-block;margin-right:18px;font-size:16px}.pick input{width:auto}
+.hint{color:#666;font-size:13px}
+</style>
+<body>
 <h2>TV Hub setup</h2>
-<form method="post" action="/save">
-<p><label>Playlist URL (M3U, leave empty to keep the current one)<br><input name="playlist" placeholder="http://..." style="width:100%;padding:10px;font-size:16px"></label></p>
-<p><label>Guide URL (XMLTV, optional)<br><input name="epg" placeholder="http://..." style="width:100%;padding:10px;font-size:16px"></label></p>
-<p><label>Trakt Client ID (optional)<br><input name="trakt" style="width:100%;padding:10px;font-size:16px"></label></p>
-<p><label>Code shown on your TV<br><input name="code" inputmode="numeric" style="width:100%;padding:10px;font-size:16px"></label></p>
+<form method="post" action="/save" autocomplete="off">
+<p class="pick"><label><input type="radio" name="type" value="xc" checked onclick="show()"> Xtream Codes</label>
+<label><input type="radio" name="type" value="m3u" onclick="show()"> M3U link</label></p>
+<div id="xc">
+<p><label>Server address<br><input name="server" placeholder="http://example.com:8080" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url"></label></p>
+<p><label>Username<br><input name="user" autocapitalize="off" autocorrect="off" spellcheck="false"></label></p>
+<p><label>Password<br><input name="pass" type="password" autocapitalize="off" autocorrect="off" spellcheck="false"></label></p>
+<p class="hint">The TV checks the login before saving. The guide comes from your provider automatically.</p>
+</div>
+<div id="m3u" style="display:none">
+<p><label>Playlist URL (M3U)<br><input name="playlist" placeholder="http://..." autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url"></label></p>
+</div>
+<p><label>Name (optional)<br><input name="name" placeholder="My provider"></label></p>
+<p><label>Guide URL (XMLTV, optional: only if you want a different guide)<br><input name="epg" placeholder="http://..." autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url"></label></p>
+<p><label>Trakt Client ID (optional)<br><input name="trakt" autocapitalize="off" autocorrect="off" spellcheck="false"></label></p>
+<p><label>Code shown on your TV<br><input name="code" inputmode="numeric"></label></p>
 <p><button style="padding:12px 24px;font-size:16px">Save</button></p>
-</form></body>"""
+<p class="hint">Leave the login and link empty to only set the Trakt Client ID. Your saved logins are never shown on this page.</p>
+</form>
+<script>
+function show(){var x=document.querySelector('input[name=type]:checked').value=='xc';
+document.getElementById('xc').style.display=x?'':'none';document.getElementById('m3u').style.display=x?'none':'';}
+show();
+</script></body>"""
 
         /** The TV's address on the local network, e.g. 192.168.1.20. */
         fun localIp(): String? = try {

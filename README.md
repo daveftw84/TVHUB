@@ -150,7 +150,7 @@ The same APK runs on phones and tablets with touch layouts, and it does things a
 
 ## Live TV
 
-Xtream Codes or M3U playlists with automatic guides. A full-screen player like a cable box (◀ opens the channel
+Xtream Codes or M3U playlists with automatic guides (on a TV, scan the QR code in Settings › Manage › Playlists and type your Xtream server, username and password on your phone; the TV checks the login before saving). A full-screen player like a cable box (◀ opens the channel
 list, OK shows info), a guide grid (shows you have on Plex are marked PLEX: catch-up plays your own copy, with no ads and
 no provider connection used; hold OK on what's on now to start it from the beginning), favourites, hidden and reordered groups, catch-up from the provider's archive,
 reminders, recordings (now, scheduled, or every airing of a series, with padding), multiview up to 9 screens,

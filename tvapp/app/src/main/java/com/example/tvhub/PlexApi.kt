@@ -444,8 +444,27 @@ object PlexApi {
                 (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map {
                     PlexMarker(it.optString("type"), it.optLong("startTimeOffset"), it.optLong("endTimeOffset"))
                 }
-            }.orEmpty(),
+            }.orEmpty().ifEmpty { chapterMarkers(o.optJSONArray("Chapter")) },
         )
+    }
+
+    private val introChapter = Regex("^(intro|opening|op|theme|opening credits)\\b", RegexOption.IGNORE_CASE)
+    private val creditsChapter = Regex("^(credits|end credits|ending|ed|outro|closing credits)\\b", RegexOption.IGNORE_CASE)
+
+    /** No Plex markers (no Plex Pass, or not analysed yet): use chapters named "Intro" / "Credits" in the file. */
+    private fun chapterMarkers(a: org.json.JSONArray?): List<PlexMarker> {
+        a ?: return emptyList()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { c ->
+            val tag = c.optString("tag").trim()
+            val start = c.optLong("startTimeOffset", -1); val end = c.optLong("endTimeOffset", -1)
+            val secs = (end - start) / 1000
+            when {
+                start < 0 || end <= start -> null
+                secs in 10..240 && introChapter.containsMatchIn(tag) -> PlexMarker("intro", start, end)
+                start > 300_000 && secs in 10..600 && creditsChapter.containsMatchIn(tag) -> PlexMarker("credits", start, end)
+                else -> null
+            }
+        }
     }
 
     /** Small, resized pictures via the server's photo transcoder (much lighter than the originals). */
@@ -493,7 +512,7 @@ object PlexApi {
 
     /** Full details: cast, genres, ratings, logo, markers. */
     fun details(s: PlexServer, clientId: String, ratingKey: String): PlexItem? =
-        page(s, clientId, "/library/metadata/$ratingKey?includeMarkers=1&includeExtras=1", 0, 1).items.firstOrNull()
+        page(s, clientId, "/library/metadata/$ratingKey?includeMarkers=1&includeChapters=1&includeExtras=1", 0, 1).items.firstOrNull()
 
     /** Trailers and extras. */
     fun extras(s: PlexServer, clientId: String, ratingKey: String): List<PlexItem> {
