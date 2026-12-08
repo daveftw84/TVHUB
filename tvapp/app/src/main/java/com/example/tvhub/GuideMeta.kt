@@ -78,6 +78,14 @@ object GuideMeta {
         return if (v == "{}") null else runCatching { fromJson(JSONObject(v)) }.getOrNull()?.also { synchronized(mem) { mem[q.key] = it } }?.rating
     }
 
+    /** Everything already saved for this programme, without asking anyone (blocking: reads the device's cache). */
+    fun cachedInfo(p: Programme): Info? {
+        val q = query(p) ?: return null
+        synchronized(mem) { if (q.key in mem) return mem[q.key] }
+        val v = MetaDb.peek(q.key)?.first ?: return null
+        return if (v == "{}") null else runCatching { fromJson(JSONObject(v)) }.getOrNull()?.also { synchronized(mem) { mem[q.key] = it } }
+    }
+
     /** Looks up programmes not saved yet, up to [max] (for the Top Rated On Now category). */
     suspend fun warm(programmes: List<Programme>, max: Int) {
         var n = 0

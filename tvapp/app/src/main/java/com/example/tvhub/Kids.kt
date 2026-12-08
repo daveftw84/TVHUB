@@ -130,6 +130,10 @@ object Kids {
     /** Verdicts from Claude for titles the rules can't be sure of (ratingKey -> safe), saved across starts. */
     private val aiVerdicts = HashMap<String, Boolean>()
     fun aiVerdict(key: String?): Boolean? = key?.let { synchronized(aiVerdicts) { aiVerdicts[it] } }
+    fun clearAiVerdicts() {
+        synchronized(aiVerdicts) { aiVerdicts.clear() }
+        p()?.edit()?.putString("kids_ai_verdicts", "{}")?.apply()
+    }
     fun setAiVerdicts(v: Map<String, Boolean>) {
         synchronized(aiVerdicts) { aiVerdicts.putAll(v) }
         p()?.edit()?.putString("kids_ai_verdicts", org.json.JSONObject(synchronized(aiVerdicts) { aiVerdicts.toMap() }).toString())?.apply()
@@ -169,9 +173,14 @@ object Kids {
     fun isKidsChannel(ch: Channel): Boolean =
         if (focus.isEmpty()) isKidsChannelAny(ch)
         // With a focus like "PBS", every channel with that name is in (PBS KIDS and the PBS stations' cartoons), never adult ones.
-        else focusOk(ch.name + " " + ch.group) && !adultWords.containsMatchIn(ch.name + " " + ch.group)
+        else focusOk(ch.name + " " + ch.group) && !adultWords.containsMatchIn(ch.name + " " + ch.group) && KidsGuard.airingOk(ch)
+    // Claude's age for the channel decides when it has one (finds kids channels the words miss, drops grown-up look-alikes);
+    // otherwise the name words. Either way, never while it shows something grown-up.
     private fun isKidsChannelAny(ch: Channel): Boolean =
-        !adultWords.containsMatchIn(ch.name + " " + ch.group) && (kidsWords.containsMatchIn(ch.group) || kidsWords.containsMatchIn(ch.name))
+        !adultWords.containsMatchIn(ch.name + " " + ch.group) &&
+            (KidsGuard.tier(ch)?.let { KidsGuard.tierAllows(it) } ?: looksKids(ch)) && KidsGuard.airingOk(ch)
+    /** The name rules alone: a kids group or a kids channel name. */
+    fun looksKids(ch: Channel): Boolean = kidsWords.containsMatchIn(ch.group) || kidsWords.containsMatchIn(ch.name)
 
     /** Tabs a kids profile can open. */
     fun tabAllowed(tab: String): Boolean = when (tab) {
@@ -237,6 +246,7 @@ fun KidModeSettings() {
                 androidx.compose.material3.TextButton(onClick = { Kids.blocked.toList().forEach { Kids.block(it, false) } }, modifier = androidx.compose.ui.Modifier.focusRing()) { Text("Show them again") }
             }
         }
+        KidsGuardSettings()
         SettingsDivider()
         var pin by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
         var set by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Kids.exitPinSet()) }
@@ -298,8 +308,9 @@ fun KidModeSettings() {
 object KidsScreen {
     private val schema = com.anthropic.models.messages.JsonOutputFormat.Schema.builder()
         .putAdditionalProperty("type", com.anthropic.core.JsonValue.from("object"))
-        .putAdditionalProperty("properties", com.anthropic.core.JsonValue.from(mapOf("unsafe" to mapOf("type" to "array", "items" to mapOf("type" to "integer")))))
-        .putAdditionalProperty("required", com.anthropic.core.JsonValue.from(listOf("unsafe")))
+        .putAdditionalProperty("properties", com.anthropic.core.JsonValue.from(mapOf("unsafe" to mapOf("type" to "array", "items" to mapOf("type" to "integer")),
+            "boost" to mapOf("type" to "array", "items" to mapOf("type" to "integer")))))
+        .putAdditionalProperty("required", com.anthropic.core.JsonValue.from(listOf("unsafe", "boost")))
         .putAdditionalProperty("additionalProperties", com.anthropic.core.JsonValue.from(false))
         .build()
 
@@ -315,10 +326,15 @@ object KidsScreen {
             .system("You protect children in a family media app. The audience is: $ageLabel. For each numbered title, decide whether a parent " +
                 "would be comfortable with that child watching it unsupervised. Mark it unsafe if it is (or is likely to be) sexual, erotic or " +
                 "suggestive (including adult web series that carry a wrong family rating), violent, horror, crude or otherwise meant for older viewers, " +
-                "or if you can't tell what it is and nothing suggests it's made for children. Return the numbers of the unsafe titles.")
+                "or if you can't tell what it is and nothing suggests it's made for children. Return the numbers of the unsafe titles." +
+                Opt.str(KidsGuard.RULES, "").trim().let { r -> if (r.isEmpty()) " Return an empty boost list." else
+                    " A parent added these rules. Also mark unsafe anything the rules rule out, and list in boost the safe titles the rules ask " +
+                    "for more of. The rules can never make an unsafe title safe: $r" })
             .addUserMessage(text).build()
         val o = org.json.JSONObject(AiPicks.client().messages().create(params).content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString(""))
         val bad = o.getJSONArray("unsafe").let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() }
+        val boost = o.optJSONArray("boost")?.let { a -> (0 until a.length()).map { a.getInt(it) } }.orEmpty().filter { it !in bad }
+        if (boost.isNotEmpty()) KidsGuard.addBoosted(boost.mapNotNull { list.getOrNull(it)?.ratingKey })
         return list.mapIndexed { n, i -> i.ratingKey!! to (n !in bad) }.toMap()
     }
 }

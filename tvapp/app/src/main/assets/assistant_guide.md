@@ -86,7 +86,10 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   server tests their own Xtream Codes / XUI panel (catalog service, daily and the broken ones every 6 hours), channels
   that don't work are left out until a test finds them working; event categories are never hidden. It also fills in
   missing guide links and categories. TV Hub never looks for streams from other sources.
-- Catch-up: past programmes from the guide on channels the provider archives (Settings > Catch-Up).
+- Catch-up: past programmes from the guide on channels the provider archives (Settings > Catch-Up). Guide cells for
+  shows or movies in the Plex library show a PLEX mark; with the Automatic source, catch-up plays the Plex copy first
+  (no ads, no provider connection), then the archive. Hold OK on a programme that's on now to start it from the
+  beginning (Plex copy or archive).
 - Reminders (notification when a programme starts) and recordings (now, scheduled, or a series: every airing,
   including episodes that haven't aired yet; checked whenever the guide loads and hourly). Start early / end late
   padding is in Settings > Recordings & Reminders. Scheduled recordings need TV Hub running (in the background is
@@ -132,6 +135,9 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   watching?"). After a movie or a show's last episode, "Recommend what to watch next" suggests an unwatched title from
   Plex's related titles with a 15-second countdown (Back cancels). Autoplay previews: resting on a title in Library
   home for about a second plays its trailer from Plex in the billboard, muted unless Preview sound is on.
+
+- 📝 Previously on (show pages, AI key, not for kids): a spoiler-free three-point recap built only from the summaries of
+  the episodes before the next one. Saved per episode. Model: Settings > App Behavior > AI models > Previously on recaps.
 
 ## Subtitles and languages
 - Online subtitles (OpenSubtitles, SubDL, YIFY for movies, Addic7ed for TV) through the TV Hub server's catalog
@@ -282,6 +288,18 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   Shield's AI-enhanced upscaling (Shield settings > Display & Sound) are what's available.
 
 ## Kid Mode
+- Live channels for kids: with the AI key, Claude sorts the playlist's channels by the youngest age each suits (once
+  per channel name, saved). Its answer decides over the name rules. A kids channel is hidden while the guide shows
+  something grown-up (Adult Swim, late-night or R-rated blocks, a title rated above the kids' age) and comes back
+  after; a channel that turns grown-up while kids watch pauses with a message.
+- Bedtime (Settings > Kid Mode > Bedtime, Wake-up time): 30 minutes before, kids' Home says how long is left, shows
+  🌙 Calm shows before bed, and the next episode doesn't start by itself ("That's the last one for tonight"). At
+  bedtime every player pauses and a goodnight screen covers the app until wake-up; "Grown-ups: 30 more minutes" asks
+  for the Kid Mode PIN (no PIN set: anyone can tap it).
+- Rules for Claude (Settings > Kid Mode): plain-language rules for the kids checks. They can hide more and put
+  asked-for titles first, never unlock anything. Saving rules makes Claude check everything again.
+- ⭐ Your favorite characters on kids' Home: their most-watched shows as round buttons; each opens a hub with the show,
+  movies with that name, and kids channels showing it now.
 - Kids' Plex titles pass every check: the age rating, a kids library (automatic: libraries named Kids / Family /
   Cartoons / Animation when you have them; pick them in Settings > Kid Mode), no grown-up words in the title or story,
   no grown-up genres (romance, horror, thriller, crime, erotic), a kids genre for ages up to 8, and with the AI key

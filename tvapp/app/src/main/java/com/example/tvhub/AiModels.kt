@@ -29,6 +29,7 @@ object AiModels {
         SPORTS("Sports channel matching", HAIKU, "medium", "Picks which channels carry a game"),
         PLAYLIST("Playlist categories", HAIKU, "low", "Sorts groups the rules couldn't place"),
         SUBTITLES("Subtitle translation", HAIKU, "low", "Only when no subtitle exists in your language"),
+        RECAP("Previously on recaps", HAIKU, "low", "Sums up only the episodes you've reached"),
         MENUS("Menu translation", HAIKU, "low", "Only for menu text not translated in the app yet");
 
         val key: String get() = "ai_model_" + name.lowercase()

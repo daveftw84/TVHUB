@@ -186,6 +186,14 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_library.db",
         writableDatabase.execSQL("DELETE FROM items WHERE lib = ? AND stamp < ?", arrayOf<Any>(lib, stamp))
     }
 
+    /** Folded titles of every saved movie and show, for the guide's "on your Plex" mark (kids profiles: kids titles only). */
+    fun titleKeys(): Set<String> = readableDatabase.rawQuery("SELECT title, rk FROM items WHERE type IN ('movie', 'show')", null).use { c ->
+        val out = HashSet<String>()
+        val kids = if (Profiles.kids) kidsKeys ?: emptySet() else null
+        while (c.moveToNext()) if (kids == null || c.getString(1) in kids) out += PlexGuide.key(c.getString(0))
+        out
+    }
+
     // --- searching ---
 
     /** Every word typed must appear somewhere in the title; titles that start with the text come first. */

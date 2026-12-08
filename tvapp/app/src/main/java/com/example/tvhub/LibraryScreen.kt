@@ -986,6 +986,13 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
     val full = vm.detailFull?.takeIf { it.ratingKey == media.ratingKey } ?: media
     val target = playTarget(vm, media)
     var more by remember { mutableStateOf(false) }
+    var recap by remember { mutableStateOf<String?>(null) }
+    recap?.let { r ->
+        androidx.compose.material3.AlertDialog(onDismissRequest = { recap = null },
+            title = { Text(Ui.tr("Previously on {0}").replace("{0}", media.showTitle ?: media.title)) },
+            text = { Text(r) },
+            confirmButton = { TextButton(onClick = { recap = null }, modifier = Modifier.focusRing(ButtonShape)) { Text(Ui.tr("Got it")) } })
+    }
     var rate by remember { mutableStateOf(false) }
     var addTo by remember { mutableStateOf(false) }
     var addToList by remember { mutableStateOf<TraktId?>(null) }
@@ -1080,6 +1087,13 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
                 // 🎉 Watch it with friends; 📺 make a live TV channel out of it (the show, collection, or the movie's genre).
                 val actCtx = LocalContext.current
                 val actScope = rememberCoroutineScope()
+                // 📝 Previously on: a spoiler-free catch-up of the episodes before the next one (Claude, with the AI key).
+                val recapShow = full.showKey ?: full.ratingKey.takeIf { full.type == "show" }
+                if (isSeries && target != null && target.type == "episode" && (target.season > 1 || target.index > 1) && recapShow != null &&
+                    !Profiles.kids && AiPicks.apiKey.isNotEmpty()) RoundAction("📝", "Previously on") {
+                    recap = Ui.tr("Catching you up…")
+                    actScope.launch { recap = runCatching { Recap.make(vm, recapShow, target) }.getOrElse { Ui.tr("Couldn't make the recap: {0}").replace("{0}", it.message ?: "error") } }
+                }
                 if (target != null) RoundAction("🎉", "Watch party") { Party.watchTogether(actCtx) { vm.play(target) } }
                 RoundAction("📺", "Make a TV channel") {
                     actScope.launch {

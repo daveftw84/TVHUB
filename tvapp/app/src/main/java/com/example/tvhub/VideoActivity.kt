@@ -35,7 +35,7 @@ class VideoActivity : ComponentActivity() {
         val ua = intent.getStringExtra("ua")
         // Trakt (when signed in), not for kids profiles.
         val trakt = TraktMedia.fromJson(intent.getStringExtra("trakt"))?.takeIf { !Profiles.kids }
-        setContent { Box(Modifier.fillMaxSize().background(Color.Black)) { SimplePlayer(uri, headers, ua, trakt) } }
+        setContent { Box(Modifier.fillMaxSize().background(Color.Black)) { SimplePlayer(uri, headers, ua, trakt); BedtimeGate() } }
     }
 
     // Home while a web or add-on video plays: it keeps going in a small window, like Live TV and Plex.

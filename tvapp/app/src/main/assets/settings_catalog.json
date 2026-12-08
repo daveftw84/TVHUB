@@ -22,6 +22,25 @@
   "note": "Plex titles are limited to G / TV-Y / TV-G … up to the age you pick, and must also look like kids content. Unrated titles are hidden."
  },
  {
+  "section": "KidsGuard",
+  "title": "Bedtime",
+  "kind": "choice",
+  "key": "kids_bedtime",
+  "default": "",
+  "choices": {
+   "": "Off"
+  },
+  "note": "30 minutes before, no next episode starts by itself and calm shows come first. At bedtime everything pauses and a goodnight screen stays until morning. The Kid Mode PIN gives 30 more minutes."
+ },
+ {
+  "section": "KidsGuard",
+  "title": "Wake-up time",
+  "kind": "choice",
+  "key": "kids_wake",
+  "default": "07:00",
+  "choices_from": "listOf(\"06:00\", \"06:30\", \"07:00\", \"07:30\", \"08:00\", \"09:00\").map { it to it }"
+ },
+ {
   "section": "Language mode",
   "title": "Language mode",
   "kind": "choice",
@@ -695,7 +714,7 @@
    "plex": "Plex (play the same show or movie from your library)",
    "off": "Off"
   },
-  "note": "Watch past programmes from the guide on channels your provider archives."
+  "note": "Watch past programmes from the guide. Automatic plays your own Plex copy first when you have it (marked PLEX in the guide: no ads, and it doesn't use a provider connection), then the provider's archive."
  },
  {
   "section": "Playback (Plex and YouTube)",

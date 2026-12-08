@@ -46,7 +46,8 @@ object Binge {
 
     /** Any remote button or touch (MainActivity calls this). */
     fun input() { lastInput = System.currentTimeMillis(); autoCount = 0 }
-    fun shouldAsk(): Boolean = Opt.bool(STILL, true) && (autoCount >= 3 || System.currentTimeMillis() - lastInput > 90 * 60_000L)
+    fun shouldAsk(): Boolean = KidsGuard.windingDown() ||   // kids near bedtime: no next episode by itself
+        Opt.bool(STILL, true) && (autoCount >= 3 || System.currentTimeMillis() - lastInput > 90 * 60_000L)
 }
 
 enum class PostMode { NEXT, RECOMMEND, STILL }
@@ -71,14 +72,15 @@ fun PostPlayCard(vm: PlexViewModel, mode: PostMode, media: PlexItem, next: PlexI
     val go = remember { FocusRequester() }
     LaunchedEffect(mode) { runCatching { go.requestFocus() } }
     BackHandler { if (mode == PostMode.STILL) onBrowse() else onCredits() }
-    val item = if (mode == PostMode.RECOMMEND) rec else next
+    val bed = KidsGuard.windingDown()
+    val item = if (mode == PostMode.RECOMMEND) rec else next.takeUnless { bed && mode == PostMode.STILL }
     val shape = RoundedCornerShape(14.dp)
     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF2000000), Color(0xCC000000), Color(0x33000000))))) {
         Column(Modifier.align(Alignment.CenterStart).padding(start = 48.dp, end = 24.dp).widthIn(max = 560.dp)) {
             Text(when (mode) {
                 PostMode.NEXT -> Ui.tr("Next episode")
                 PostMode.RECOMMEND -> Ui.tr("Because you watched {0}").replace("{0}", media.showTitle ?: media.title)
-                PostMode.STILL -> Ui.tr("Are you still watching?")
+                PostMode.STILL -> if (bed) Ui.tr("That's the last one for tonight 🌙") else Ui.tr("Are you still watching?")
             }, color = Color(0xFFBBBBBB), fontSize = 15.sp, fontWeight = FontWeight.Bold)
             if (item != null) {
                 Spacer(Modifier.height(10.dp))
@@ -105,10 +107,10 @@ fun PostPlayCard(vm: PlexViewModel, mode: PostMode, media: PlexItem, next: PlexI
                 CardButton(when (mode) {
                     PostMode.NEXT -> if (left > 0) Ui.tr("▶  Next episode in {0}").replace("{0}", "$left") else Ui.tr("▶  Play now")
                     PostMode.RECOMMEND -> if (left > 0) Ui.tr("▶  Play in {0}").replace("{0}", "$left") else Ui.tr("▶  Play")
-                    PostMode.STILL -> Ui.tr("Continue watching")
-                }, primary = true, modifier = Modifier.focusRequester(go)) { onGo(false) }
+                    PostMode.STILL -> if (bed) Ui.tr("Goodnight!") else Ui.tr("Continue watching")
+                }, primary = true, modifier = Modifier.focusRequester(go)) { if (bed && mode == PostMode.STILL) onBrowse() else onGo(false) }
                 if (mode != PostMode.STILL) CardButton(Ui.tr("Watch credits")) { onCredits() }
-                CardButton(Ui.tr("Back to browse")) { onBrowse() }
+                if (!(bed && mode == PostMode.STILL)) CardButton(Ui.tr("Back to browse")) { onBrowse() }
             }
         }
     }

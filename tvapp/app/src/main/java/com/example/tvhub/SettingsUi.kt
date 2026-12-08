@@ -453,7 +453,7 @@ fun PlayerBehaviorSettings() {
     SettingsCard {
         ChoiceRow("Set Catch-up source", Opt.CATCHUP, "auto", listOf("auto" to "Automatic", "xc" to "Xtream Codes (XC)",
             "m3u" to "Playlist (catchup-source)", "plex" to "Plex (play the same show or movie from your library)", "off" to "Off"),
-            note = "Watch past programmes from the guide on channels your provider archives.")
+            note = "Watch past programmes from the guide. Automatic plays your own Plex copy first when you have it (marked PLEX in the guide: no ads, and it doesn't use a provider connection), then the provider's archive.")
     }
 }
 

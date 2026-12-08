@@ -725,6 +725,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             PlexIndex.kidsKeys = (movies + shows).mapNotNull { it.ratingKey }.toSet()
             // Spanish mode: Spanish titles first for the kids too.
             if (LangMode.on) { movies.sortBy { if (LangMode.hasModeAudio(this@PlexViewModel, it)) 0 else 1 }; shows.sortBy { if (LangMode.hasModeAudio(this@PlexViewModel, it)) 0 else 1 } }
+            KidsGuard.boosted().takeIf { it.isNotEmpty() }?.let { up -> movies.sortBy { if (it.ratingKey in up) 0 else 1 }; shows.sortBy { if (it.ratingKey in up) 0 else 1 } }
             kidsMovies = movies; kidsShows = shows
             // With the AI key, Claude double-checks titles it hasn't seen (mis-rated grown-up shows slip past ratings).
             val unseen = (movies + shows).filter { Kids.aiVerdict(it.ratingKey) == null }.take(150)
@@ -732,7 +733,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 val verdicts = io { KidsScreen.check(unseen) }.getOrNull().orEmpty()
                 if (verdicts.isNotEmpty()) {
                     Kids.setAiVerdicts(verdicts)
-                    kidsMovies = kidsMovies.filter { Kids.safe(it) }; kidsShows = kidsShows.filter { Kids.safe(it) }
+                    val up = KidsGuard.boosted()   // what the grown-up rules ask for more of comes first
+                    kidsMovies = kidsMovies.filter { Kids.safe(it) }.sortedBy { if (it.ratingKey in up) 0 else 1 }
+                    kidsShows = kidsShows.filter { Kids.safe(it) }.sortedBy { if (it.ratingKey in up) 0 else 1 }
                     PlexIndex.kidsKeys = (kidsMovies + kidsShows).mapNotNull { it.ratingKey }.toSet()
                 }
             }
@@ -2346,6 +2349,12 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
      * Plex as a catch-up source: the guide programme (show + season/episode, or a movie) in your library.
      * Plays the episode or movie; opens the show when the exact episode isn't there. False when it isn't in Plex.
      */
+    /** Every episode of a show (for the "Previously on" recap). */
+    suspend fun leavesOf(showKey: String): List<PlexItem> {
+        val s = server ?: return emptyList()
+        return io { PlexApi.page(s, clientId, "/library/metadata/$showKey/allLeaves", 0, 3000).items }.getOrNull().orEmpty()
+    }
+
     suspend fun playProgramme(p: Programme): Boolean {
         val s = server ?: return false
         fun norm(t: String) = t.lowercase().replace(Regex("\\(.*?\\)|[^a-z0-9]"), "")

@@ -69,6 +69,11 @@ fun KidsHome(
             .filter { it.second.size >= 3 }
     }
     val favChannel = MyChannels.all.firstOrNull { it.id == "fav_" + AutoChannels.profileId() }
+    // Favourite characters: the shows they watch most, each a big round button that opens everything with that character.
+    val characters = remember(plex.kidsShows) { plex.kidsShows.sortedByDescending { it.viewedLeafCount + it.viewCount }.take(10) }
+    var hub by remember { mutableStateOf<PlexItem?>(null) }
+    val toBed = KidsGuard.minutesToBed()
+    val calmShows = remember(everything, toBed != null) { if (toBed != null) everything.filter { KidsGuard.isCalm(it) }.take(30) else emptyList() }
     val books = remember(KidsAi.open) { if (KidsAi.available) KidsAi.shelf().take(12) else emptyList() }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF3A1C8C), Color(0xFF1E4D9B), Color(0xFF0E3A5C))))) {
         KidSky()
@@ -84,6 +89,17 @@ fun KidsHome(
                     Text("🙂 Switch", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.focusRing(RoundedCornerShape(50), 1.08f).clip(RoundedCornerShape(50))
                         .background(Color(0x33FFFFFF)).clickable(onClick = onSwitchProfile).padding(horizontal = 18.dp, vertical = 10.dp))
                 }
+            }
+            if (toBed != null) item {
+                Row(Modifier.padding(horizontal = pad, vertical = 6.dp).clip(RoundedCornerShape(22.dp)).background(Color(0x55101040))
+                    .padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("🌙", fontSize = if (tv) 34.sp else 26.sp)
+                    Text(Ui.tr("Bedtime in {0} minutes. Time for something calm!").replace("{0}", "$toBed"), color = Color.White,
+                        fontWeight = FontWeight.Bold, fontSize = if (tv) 22.sp else 17.sp, modifier = Modifier.padding(start = 12.dp))
+                }
+            }
+            if (calmShows.size >= 3) item {
+                KidRow(Ui.tr("🌙 Calm shows before bed"), pad) { items(calmShows) { m -> KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) } } }
             }
             // Giant buttons for what they're allowed to use, with how much is in each.
             item {
@@ -117,6 +133,20 @@ fun KidsHome(
                     }
                     Text("▶ Watch", color = Color.White, fontWeight = FontWeight.Black, fontSize = if (tv) 22.sp else 17.sp,
                         modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF3A1C8C)).padding(horizontal = 18.dp, vertical = 8.dp))
+                }
+            }
+            if (characters.size >= 3 && "plex" in Kids.allowed) item {
+                KidRow(Ui.tr("⭐ Your favorite characters"), pad) {
+                    items(characters) { m ->
+                        Column(Modifier.width(if (tv) 150.dp else 110.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(if (tv) 140.dp else 100.dp).focusRing(androidx.compose.foundation.shape.CircleShape, 1.12f)
+                                .clip(androidx.compose.foundation.shape.CircleShape).background(Color(0x33FFFFFF)).clickable { hub = m }) {
+                                plex.poster(m)?.let { AsyncImage(model = it, contentDescription = m.displayTitle, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                            }
+                            Text(m.displayTitle, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 8.dp))
+                        }
+                    }
                 }
             }
             if ("live" in Kids.allowed) item {
@@ -154,6 +184,36 @@ fun KidsHome(
                     items(tube.feed.take(40)) { v -> TubeCard(v, if (tv) 260.dp else 200.dp) { onOpenTube(v) } }
                 }
             }
+        }
+        hub?.let { show -> CharacterHub(show, everything, chans, live, plex, tv, onClose = { hub = null },
+            onOpenPlex = { hub = null; onOpenPlex(it) }, onWatchChannel = { hub = null; onWatchChannel(it) }) }
+    }
+}
+
+/**
+ * One character's world in big buttons: their show, every movie with them in the title, and any kids channel showing
+ * them right now. For kids who can't read the rows yet.
+ */
+@Composable
+private fun CharacterHub(show: PlexItem, everything: List<PlexItem>, chans: List<Channel>, live: LiveViewModel, plex: PlexViewModel, tv: Boolean,
+                         onClose: () -> Unit, onOpenPlex: (PlexItem) -> Unit, onWatchChannel: (Channel) -> Unit) {
+    val name = show.displayTitle.substringBefore(":").substringBefore(" (").trim()
+    val word = Regex("(?i)\\b" + Regex.escape(name) + "\\b")
+    val more = remember(show, everything) { everything.filter { it.ratingKey != show.ratingKey && word.containsMatchIn(it.title) } }
+    val onTv = remember(show, chans) { chans.filter { ch -> live.nowNext(ch).first?.title?.let { word.containsMatchIn(it) } == true } }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF3A1C8C), Color(0xFF1E4D9B)))).padding(if (tv) 40.dp else 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, color = Color.White, fontSize = if (tv) 40.sp else 28.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                Text("✕", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black, modifier = Modifier.focusRing(androidx.compose.foundation.shape.CircleShape)
+                    .clip(androidx.compose.foundation.shape.CircleShape).background(Color(0x33FFFFFF)).clickable(onClick = onClose).padding(horizontal = 16.dp, vertical = 6.dp))
+            }
+            LazyRow(contentPadding = PaddingValues(vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                item { KidPoster(plex.poster(show), Ui.tr("All episodes"), tv) { onOpenPlex(show) } }
+                items(onTv) { ch -> KidChannelCard(live, ch, tv) { onWatchChannel(ch) } }
+                items(more) { m -> KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) } }
+            }
+            if (onTv.isEmpty() && more.isEmpty()) Text(Ui.tr("Pick the big picture to watch!"), color = Color(0xCCFFFFFF), fontSize = 18.sp)
         }
     }
 }

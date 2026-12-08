@@ -3,6 +3,7 @@ package com.example.tvhub
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -28,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -41,6 +44,8 @@ private val ROW_HEIGHT = 56.dp
 
 @Composable
 fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _, _ -> }, onPick: (Channel) -> Unit) {
+    val plexCtx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { PlexGuide.refresh(plexCtx) }
     if (vm.allChannels.isEmpty() && Playlists.all.isEmpty()) { NoChannels(vm); return }
     val channelCol = if (rememberIsWide()) 200.dp else 110.dp
     val now = remember { System.currentTimeMillis() }
@@ -102,9 +107,12 @@ fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _
                             if (s > cursor) Spacer(Modifier.width(msToDp(s - cursor)))
                             val past = p.end <= now
                             val archived = past && Catchup.providerHas(ch, p, Opt.str(Opt.CATCHUP, "auto"))
-                            GuideCell((if (archived) "↺ " else "") + p.title, msToDp(e - s), live = p.start <= now && p.end > now,
-                                sport = Sports.isSportsProgramme(p),
-                                onFocus = { focused = ch to p }) { if (past) onCatchup(ch, p) else onPick(ch) }
+                            val isLive = p.start <= now && p.end > now
+                            GuideCell((if (archived) "↺ " else "") + p.title, msToDp(e - s), live = isLive,
+                                sport = Sports.isSportsProgramme(p), plex = (past || isLive) && PlexGuide.has(p),
+                                onFocus = { focused = ch to p },
+                                // Hold OK on what's on now: start it from the beginning (your Plex copy or the provider's archive).
+                                onLongClick = if (isLive) ({ onCatchup(ch, p) }) else null) { if (past) onCatchup(ch, p) else onPick(ch) }
                             cursor = e
                         }
                         if (cursor < windowEnd) {
@@ -188,6 +196,10 @@ private fun InfoPanel(vm: LiveViewModel, focused: Pair<Channel, Programme?>?, ti
                     Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (p != null && p.start <= System.currentTimeMillis() && PlexGuide.has(p)) {
+                    Text(Ui.tr(if (p.end <= System.currentTimeMillis()) "On your Plex: OK plays it with no ads" else "On your Plex: hold OK to watch from the start, no ads"),
+                        style = MaterialTheme.typography.labelMedium, color = Color(0xFFE5A00D), maxLines = 1)
+                }
                 val desc = p?.desc?.ifEmpty { null } ?: ep?.overview?.ifEmpty { null } ?: info?.overview?.ifEmpty { null }
                 Text(desc ?: if (p == null) "No guide information for this channel." else "",
                     style = MaterialTheme.typography.bodySmall, maxLines = if (wide) 3 else 2, overflow = TextOverflow.Ellipsis)
@@ -209,7 +221,9 @@ private fun GuideChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun GuideCell(text: String, width: Dp, live: Boolean, sport: Boolean, onFocus: () -> Unit, onClick: () -> Unit) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun GuideCell(text: String, width: Dp, live: Boolean, sport: Boolean, onFocus: () -> Unit, plex: Boolean = false,
+                      onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(6.dp)
     val bg = when {
         sport -> Color(0xFF1E3A2A)
@@ -225,10 +239,14 @@ private fun GuideCell(text: String, width: Dp, live: Boolean, sport: Boolean, on
             .focusRing(shape)
             .clip(shape)
             .background(bg)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(8.dp)
     ) {
-        Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+        Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(end = if (plex) 30.dp else 0.dp))
+        // On your Plex: catch-up plays your own copy.
+        if (plex) Text("PLEX", fontSize = 9.sp, fontWeight = FontWeight.Black, color = Color.Black,
+            modifier = Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(3.dp)).background(Color(0xFFE5A00D)).padding(horizontal = 3.dp))
     }
 }
 

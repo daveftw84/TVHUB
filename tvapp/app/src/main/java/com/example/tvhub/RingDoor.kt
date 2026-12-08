@@ -66,6 +66,8 @@ object RingDoor {
     private val players = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Player, Boolean>())
     private val paused = ArrayList<Player>()
     fun track(p: Player) { synchronized(players) { players += p } }
+    /** Pauses every TV Hub player, with nothing resumed later (Kid Mode bedtime). Main thread. */
+    fun pauseTracked() { synchronized(players) { players.toList() }.forEach { runCatching { if (it.playWhenReady) it.pause() } } }
     private var focus: AudioFocusRequest? = null
 
     fun start(ctx: Context) {

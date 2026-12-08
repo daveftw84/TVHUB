@@ -373,10 +373,12 @@ private fun AppContent() {
                                 else android.widget.Toast.makeText(ctx, Ui.tr("\"${p.title}\" isn't in the archive."), android.widget.Toast.LENGTH_SHORT).show()
                             })
                         Tab.GUIDE -> GuideScreen(vm, onCatchup = { ch, p ->
-                            // Catch-up: the provider's archive first, then Plex (the same episode or movie in your library).
+                            // Catch-up: your Plex copy first when the library has it (no ads, no provider connection used),
+                            // then the provider's archive, then a wider Plex search.
                             appScope.launch {
                                 val source = Opt.str(Opt.CATCHUP, "auto")
                                 when {
+                                    source == "auto" && PlexGuide.has(p) && plex.playProgramme(p) -> tab = Tab.LIBRARY
                                     vm.playCatchup(ch, p) -> { phonePlayer = true; tab = Tab.LIVE }
                                     (source == "auto" || source == "plex") && plex.playProgramme(p) -> tab = Tab.LIBRARY
                                     else -> android.widget.Toast.makeText(ctx, Ui.tr("\"${p.title}\" isn't in the archive or your Plex library."), android.widget.Toast.LENGTH_SHORT).show()
@@ -591,6 +593,8 @@ private fun AppContent() {
                 }
             }
             AlertsOverlay()
+            KidsGuard.Run(vm)
+            BedtimeGate()
             var picking by remember { mutableStateOf(Profiles.askAtStart && !Profiles.chosen) }
             if (picking) ProfilePicker { picking = false; Profiles.chosen = true }
 

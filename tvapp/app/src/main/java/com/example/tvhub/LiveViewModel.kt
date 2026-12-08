@@ -1251,6 +1251,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     init {
         FreeChannels.onChange = { reload() }
         MyChannels.liveSource = { allChannels }
+        KidsGuard.nowOn = { ch -> System.currentTimeMillis().let { now -> programmesFor(ch).firstOrNull { it.start <= now && it.end > now } } }
         reload(useSaved = true)
         // Series recordings: look for new airings every hour (the guide grows as days pass).
         viewModelScope.launch { while (true) { delay(HOUR); runCatching { SeriesRecordings.apply(getApplication(), this@LiveViewModel) } } }

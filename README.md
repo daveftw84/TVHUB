@@ -151,7 +151,8 @@ The same APK runs on phones and tablets with touch layouts, and it does things a
 ## Live TV
 
 Xtream Codes or M3U playlists with automatic guides. A full-screen player like a cable box (◀ opens the channel
-list, OK shows info), a guide grid, favourites, hidden and reordered groups, catch-up from the provider's archive,
+list, OK shows info), a guide grid (shows you have on Plex are marked PLEX: catch-up plays your own copy, with no ads and
+no provider connection used; hold OK on what's on now to start it from the beginning), favourites, hidden and reordered groups, catch-up from the provider's archive,
 reminders, recordings (now, scheduled, or every airing of a series, with padding), multiview up to 9 screens,
 picture-in-picture, auto frame rate, Cloudflare DNS and a network doctor that tells you whether DNS, a VPN or your
 Wi-Fi is the problem. FSR 1 upscaling on the GPU, and the Shield's AI upscaler one click away.
@@ -240,6 +241,9 @@ My Channels appear in Live TV and the Guide, and every show, collection, genre, 
   from Plex; with a Stremio add-on that gives direct links, movies that aren't on Plex play from it.
 - **Anime** (AniList), **Add-ons** (Stremio), **Requests** (Overseerr/Jellyseerr or straight to Radarr/Sonarr).
 
+**Previously on:** a show's page has 📝 Previously on (with the AI key): a three-point, spoiler-free catch-up made only
+from the summaries of the episodes before the one you're about to play.
+
 ## Subtitles, translation and AI dubbing
 
 Online subtitles are added automatically when a video has none in your language. Subtitles and live captions can
@@ -278,6 +282,22 @@ Use your own Anthropic key, or pair with **TV Hub for Windows** and every TV use
 Kids get their own Home: a hello for the time of day, giant wiggly buttons, their own favorites channel, cartoons on
 now with what's next, and shelves made from your Plex shows (Superheroes, Animal friends, Things that go, Princesses &
 magic, Learn & explore). Even the TV side menu turns rainbow.
+
+### Safer live TV, bedtime and grown-up rules
+
+- **Live channels by age:** IPTV lists carry no ratings, so with the AI key Claude sorts the playlist's channels by the
+  youngest age each suits, once per channel name. It finds kids channels the name rules miss and keeps grown-up
+  look-alikes out.
+- **What's on now:** a kids channel disappears while it shows something grown-up (Adult Swim at night, a late movie
+  rated above the kids' age) and comes back when it ends. If kids are watching when it starts, it pauses.
+- **Bedtime** (Settings › Kid Mode): 30 minutes before, no next episode starts by itself ("That's the last one for
+  tonight") and calm shows come first. At bedtime everything pauses and a goodnight screen stays until wake-up time;
+  the Kid Mode PIN gives 30 more minutes.
+- **Rules for Claude:** "No loud, hyper shows", "More science and nature". Claude follows them when it checks shows,
+  movies and channels: it hides what they rule out and puts what they ask for first. Rules never unlock anything the
+  age level hides.
+- **Favourite characters:** the shows a kid watches most become big round buttons. Each opens the show, every movie
+  with that character, and any channel showing them right now.
 
 ### Story Time and Ask me anything (for kids)
 
