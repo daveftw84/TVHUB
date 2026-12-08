@@ -178,12 +178,16 @@ private fun StepBody(step: SetupStep, live: LiveViewModel, plex: PlexViewModel, 
     val ctx = LocalContext.current
     when (step) {
         SetupStep.WELCOME -> {
+            Text("Choose one to jump to it, or press Start to go through them in order.", style = MaterialTheme.typography.bodySmall, color = Dim)
             listOf(SetupStep.LIVE, SetupStep.PLEX, SetupStep.TRAKT, SetupStep.ROMM, SetupStep.YOUTUBE, SetupStep.AI, SetupStep.EXTRAS).forEach { s ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Each one opens its own step.
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card).focusRing(RoundedCornerShape(12.dp))
+                    .clickable { SetupUi.step = s }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(s.icon, modifier = Modifier.width(40.dp), style = MaterialTheme.typography.titleLarge)
                     Column(Modifier.weight(1f)) {
                         Text(s.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Color.White)
-                        Text(s.what, style = MaterialTheme.typography.bodySmall, color = Dim, maxLines = 2)
+                        Text(s.what, style = MaterialTheme.typography.bodySmall, color = Dim, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
             }

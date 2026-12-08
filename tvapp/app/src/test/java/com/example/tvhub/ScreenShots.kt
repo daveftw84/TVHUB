@@ -55,6 +55,7 @@ abstract class ScreenShots(private val device: String, private val tv: Boolean) 
             Profiles.chosen = true
             Tips.enabled = false   // the first-visit tip bubbles would cover each screen
             // The setup wizard and the Setup page (nothing is signed in here).
+            SetupUi.showAll = false
             runCatching { scenario.recreate() }
             for (st in listOf(SetupStep.WELCOME, SetupStep.LIVE, SetupStep.PLEX, SetupStep.DONE)) {
                 SetupUi.open(st); settle(2); shot("setup_" + st.name.lowercase())
