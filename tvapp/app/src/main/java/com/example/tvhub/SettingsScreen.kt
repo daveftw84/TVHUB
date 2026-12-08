@@ -372,9 +372,12 @@ private fun PlaybackSection() {
     var audio by remember { mutableStateOf(p.audioLang) }
     var next by remember { mutableStateOf(p.autoPlayNext) }
     var pip by remember { mutableStateOf(p.autoPip) }
-    fun name(code: String) = LANGS.firstOrNull { it.first == code }?.second ?: code.ifEmpty { "File default" }
+    // "Device language" (the default) follows the language the TV or phone is set to.
+    fun name(code: String) = if (code == "system") Ui.tr("Device language ({0})").replace("{0}",
+        java.util.Locale.getDefault().getDisplayLanguage(java.util.Locale.ENGLISH).ifEmpty { "English" })
+        else LANGS.firstOrNull { it.first == code }?.second ?: code.ifEmpty { "File default" }
     fun cycle(code: String, allowDefault: Boolean): String {
-        val codes = (if (allowDefault) listOf("") else emptyList()) + LANGS.map { it.first }
+        val codes = listOf("system") + (if (allowDefault) listOf("") else emptyList()) + LANGS.map { it.first }
         return codes[(codes.indexOf(code) + 1).mod(codes.size)]
     }
     Spacer(Modifier.height(8.dp))

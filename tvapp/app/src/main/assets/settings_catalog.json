@@ -698,6 +698,14 @@
  },
  {
   "section": "Player Behavior",
+  "title": "Stats for nerds",
+  "kind": "switch",
+  "key": "player_stats",
+  "default": "false",
+  "subtitle": "A small box over Live TV and Plex video: resolution, frame rate, codecs, bitrate, network speed, buffer and dropped frames"
+ },
+ {
+  "section": "Player Behavior",
   "title": "Tunneled playback",
   "kind": "switch",
   "key": "tunneling",
@@ -958,16 +966,16 @@
   "title": "Subtitle language",
   "kind": "text",
   "key": "sub_lang",
-  "default": "en",
-  "note": "ISO code like en, es, fr."
+  "default": "system",
+  "note": "system = the device's language (default), or an ISO code like en, es, fr."
  },
  {
   "section": "Languages and auto-play",
   "title": "Audio language",
   "kind": "text",
   "key": "audio_lang",
-  "default": "",
-  "note": "ISO code; empty = the file's default."
+  "default": "system",
+  "note": "system = the device's language (default); an ISO code like en; empty = the file's default track."
  },
  {
   "section": "Media Player",

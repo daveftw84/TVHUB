@@ -264,6 +264,7 @@ fun HomeScreen(
                     Box(Modifier.clip(RoundedCornerShape(50)).clickable(onClick = go).padding(10.dp), contentAlignment = Alignment.Center) { content() }
                 }
                 Ico({ searching = true }) { androidx.compose.material3.Icon(HubIcons.Search, contentDescription = "Search", modifier = Modifier.size(22.dp)) }
+                Ico({ scope.launch { plex.surprise()?.let { onOpenPlex(it) } } }) { Text("🎲", style = MaterialTheme.typography.titleMedium) }
                 Ico({ LangQuick.open = true }) { Text(LangQuick.current().substringBefore(' '), style = MaterialTheme.typography.titleMedium) }
                 Ico({ categories = true }) { androidx.compose.material3.Icon(HubIcons.Settings, contentDescription = "Home rows", modifier = Modifier.size(22.dp)) }
                 Profiles.active?.takeIf { Profiles.all.size > 1 }?.let { p ->
@@ -317,6 +318,9 @@ fun HomeScreen(
                 if (plex.hubLoading && !tv) {
                     Text("Updating…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                // 🎲 Surprise me: a well-rated movie or show from your Plex you haven't watched yet.
+                Text("🎲", style = MaterialTheme.typography.titleMedium, modifier = Modifier.focusRing(RoundedCornerShape(50)).clip(RoundedCornerShape(50))
+                    .clickable { scope.launch { plex.surprise()?.let { onOpenPlex(it) } } }.padding(10.dp))
                 // One tap language switch (Español, Hindi, Korean...): no digging through settings.
                 Text(LangQuick.current(), style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.focusRing(RoundedCornerShape(50))
                     .clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { LangQuick.open = true }

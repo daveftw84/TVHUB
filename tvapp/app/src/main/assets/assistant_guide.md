@@ -433,6 +433,14 @@ test the user's own Xtream Codes / XUI panel's live channels (XC_URL, XC_USER, X
 they work again. If a full test takes most of a day, raise CHECK_CONNECTIONS (up to the test line's connection limit).
 
 ## Playback settings that matter for buffering
+- Audio and subtitle language (Settings > Playback): "Device language" is the default and follows the language the
+  TV or phone is set to; English, Spanish and others can be picked, and audio can also be "File default". Live TV and
+  provider movies follow the audio language too.
+- Stats for nerds (Settings > Player Behavior): a corner box over Live TV and Plex video with resolution, frame rate,
+  codecs, HDR, bitrate, network speed, buffer and dropped frames. Use it to tell a bad stream from slow Wi-Fi.
+- A live stream that falls behind the provider's live window jumps back to live by itself (up to 3 times a minute)
+  before any backup is tried.
+- 🎲 on Home (next to search): a random unwatched movie or show from the Plex library, rated 7+ when there are some.
 - Auto-tune playback (Settings > Media Player, on by default): the first time TV Hub runs on a device it measures the
   internet speed and sets the best buffer size for this device by itself (bigger on a slow line, capped on a low-memory
   stick) — no AI key needed. "Re-tune now" runs it again. This plus auto stream failover is how buffering/freezing is

@@ -19,7 +19,7 @@ import org.json.JSONObject
 
 class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = AppPrefs(app)
-    val player: ExoPlayer = buildPlayer(app).also { RingDoor.track(it); VoiceControl.track(it) }
+    val player: ExoPlayer = buildPlayer(app).also { RingDoor.track(it); VoiceControl.track(it); PlayerExtras.track(it) }
 
     /** The Live TV player, built with Settings > Playback: buffer size, real-time streams, user agent, captions. */
     private fun buildPlayer(app: Application): ExoPlayer {
@@ -61,6 +61,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                     .setPreferredAudioMimeTypes(androidx.media3.common.MimeTypes.AUDIO_E_AC3_JOC, androidx.media3.common.MimeTypes.AUDIO_E_AC3,
                         androidx.media3.common.MimeTypes.AUDIO_AC3, androidx.media3.common.MimeTypes.AUDIO_DTS).build()
             }
+            // Audio in your language when a channel or video has several (Settings > Playback: the device's language by default).
+            AppPrefs.lang(AppPrefs(app).audioLang)?.let { trackSelectionParameters = trackSelectionParameters.buildUpon().setPreferredAudioLanguage(it).build() }
             if (Opt.bool(Opt.ALWAYS_CC, false) || LiveTranslate.on) {
                 trackSelectionParameters = trackSelectionParameters.buildUpon().setSelectUndeterminedTextLanguage(true)
                     .setPreferredTextLanguage(java.util.Locale.getDefault().language).build()
@@ -73,6 +75,12 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 override fun onPlaybackStateChanged(state: Int) { onState(state) }
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                     val cur = current
+                    // Fell behind the live window (the provider moved its edge): back to live quietly, up to 3 times a minute.
+                    if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && catchupOf == null) {
+                        val now = System.currentTimeMillis()
+                        if (now - edgeSince > 60_000L) { edgeSince = now; edgeTries = 0 }
+                        if (edgeTries++ < 3) { player.seekToDefaultPosition(); player.prepare(); player.playWhenReady = playbackAllowed; return }
+                    }
                     // Merged duplicates: try the channel's next source.
                     val alts = cur?.let { PlaylistMix.backups[it.url] }.orEmpty()
                     if (cur != null && backupTry < alts.size) {
@@ -187,6 +195,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         if (from >= minOf(p.end, System.currentTimeMillis()) - 60_000L) return false
         return playCatchup(ch, p.copy(start = from))
     }
+    private var edgeSince = 0L
+    private var edgeTries = 0
     /** The programme being watched from the archive (null when live). */
     var catchupOf by mutableStateOf<Programme?>(null)
         private set

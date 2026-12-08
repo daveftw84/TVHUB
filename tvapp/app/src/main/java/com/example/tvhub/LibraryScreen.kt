@@ -1492,13 +1492,13 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                 .setLabel(sub.title)
                 .build()
         }
-        ExoPlayer.Builder(context).setMediaSourceFactory(Net.mediaSources(context)).build().also { RingDoor.track(it); VoiceControl.track(it) }.apply {
+        ExoPlayer.Builder(context).setMediaSourceFactory(Net.mediaSources(context)).build().also { RingDoor.track(it); VoiceControl.track(it); PlayerExtras.track(it) }.apply {
             setMediaItem(MediaItem.Builder().setUri(url).setSubtitleConfigurations(subs).build())
             // Subtitle and audio language from Settings; Spanish libraries always play in Spanish.
             // AI translation needs subtitles to translate: pick a track even if subtitles are normally off.
             val mode = if (LiveTranslate.on && prefs.subtitleMode != "always") "always" else prefs.subtitleMode
-            val subLang = modeLang ?: if (spanish) "es" else prefs.subtitleLang.ifBlank { "en" }
-            val audio = modeLang ?: if (spanish) "es" else prefs.audioLang.ifBlank { null }
+            val subLang = modeLang ?: if (spanish) "es" else AppPrefs.lang(prefs.subtitleLang) ?: AppPrefs.lang("system")
+            val audio = modeLang ?: if (spanish) "es" else AppPrefs.lang(prefs.audioLang)
             trackSelectionParameters = trackSelectionParameters.buildUpon().apply {
                 setPreferredAudioLanguage(audio)
                 when (mode) {
@@ -1669,6 +1669,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
             )
         }
         }
+        NerdStats(player, Modifier.align(Alignment.TopStart))
         TranslatedCaptions(player)   // AI-translated subtitles, when turned on
         AiDubController(player, url, media.duration)   // AI voice in another language, when turned on
         VoiceDubber(player)   // the same on the device (text-to-speech), when there's no dubbing server

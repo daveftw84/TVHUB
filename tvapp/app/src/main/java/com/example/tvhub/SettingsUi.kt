@@ -443,6 +443,8 @@ fun PlayerBehaviorSettings() {
         SettingsDivider()
         SwitchRow("Select surround audio track by default", "prefer_surround", false, "Dolby Digital / 5.1 when the stream has it (restart)")
         SettingsDivider()
+        SwitchRow("Stats for nerds", PlayerExtras.STATS, false, "A small box over Live TV and Plex video: resolution, frame rate, codecs, bitrate, network speed, buffer and dropped frames")
+        SettingsDivider()
         SwitchRow("Tunneled playback", "tunneling", false, "Video straight to the TV's video chip: smoother on Shield and Fire TV (restart)",
             note = "Turn off if a channel shows no picture or subtitles stop working. On a Shield, its AI upscaling works with either setting.")
         SettingsDivider()

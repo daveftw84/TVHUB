@@ -2349,6 +2349,13 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
      * Plex as a catch-up source: the guide programme (show + season/episode, or a movie) in your library.
      * Plays the episode or movie; opens the show when the exact episode isn't there. False when it isn't in Plex.
      */
+    /** 🎲 Surprise me: a random unwatched movie or show from the saved library, rated 7+ when there are some. */
+    suspend fun surprise(): PlexItem? {
+        val pool = io { index.sample(false, 80) }.getOrNull().orEmpty()
+        return (pool.filter { it.rating >= 7.0 }.ifEmpty { pool }).randomOrNull()
+            ?: run { notice = "Nothing unwatched in your Plex library yet."; null }
+    }
+
     /** Every episode of a show (for the "Previously on" recap). */
     suspend fun leavesOf(showKey: String): List<PlexItem> {
         val s = server ?: return emptyList()

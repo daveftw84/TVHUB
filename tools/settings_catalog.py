@@ -107,8 +107,8 @@ for name, text in files.items():
 rows += [
     {"section": "Languages and auto-play", "title": "Subtitles in the Plex player", "kind": "choice", "key": "sub_mode", "default": "forced",
      "choices": {"always": "Always on", "forced": "Only forced (foreign parts)", "off": "Off"}},
-    {"section": "Languages and auto-play", "title": "Subtitle language", "kind": "text", "key": "sub_lang", "default": "en", "note": "ISO code like en, es, fr."},
-    {"section": "Languages and auto-play", "title": "Audio language", "kind": "text", "key": "audio_lang", "default": "", "note": "ISO code; empty = the file's default."},
+    {"section": "Languages and auto-play", "title": "Subtitle language", "kind": "text", "key": "sub_lang", "default": "system", "note": "system = the device's language (default), or an ISO code like en, es, fr."},
+    {"section": "Languages and auto-play", "title": "Audio language", "kind": "text", "key": "audio_lang", "default": "system", "note": "system = the device's language (default); an ISO code like en; empty = the file's default track."},
     {"section": "Media Player", "title": "User-Agent for live streams", "kind": "text", "key": "user_agent", "default": "", "note": "Some providers need a specific one. Restart after changing."},
     {"section": "App preferences", "title": "Picture-in-picture when leaving the app", "kind": "switch", "key": "auto_pip", "default": "true"},
     {"section": "Network", "title": "TV Hub server (catalog and online subtitles)", "kind": "text", "key": "hub_server", "default": "", "note": "Address of the server bundle's catalog, e.g. 192.168.1.20:8792. Restart after changing."},

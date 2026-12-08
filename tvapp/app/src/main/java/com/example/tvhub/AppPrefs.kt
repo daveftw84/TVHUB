@@ -43,15 +43,24 @@ class AppPrefs(ctx: Context) {
         get() = p.getString("sub_mode", "forced") ?: "forced"
         set(v) { p.edit().putString("sub_mode", v).apply() }
 
-    /** Subtitle language (ISO code like "en", "es"). */
+    /** Subtitle language (ISO code like "en", "es"; "system" = the device's language, the default). */
     var subtitleLang: String
-        get() = p.getString("sub_lang", "en") ?: "en"
+        get() = p.getString("sub_lang", "system") ?: "system"
         set(v) { p.edit().putString("sub_lang", v).apply() }
 
-    /** Preferred audio language ("" = the file's default). */
+    /** Preferred audio language ("system" = the device's language, the default; "" = the file's default track). */
     var audioLang: String
-        get() = p.getString("audio_lang", "") ?: ""
+        get() = p.getString("audio_lang", "system") ?: "system"
         set(v) { p.edit().putString("audio_lang", v).apply() }
+
+    companion object {
+        /** A language setting as an ISO code: "system" is the device's language, "" (the file's default) is null. */
+        fun lang(code: String): String? = when (code) {
+            "system" -> java.util.Locale.getDefault().language.ifEmpty { "en" }
+            "" -> null
+            else -> code
+        }
+    }
 
     /** Go into picture-in-picture when you press Home while something plays. */
     var autoPip: Boolean

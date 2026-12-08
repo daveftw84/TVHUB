@@ -451,6 +451,13 @@ can watch in a browser** at `http://<device>/app` (a QR code is shown):
 
 ## Stream failover, 4K and pop-ups
 
+- **Your language by default**: audio and subtitles follow the language your TV or phone is set to (Settings ›
+  Playback › Device language); pick another language or the file's own default there.
+- **Stats for nerds** (Settings › Player Behavior): resolution, frame rate, codecs, HDR, bitrate, network speed, buffer
+  and dropped frames over the video.
+- A live stream that falls behind the provider's live edge snaps back to live quietly instead of erroring.
+- **🎲 Surprise me** on Home: a well-rated movie or show from your Plex you haven't watched.
+
 - **Auto-tune playback** (on by default): the first run on a device measures your internet and sets the best buffer
   size for that device by itself — no AI key needed. "Re-tune now" and a manual buffer control are in Settings › Media
   Player.

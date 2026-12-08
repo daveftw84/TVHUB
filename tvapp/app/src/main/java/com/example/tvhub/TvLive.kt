@@ -93,6 +93,7 @@ fun TvFullLive(vm: LiveViewModel) {
             },
     ) {
         LiveVideo(vm, Modifier.fillMaxSize())
+        NerdStats(vm.player, Modifier.align(Alignment.TopStart))
 
         // Typed channel number, top right like a cable box.
         if (digits.isNotEmpty()) {
