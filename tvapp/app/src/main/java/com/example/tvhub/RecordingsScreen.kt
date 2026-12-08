@@ -18,6 +18,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
@@ -88,7 +89,7 @@ fun RecordingsScreen() {
 }
 
 @Composable
-fun SimplePlayer(uri: Uri, headers: Map<String, String> = emptyMap(), ua: String? = null) {
+fun SimplePlayer(uri: Uri, headers: Map<String, String> = emptyMap(), ua: String? = null, trakt: TraktMedia? = null) {
     val context = LocalContext.current
     val player = remember {
         val b = ExoPlayer.Builder(context)
@@ -101,7 +102,44 @@ fun SimplePlayer(uri: Uri, headers: Map<String, String> = emptyMap(), ua: String
             playWhenReady = true
         }
     }
-    DisposableEffect(Unit) { onDispose { player.release() } }
+    // Trakt (your provider's movies and episodes): resume where you stopped anywhere, then start / pause / stop.
+    val traktBody = remember { mutableStateOf<org.json.JSONObject?>(null) }
+    if (trakt != null) LaunchedEffect(player) {
+        val app = context.applicationContext
+        val body = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { TraktWatch.body(app, trakt) }.getOrNull() } ?: return@LaunchedEffect
+        traktBody.value = body
+        val resume = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { TraktWatch.resumePercent(app, trakt, body) }.getOrNull() }
+        var waited = 0
+        while (player.duration <= 0 && waited < 60) { delay(250); waited++ }
+        if (resume != null && player.duration > 0) player.seekTo((player.duration * resume / 100).toLong())
+        var last: String? = null
+        while (true) {
+            val d = player.duration
+            if (d > 0) {
+                val action = if (player.isPlaying) "start" else "pause"
+                if (action != last) {
+                    last = action
+                    val pct = player.currentPosition * 100.0 / d
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { TraktWatch.scrobble(app, body, action, pct) }
+                }
+            }
+            delay(3_000)
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            // Stopping at 80% or more marks it watched on Trakt; less keeps it in Continue Watching.
+            traktBody.value?.let { body ->
+                val d = player.duration
+                if (d > 0) {
+                    val pct = player.currentPosition * 100.0 / d
+                    val app = context.applicationContext
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { TraktWatch.scrobble(app, body, "stop", pct) }
+                }
+            }
+            player.release()
+        }
+    }
     FullVideoOn()
     AndroidView(
         modifier = Modifier.fillMaxSize(),

@@ -356,6 +356,10 @@ private fun AppContent() {
                             onOpenGame = { g -> games.showGame(g); tab = Tab.GAMES },
                             onGoTab = { name -> Tab.values().firstOrNull { it.name == name }?.let { if (it == Tab.LIVE) phonePlayer = false; tab = it } },
                             onSearchLive = { q -> vm.searchRequest = q; phonePlayer = false; tab = Tab.LIVE },
+                            onCatchup = { ch, p ->
+                                if (vm.playCatchup(ch, p)) { phonePlayer = true; tab = Tab.LIVE }
+                                else android.widget.Toast.makeText(ctx, Ui.tr("\"${p.title}\" isn't in the archive."), android.widget.Toast.LENGTH_SHORT).show()
+                            },
                         )
                         Tab.LIVE -> if (tv) LiveTvScreen(vm) else if (phonePlayer) {
                             androidx.activity.compose.BackHandler { phonePlayer = false }

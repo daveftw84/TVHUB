@@ -345,6 +345,19 @@ fun GeneralSettings(live: LiveViewModel) {
                 note = "When your TV Hub server tests your own panel's channels (daily, and the broken ones every few hours), channels that don't work are left out until a test finds them working again. Event categories are never hidden. It also fills in missing guide links and categories. Applies the next time the playlist loads.")
         }
         SettingsDivider()
+        // Backup guides: free XMLTV links for channels the provider's guide leaves empty.
+        var backup by remember { mutableStateOf(Opt.str(LiveViewModel.EXTRA_GUIDES, "")) }
+        Column(Modifier.padding(vertical = 8.dp)) {
+            Text("Backup guides", style = MaterialTheme.typography.titleSmall)
+            Text("XMLTV links (plain or .gz), one per line, used only for channels your provider's guide leaves empty, matched by guide id or channel name. Community guides such as iptv-org's or epgshare01's work.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(value = backup, onValueChange = { backup = it }, label = { Text("Guide links") }, minLines = 2, maxLines = 5,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+            TextButton(onClick = { Opt.set(LiveViewModel.EXTRA_GUIDES, backup.trim()); live.refreshGuide() }, modifier = Modifier.focusRing(ButtonShape)) {
+                Text("Save and reload the guide")
+            }
+        }
+        SettingsDivider()
         ChoiceRow("Set EPG offset", "epg_offset_s", "0", (-12..12).map { h -> h.toString() to if (h == 0) "None" else (if (h > 0) "+$h" else "$h") + " hours" }) {
             Opt.set("epg_offset", it.toInt())
             live.refreshGuide()

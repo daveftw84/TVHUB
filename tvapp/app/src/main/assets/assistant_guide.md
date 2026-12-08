@@ -59,6 +59,14 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   genres, and on TV a backdrop and title logo. Looked up after a short pause on a programme: TMDB with the user's key
   (Settings > Services), else Cinemeta (no key); IMDb rating from Cinemeta. Saved on the device for a week (misses a
   day). Sports, news and "vs" matchups aren't looked up.
+- Title pages for titles not on Plex: "Live now on <channel>" (plays it), "Play from your provider" / "Episodes from your
+  provider" (Xtream Codes movies and series, matched by TMDB number or name + year), "<channel> at <time> · Remind me".
+  Provider movies and episodes scrobble to Trakt and resume from Trakt's saved spot (signed in, not kids profiles).
+- Home "On Live TV Tonight": Trakt calendar shows, watchlist and Continue Watching titles airing now (Watch), within 4
+  hours (Remind me) or in the last 6 hours on catch-up channels (Replay). Hidden for kids.
+- Live TV category "⭐ Top Rated On Now": channels showing something rated 7.5+ on IMDb now (needs Live TV themes on).
+- Guide info panel shows the episode name and story from TMDB (key) or TVMaze when the guide lacks them.
+- Settings > Live TV > Backup guides: extra XMLTV links (one per line) for channels the main guide doesn't cover.
 - Live TV starts from the channel list and guide saved last time (the last channel plays at once) and checks for
   changes in the background; only the first load and Force Update (Settings > Manage > Playlists) read everything.
   The guide is downloaded again when it's over 4 hours old. With Xtream Codes, opening a category refreshes that

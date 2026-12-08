@@ -135,6 +135,11 @@ private fun InfoPanel(vm: LiveViewModel, focused: Pair<Channel, Programme?>?, ti
         delay(300)
         value = runCatching { GuideMeta.lookup(p) }.getOrNull()
     }
+    // The episode, when the guide only names the show.
+    val ep by produceState<GuideMeta.Episode?>(null, info, p?.start) {
+        value = null
+        if (p != null && info?.show == true) value = runCatching { GuideMeta.episode(p, info) }.getOrNull()
+    }
     val bg = MaterialTheme.colorScheme.surfaceVariant
     Box(Modifier.fillMaxWidth().height(if (wide) 150.dp else 110.dp).padding(bottom = 6.dp).clip(RoundedCornerShape(10.dp)).background(bg)) {
         val backdrop = info?.backdrop?.takeIf { wide }
@@ -177,13 +182,13 @@ private fun InfoPanel(vm: LiveViewModel, focused: Pair<Channel, Programme?>?, ti
                     p?.let { "${timeFmt.format(it.start)} – ${timeFmt.format(it.end)}" },
                     ch.name.takeIf { p != null },
                     p?.takeIf { it.season > 0 }?.let { "S${it.season} E${it.episode}" },
-                    p?.subTitle?.takeIf { it.isNotEmpty() },
+                    p?.subTitle?.takeIf { it.isNotEmpty() } ?: ep?.title?.takeIf { it.isNotEmpty() },
                 ).joinToString(" · ")
                 if (detail.isNotEmpty()) {
                     Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                val desc = p?.desc?.ifEmpty { null } ?: info?.overview?.ifEmpty { null }
+                val desc = p?.desc?.ifEmpty { null } ?: ep?.overview?.ifEmpty { null } ?: info?.overview?.ifEmpty { null }
                 Text(desc ?: if (p == null) "No guide information for this channel." else "",
                     style = MaterialTheme.typography.bodySmall, maxLines = if (wide) 3 else 2, overflow = TextOverflow.Ellipsis)
             }

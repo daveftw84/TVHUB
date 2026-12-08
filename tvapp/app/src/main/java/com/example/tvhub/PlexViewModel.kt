@@ -469,6 +469,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Trakt TV calendar: episodes of your shows airing this week (shows in your library). */
     var hubCalendar by mutableStateOf<List<HubTitle>>(emptyList())
+    /** Titles you follow on Trakt (shows on your calendar, your watchlist, what you're watching), for Live TV matches. */
+    var traktFollowed by mutableStateOf<List<String>>(emptyList())
         private set
     /** New episodes of your shows (last 10 days), the exact episode when it's on Plex. */
     var hubNewEpisodes by mutableStateOf<List<HubTitle>>(emptyList())
@@ -971,7 +973,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 // TV calendar
                 if (token != null) {
                     val start = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                    val watchlist = io { TraktApi.watchlistTitles(key, token, "shows") + TraktApi.watchlistTitles(key, token, "movies") }.getOrNull().orEmpty()
+                    traktFollowed = (watchlist.map { it.id.title } + cw.orEmpty().map { it.title }).distinct()
                     io { TraktApi.myShowsAiring(key, token, start, 7) }.getOrNull()?.let { airing ->
+                        traktFollowed = (traktFollowed + airing.map { it.show.title }).distinct()
                         val shows = io { index.matchIn(airing.map { it.show }) }.getOrNull() ?: airing.map { null }
                         hubCalendar = airing.mapIndexedNotNull { i, a ->
                             val show = shows.getOrNull(i) ?: return@mapIndexedNotNull null
@@ -981,6 +986,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 } else {
                     hubCalendar = emptyList()
+                    traktFollowed = emptyList()
                 }
                 // Plex <-> Trakt watched sync once a day.
                 if (token != null && System.currentTimeMillis() - prefs.getLong("trakt_sync_at", 0) > 24 * 3_600_000L && index.count() > 0) syncPlexTrakt()

@@ -38,8 +38,10 @@ object XtreamVod {
     var open by mutableStateOf(false)
 
     data class Category(val id: String, val name: String)
-    data class Movie(val id: String, val name: String, val poster: String?, val rating: Double, val ext: String, val year: String)
-    data class Series(val id: String, val name: String, val cover: String?, val plot: String?, val rating: Double, val year: String)
+    data class Movie(val id: String, val name: String, val poster: String?, val rating: Double, val ext: String, val year: String, val tmdb: String? = null)
+    data class Series(val id: String, val name: String, val cover: String?, val plot: String?, val rating: Double, val year: String, val tmdb: String? = null)
+    /** A series to open when the page opens (from a title page's "Play from your provider"). */
+    var pendingSeries by mutableStateOf<Series?>(null)
     data class Episode(val id: String, val season: Int, val number: Int, val title: String, val ext: String, val plot: String?,
                        val image: String?, val minutes: Int)
     data class SeriesInfo(val plot: String?, val backdrop: String?, val cast: String?, val genre: String?, val episodes: List<Episode>)
@@ -68,15 +70,59 @@ object XtreamVod {
         return arr(cached(a, "get_vod_streams&category_id=$categoryId")).mapNotNull { o ->
             val id = o.str("stream_id") ?: return@mapNotNull null
             Movie(id, o.str("name") ?: "", o.str("stream_icon"), o.num("rating"), o.str("container_extension") ?: "mp4",
-                o.str("year") ?: o.str("releaseDate")?.take(4) ?: "")
+                o.str("year") ?: o.str("releaseDate")?.take(4) ?: "", tmdbOf(o))
         }
+    }
+
+    private fun tmdbOf(o: JSONObject): String? = (o.str("tmdb") ?: o.str("tmdb_id"))?.takeIf { it.all(Char::isDigit) && it != "0" }
+
+    // Provider names carry extras: "EN - The Bear (2022) [4K]", "|US| Dune". Compared without them.
+    // "|US| ", "EN - ", "4K | ", "EN: " (a colon only after a two-letter code, so "CSI: Miami" stays whole).
+    private val namePrefix = Regex("^\\W*(\\|[^|]{1,12}\\|\\s*|[A-Z0-9]{2,4}\\s*[-|]\\s+|[A-Z]{2}\\s*:\\s+)")
+    private val nameTags = Regex("[\\[(][^\\])]*[\\])]")
+    private fun yearIn(s: String) = Regex("\\((\\d{4})\\)").find(s)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    /** The name without the provider's extras, for Trakt. */
+    fun cleanName(s: String) = s.replace(namePrefix, "").replace(nameTags, "").replace(Regex("\\s{2,}"), " ").trim()
+    fun norm(s: String) = s.replace(namePrefix, "").replace(nameTags, "").lowercase().replace("&", "and")
+        .replace(Regex("^the\\s+"), "").filter { it.isLetterOrDigit() }
+    private fun normRaw(s: String) = s.replace(nameTags, "").lowercase().replace("&", "and").replace(Regex("^the\\s+"), "").filter { it.isLetterOrDigit() }
+
+    /**
+     * Your provider's copy of a movie: by its TMDB number when the panel lists one, else by name and year. Reads the
+     * whole movie list once (saved for 6 hours), only when a title page asks.
+     */
+    fun findMovie(title: String, year: Int, tmdb: String?): Movie? {
+        val a = account() ?: return null
+        val want = normRaw(title)
+        return arr(cached(a, "get_vod_streams")).asSequence().mapNotNull { o ->
+            val id = o.str("stream_id") ?: return@mapNotNull null
+            val name = o.str("name") ?: return@mapNotNull null
+            val t = tmdbOf(o)
+            val y = (o.str("year") ?: o.str("releaseDate")?.take(4))?.toIntOrNull() ?: yearIn(name)
+            val hit = (tmdb != null && t == tmdb) || ((norm(name) == want || normRaw(name) == want) && (year == 0 || y == 0 || kotlin.math.abs(y - year) <= 1))
+            if (!hit) null else Movie(id, name, o.str("stream_icon"), o.num("rating"), o.str("container_extension") ?: "mp4", y.takeIf { it > 0 }?.toString() ?: "", t)
+        }.firstOrNull()
+    }
+
+    /** Your provider's copy of a series, the same way. */
+    fun findSeries(title: String, year: Int, tmdb: String?): Series? {
+        val a = account() ?: return null
+        val want = normRaw(title)
+        return arr(cached(a, "get_series")).asSequence().mapNotNull { o ->
+            val id = o.str("series_id") ?: return@mapNotNull null
+            val name = o.str("name") ?: return@mapNotNull null
+            val t = tmdbOf(o)
+            val y = (o.str("releaseDate") ?: o.str("release_date") ?: "").take(4).toIntOrNull() ?: yearIn(name)
+            val hit = (tmdb != null && t == tmdb) || ((norm(name) == want || normRaw(name) == want) && (year == 0 || y == 0 || kotlin.math.abs(y - year) <= 1))
+            if (!hit) null else Series(id, name, o.str("cover"), o.str("plot"), o.num("rating"), y.takeIf { it > 0 }?.toString() ?: "", t)
+        }.firstOrNull()
     }
 
     fun series(categoryId: String): List<Series> {
         val a = account() ?: return emptyList()
         return arr(cached(a, "get_series&category_id=$categoryId")).mapNotNull { o ->
             val id = o.str("series_id") ?: return@mapNotNull null
-            Series(id, o.str("name") ?: "", o.str("cover"), o.str("plot"), o.num("rating"), (o.str("releaseDate") ?: o.str("release_date") ?: "").take(4))
+            Series(id, o.str("name") ?: "", o.str("cover"), o.str("plot"), o.num("rating"), (o.str("releaseDate") ?: o.str("release_date") ?: "").take(4), tmdbOf(o))
         }
     }
 
@@ -121,7 +167,7 @@ fun XtreamVodScreen(onClose: () -> Unit) {
     var cat by remember { mutableStateOf<XtreamVod.Category?>(null) }
     var movies by remember { mutableStateOf<List<XtreamVod.Movie>?>(null) }
     var shows by remember { mutableStateOf<List<XtreamVod.Series>?>(null) }
-    var openSeries by remember { mutableStateOf<XtreamVod.Series?>(null) }
+    var openSeries by remember { mutableStateOf(XtreamVod.pendingSeries.also { XtreamVod.pendingSeries = null }) }
     var error by remember { mutableStateOf<String?>(null) }
     BackHandler { if (openSeries != null) openSeries = null else onClose() }
     LaunchedEffect(seriesMode) {
@@ -168,7 +214,7 @@ fun XtreamVodScreen(onClose: () -> Unit) {
                 val w = if (tv) 150.dp else 110.dp
                 val list: List<Triple<String, String?, () -> Unit>>? =
                     if (seriesMode) shows?.map { s -> Triple<String, String?, () -> Unit>(s.name, s.cover, { openSeries = s }) }
-                    else movies?.map { m -> Triple<String, String?, () -> Unit>(m.name, m.poster, { XtreamVod.url("movie", m.id, m.ext)?.let { u -> VideoActivity.play(ctx, u, m.name) } }) }
+                    else movies?.map { m -> Triple<String, String?, () -> Unit>(m.name, m.poster, { XtreamVod.url("movie", m.id, m.ext)?.let { u -> VideoActivity.play(ctx, u, m.name, trakt = TraktMedia(false, XtreamVod.cleanName(m.name), m.year.toIntOrNull() ?: 0, m.tmdb)) } }) }
                 when {
                     list == null -> Text(Ui.tr("Loading…"), color = Color(0xFFAAAAAA))
                     list.isEmpty() -> Text(Ui.tr("Nothing in this category."), color = Color(0xFFAAAAAA))
@@ -245,7 +291,8 @@ private fun XtreamSeriesPage(s: XtreamVod.Series, onClose: () -> Unit) {
                 }
                 items(eps.filter { it.season == season }, key = { it.id }) { e ->
                     Row(Modifier.fillMaxWidth().focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).background(Color(0xFF1A1B1F))
-                        .clickable { XtreamVod.url("series", e.id, e.ext)?.let { u -> VideoActivity.play(ctx, u, "${s.name} S${e.season}E${e.number}") } }
+                        .clickable { XtreamVod.url("series", e.id, e.ext)?.let { u -> VideoActivity.play(ctx, u, "${s.name} S${e.season}E${e.number}",
+                            trakt = TraktMedia(true, XtreamVod.cleanName(s.name), s.year.toIntOrNull() ?: 0, s.tmdb, season = e.season, episode = e.number)) } }
                         .padding(10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(if (tv) 200.dp else 130.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Color(0xFF26272B)),
                             contentAlignment = Alignment.Center) {

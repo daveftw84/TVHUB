@@ -19,10 +19,10 @@ class VideoActivity : ComponentActivity() {
          * Plays [url]: in the chosen other player (Settings > Player Behavior > Video player) or in TV Hub. A video found
          * on a web page is asked for as that page would ([page] as the Referer, the browser's [ua]).
          */
-        fun play(ctx: Context, url: String, title: String, page: String? = null, ua: String? = null) {
+        fun play(ctx: Context, url: String, title: String, page: String? = null, ua: String? = null, trakt: TraktMedia? = null) {
             if (ExternalPlayer.on) { ExternalPlayer.toastIf(ctx, ExternalPlayer.play(ctx, Uri.parse(url), title)); return }
             ctx.startActivity(Intent(ctx, VideoActivity::class.java).setData(Uri.parse(url)).putExtra("title", title)
-                .putExtra("page", page).putExtra("ua", ua).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                .putExtra("page", page).putExtra("ua", ua).putExtra("trakt", trakt?.toJson()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
@@ -33,7 +33,9 @@ class VideoActivity : ComponentActivity() {
         val page = intent.getStringExtra("page")
         val headers = if (page.isNullOrEmpty()) emptyMap() else mapOf("Referer" to page, "Origin" to (Uri.parse(page).let { "${it.scheme}://${it.host}" }))
         val ua = intent.getStringExtra("ua")
-        setContent { Box(Modifier.fillMaxSize().background(Color.Black)) { SimplePlayer(uri, headers, ua) } }
+        // Trakt (when signed in), not for kids profiles.
+        val trakt = TraktMedia.fromJson(intent.getStringExtra("trakt"))?.takeIf { !Profiles.kids }
+        setContent { Box(Modifier.fillMaxSize().background(Color.Black)) { SimplePlayer(uri, headers, ua, trakt) } }
     }
 
     // Home while a web or add-on video plays: it keeps going in a small window, like Live TV and Plex.

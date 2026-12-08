@@ -343,7 +343,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 // The guide from its saved copy too; downloaded again only when it's old.
                 launch { loadGuide(guide, useSaved = true); runCatching { SeriesRecordings.apply(app, this@LiveViewModel) } }
                 themesJob?.cancel()
-                themesJob = viewModelScope.launch(Dispatchers.Default) { delay(5_000); while (true) { runCatching { LiveThemes.rebuild(this@LiveViewModel) }; delay(20 * 60_000L) } }
+                themesJob = viewModelScope.launch(Dispatchers.Default) { delay(5_000); while (true) { themesTick(); delay(20 * 60_000L) } }
                 // New channels and renamed ones since last time, without touching what's playing.
                 if (System.currentTimeMillis() - saved.second > 30 * 60_000L) { delay(4_000); quietly { quietRefresh() } }
                 return@launch
@@ -387,7 +387,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             loadGuide(guide, useSaved = false)
             // Dynamic categories from the guide (Olympics, election night, Christmas...), then every 20 minutes.
             themesJob?.cancel()
-            themesJob = viewModelScope.launch(Dispatchers.Default) { while (true) { runCatching { LiveThemes.rebuild(this@LiveViewModel) }; delay(20 * 60_000L) } }
+            themesJob = viewModelScope.launch(Dispatchers.Default) { while (true) { themesTick(); delay(20 * 60_000L) } }
             if (guide.isNotEmpty()) log("Found EPG for ${allChannels.count { programmesFor(it).isNotEmpty() }} channels")
             log("Almost done, finishing last things…")
             log("Playlist was added successfully!")
@@ -498,6 +498,22 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     }
     private var themesJob: Job? = null
 
+    /**
+     * Rebuilds the guide's categories. First looks up ratings for up to 40 programmes on now that aren't saved yet
+     * (favourite and recent channels first), so "Top Rated On Now" fills in over the day.
+     */
+    private suspend fun themesTick() {
+        if (Opt.bool(LiveThemes.KEY, true) && !Profiles.kids) runCatching {
+            val now = System.currentTimeMillis()
+            val first = (favorites + recentKeys).toSet()
+            val onNow = channels.distinctBy { it.key }.sortedBy { if (it.key in first) 0 else 1 }
+                .mapNotNull { ch -> programmesFor(ch).firstOrNull { it.start <= now && it.end > now } }
+                .distinctBy { it.title.lowercase() }
+            GuideMeta.warm(onNow, 40)
+        }
+        runCatching { LiveThemes.rebuild(this@LiveViewModel) }
+    }
+
     /** Older versions keyed channels by guide id or name, which mixed up channels sharing a guide id
      *  (FHD / HD versions, game channels). Moves saved favorites, order, hidden channels and history to the new keys. */
     private fun migrateKeys(list: List<Channel>) {
@@ -554,9 +570,10 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             val ids = allChannels.mapNotNull { it.tvgId }.toSet()
             val names = allChannels.map { normalizeChannelName(it.name) }.filter { it.isNotEmpty() }.toSet()
             val now = System.currentTimeMillis()
-            val g = withContext(Dispatchers.IO) {
+            var g = withContext(Dispatchers.IO) {
                 XmltvParser.fetch(guide, ids, names, now - 24 * HOUR, now + 30 * HOUR)
             }
+            g = withContext(Dispatchers.IO) { withBackupGuides(g, now) }
             if (guideUrl != guide) return   // switched playlists meanwhile
             showGuide(g); guideFetchedAt = now
             withContext(Dispatchers.IO) { LiveCache.saveGuide(app, guide, g) }
@@ -575,6 +592,28 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    /**
+     * Backup guide links (Settings > Live TV > Backup guides: XMLTV links, plain or .gz, one per line): only for
+     * channels the main guide has nothing for, matched by guide id or channel name. The main guide always wins.
+     */
+    private fun withBackupGuides(main: Guide, now: Long): Guide {
+        val links = Opt.str(EXTRA_GUIDES, "").lines().map { it.trim() }.filter { it.startsWith("http") }
+        if (links.isEmpty()) return main
+        fun has(g: Guide, ch: Channel) = (ch.tvgId?.let { g.programmes[it] }?.isNotEmpty() == true) ||
+            (g.idsByName[normalizeChannelName(ch.name)]?.let { g.programmes[it] }?.isNotEmpty() == true)
+        var merged = main
+        for (url in links) {
+            val missing = allChannels.filter { !has(merged, it) }
+            if (missing.isEmpty()) break
+            val extra = runCatching {
+                XmltvParser.fetch(url, missing.mapNotNull { it.tvgId }.toSet(),
+                    missing.map { normalizeChannelName(it.name) }.filter { it.isNotEmpty() }.toSet(), now - 24 * HOUR, now + 30 * HOUR)
+            }.getOrNull() ?: continue
+            merged = Guide(extra.programmes.filterKeys { it !in merged.programmes } + merged.programmes, extra.idsByName + merged.idsByName)
+        }
+        return merged
     }
 
     private fun showGuide(g: Guide) {
@@ -716,6 +755,25 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         }
         return out.sortedWith(compareBy({ it.second.start }, { it.first.key !in favorites }))
             .distinctBy { normalizeTitle(it.second.title) + it.second.start }.take(max)
+    }
+
+    /**
+     * Your followed titles (Trakt shows, watchlist) on Live TV: on now, starting in the next 4 hours, or aired in the
+     * last 6 hours on a channel with catch-up. One pass over the guide (run off the main thread). Live first.
+     */
+    fun onTonight(titles: List<String>, max: Int = 20): List<Pair<Channel, Programme>> {
+        val want = titles.map { normalizeTitle(it) }.filter { it.length >= 3 }.toHashSet()
+        if (want.isEmpty()) return emptyList()
+        val now = System.currentTimeMillis()
+        val out = ArrayList<Pair<Channel, Programme>>()
+        for (ch in channels.distinctBy { it.key }) for (p in programmesFor(ch)) {
+            if (p.start > now + 4 * HOUR || p.end < now - 6 * HOUR) continue
+            if (p.end <= now && ch.archiveDays <= 0) continue
+            if (normalizeTitle(p.title) in want) out += ch to p
+        }
+        fun rank(p: Programme) = when { p.start <= now && p.end > now -> 0; p.start > now -> 1; else -> 2 }
+        return out.sortedWith(compareBy({ rank(it.second) }, { if (rank(it.second) == 2) -it.second.start else it.second.start }, { it.first.key !in favorites }))
+            .distinctBy { normalizeTitle(it.second.title) + "|" + it.second.start }.take(max)
     }
 
     /** Event channels without a guide: what the provider's daily name says is on, shown as today's programme. */
@@ -1145,7 +1203,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun normalizeTitle(t: String) = t.lowercase().replace(Regex("\\(.*?\\)|\\[.*?]|\\b(new|live|hd)\\b"), "").filter { it.isLetterOrDigit() }
 
-    companion object { const val HOUR = 3_600_000L; const val GUIDE_MAX_AGE = 4 * HOUR; const val HOURLY = "playlist_hourly"; const val EVENT_SYNC = "event_title_sync" }
+    companion object { const val HOUR = 3_600_000L; const val GUIDE_MAX_AGE = 4 * HOUR; const val EXTRA_GUIDES = "extra_guides"; const val HOURLY = "playlist_hourly"; const val EVENT_SYNC = "event_title_sync" }
 
     // Last, so every property above is ready before the first load (it uses several of them).
     init {

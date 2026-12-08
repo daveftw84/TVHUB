@@ -20,6 +20,7 @@ object LiveThemes {
     const val KEY = "live_themes"         // on by default
     private const val AI_CACHE = "live_themes_ai"
     data class Theme(val name: String, val keywords: List<String>)
+    const val TOP_RATED = "⭐ Top Rated On Now"
 
     /** Theme name -> channels airing it (now first). */
     var groups by mutableStateOf<Map<String, List<Channel>>>(emptyMap()); private set
@@ -94,6 +95,13 @@ object LiveThemes {
             }.sortedWith(compareBy({ !it.second }, { it.third })).map { it.first }
             if (hits.size >= 2) out[t.name] = hits
         }
+        // ⭐ Movies and shows on now with an IMDb rating of 7.5 or more (ratings saved by the guide's lookups), best first.
+        val rated = window.mapNotNull { (ch, ps) ->
+            val p = ps.firstOrNull { it.start <= now && it.end > now } ?: return@mapNotNull null
+            val r = GuideMeta.cachedRating(p) ?: return@mapNotNull null
+            if (r >= 7.5) ch to r else null
+        }.sortedByDescending { it.second }.map { it.first }
+        if (rated.size >= 2) out[TOP_RATED] = rated
         groups = out
     }
 }

@@ -17,7 +17,10 @@ object GuideMeta {
         val imdb: String?, val show: Boolean, val name: String, val year: Int,
         val poster: String?, val backdrop: String?, val logo: String?,
         val rating: Double?, val certification: String?, val genres: List<String>, val overview: String,
+        val tmdb: String? = null,
     )
+    /** One episode's name and story, for guides that only give the show's title (and maybe its numbers). */
+    data class Episode(val title: String, val overview: String)
 
     private const val DAY = 86_400_000L
     private const val IMG = "https://image.tmdb.org/t/p/"
@@ -51,7 +54,9 @@ object GuideMeta {
     // ---------------------------------------------------------------- Lookup
 
     /** Cached details for this programme, or null when nothing matches (blocking calls run on IO). */
-    suspend fun lookup(p: Programme): Info? {
+    private data class Query(val title: String, val year: Int, val hint: Boolean?, val key: String)
+
+    private fun query(p: Programme): Query? {
         if (skip(p)) return null
         val (title, y) = clean(p.title)
         if (title.length < 2) return null
@@ -62,7 +67,30 @@ object GuideMeta {
             p.categories.any { it.contains("movie", true) || it.contains("film", true) } -> false
             else -> null
         }
-        val key = "gmeta:" + norm(title) + "|" + year + "|" + (hint?.toString() ?: "") + "|" + (if (Tmdb.configured) "t" + Tmdb.lang() else "c")
+        return Query(title, year, hint, "gmeta:" + norm(title) + "|" + year + "|" + (hint?.toString() ?: "") + "|" + (if (Tmdb.configured) "t" + Tmdb.lang() else "c"))
+    }
+
+    /** The IMDb rating already saved for this programme, without asking anyone (blocking: reads the device's cache). */
+    fun cachedRating(p: Programme): Double? {
+        val q = query(p) ?: return null
+        synchronized(mem) { if (q.key in mem) return mem[q.key]?.rating }
+        val v = MetaDb.peek(q.key)?.first ?: return null
+        return if (v == "{}") null else runCatching { fromJson(JSONObject(v)) }.getOrNull()?.also { synchronized(mem) { mem[q.key] = it } }?.rating
+    }
+
+    /** Looks up programmes not saved yet, up to [max] (for the Top Rated On Now category). */
+    suspend fun warm(programmes: List<Programme>, max: Int) {
+        var n = 0
+        for (p in programmes) {
+            val q = query(p) ?: continue
+            if (synchronized(mem) { q.key in mem } || MetaDb.peek(q.key) != null) { if (q.key !in mem) cachedRating(p); continue }
+            runCatching { lookup(p) }
+            if (++n >= max) return
+        }
+    }
+
+    suspend fun lookup(p: Programme): Info? {
+        val (title, year, hint, key) = query(p) ?: return null
         synchronized(mem) { if (key in mem) return mem[key] }
         val info = withContext(Dispatchers.IO) {
             MetaDb.peek(key)?.let { (v, at) ->
@@ -138,7 +166,7 @@ object GuideMeta {
             poster = (pick("posters", listOf(l, "en", null)) ?: d.optString("poster_path").ifEmpty { null })?.let { IMG + "w500" + it },
             backdrop = (pick("backdrops", listOf(null, l, "en")) ?: d.optString("backdrop_path").ifEmpty { null })?.let { IMG + "w1280" + it },
             logo = pick("logos", listOf(l, "en", null), png = true)?.let { IMG + "w500" + it },
-            rating = null, certification = cert?.ifBlank { null },
+            rating = null, certification = cert?.ifBlank { null }, tmdb = s.optInt("id").toString(),
             genres = d.optJSONArray("genres")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name") } }.orEmpty(),
             overview = d.optString("overview"),
         )
@@ -158,12 +186,55 @@ object GuideMeta {
 
     private fun toJson(i: Info) = JSONObject().put("imdb", i.imdb).put("show", i.show).put("name", i.name).put("year", i.year)
         .put("poster", i.poster).put("backdrop", i.backdrop).put("logo", i.logo).put("rating", i.rating ?: 0.0)
-        .put("cert", i.certification).put("genres", JSONArray(i.genres)).put("overview", i.overview)
+        .put("cert", i.certification).put("genres", JSONArray(i.genres)).put("overview", i.overview).put("tmdb", i.tmdb)
 
     private fun fromJson(o: JSONObject) = Info(
         imdb = o.optString("imdb").ifEmpty { null }, show = o.optBoolean("show"), name = o.optString("name"), year = o.optInt("year"),
         poster = o.optString("poster").ifEmpty { null }, backdrop = o.optString("backdrop").ifEmpty { null }, logo = o.optString("logo").ifEmpty { null },
         rating = o.optDouble("rating", 0.0).takeIf { it > 0 }, certification = o.optString("cert").ifEmpty { null },
-        genres = o.optJSONArray("genres").strings(), overview = o.optString("overview"),
+        genres = o.optJSONArray("genres").strings(), overview = o.optString("overview"), tmdb = o.optString("tmdb").ifEmpty { null },
     )
+
+    // ---------------------------------------------------------------- Episodes
+
+    private val tags = Regex("<[^>]+>")
+
+    /**
+     * The episode on air, when the guide only names the show: by its season and episode numbers (TMDB with your key,
+     * else TVMaze), or, without numbers, by the day it airs (TVMaze). Saved for a month (misses a day).
+     */
+    suspend fun episode(p: Programme, info: Info?): Episode? {
+        if (info == null || !info.show) return null
+        if (p.subTitle.isNotBlank() && p.desc.isNotBlank()) return null
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(p.start))
+        val numbered = p.season > 0 && p.episode > 0
+        // Without numbers, only a slot marked new can be matched by its air date (a rerun would get the wrong episode).
+        if (!numbered && !Regex("(?i)^(new|premiere|season premiere|series premiere)\\b").containsMatchIn(p.title.trim())) return null
+        val key = "gep:" + (info.imdb ?: info.tmdb ?: norm(info.name)) + "|" + (if (numbered) "${p.season}x${p.episode}" else day) + "|" + Tmdb.lang()
+        return withContext(Dispatchers.IO) {
+            MetaDb.peek(key)?.let { (v, at) ->
+                val age = System.currentTimeMillis() - at
+                if (v == "{}" && age < DAY) return@withContext null
+                if (v != "{}" && age < 30 * DAY) return@withContext JSONObject(v).let { Episode(it.optString("t"), it.optString("o")) }
+            }
+            val e = runCatching {
+                if (numbered && Tmdb.configured && info.tmdb != null) {
+                    val o = Tmdb.get("/tv/${info.tmdb}/season/${p.season}/episode/${p.episode}?language=${Tmdb.lang()}")
+                    Episode(o.optString("name"), o.optString("overview"))
+                } else {
+                    val show = JSONObject(Net.cachedText(
+                        if (info.imdb != null) "https://api.tvmaze.com/lookup/shows?imdb=${info.imdb}" else "https://api.tvmaze.com/singlesearch/shows?q=" + enc(info.name),
+                        30 * DAY, "TVMaze")).optInt("id")
+                    if (show <= 0) null
+                    else if (numbered) JSONObject(Net.cachedText("https://api.tvmaze.com/shows/$show/episodebynumber?season=${p.season}&number=${p.episode}", 30 * DAY, "TVMaze"))
+                        .let { Episode(it.optString("name"), it.optString("summary").replace(tags, "").trim()) }
+                    else JSONArray(Net.cachedText("https://api.tvmaze.com/shows/$show/episodesbydate?date=$day", DAY, "TVMaze")).let { a ->
+                        // Only when one episode aired that day; two or more would be a guess.
+                        if (a.length() != 1) null else a.getJSONObject(0).let { Episode(it.optString("name"), it.optString("summary").replace(tags, "").trim()) }
+                    }
+                }
+            }.getOrNull()?.takeIf { it.title.isNotBlank() || it.overview.isNotBlank() }
+            MetaDb.put(key, e?.let { JSONObject().put("t", it.title).put("o", it.overview).toString() } ?: "{}")
+            e
+        }
 }

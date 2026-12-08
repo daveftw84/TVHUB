@@ -165,6 +165,24 @@ logo, its IMDb rating, age rating and genres. Guide titles are cleaned first ("N
 comes from Cinemeta. Answers are saved on the device (a week, misses a day), and sports and news are skipped. The
 channel banner shows the rating too.
 
+**One title, every source.** A title page for something that isn't on your Plex offers, in order: *Live now on
+<channel>* when a channel is showing it, *Play from your provider* (your Xtream Codes movies and series, matched by
+TMDB number or name and year), a reminder when a channel shows it later today, then streaming apps, add-ons and
+requests. Your provider's movies and episodes are scrobbled to Trakt (history and Continue Watching) and resume where
+Trakt says you stopped, on any device or source.
+
+**On Live TV Tonight** (Home): your Trakt shows, watchlist and what you're watching, on a live channel now (Watch), in the
+next 4 hours (Remind me), or aired today on a channel with catch-up (Replay).
+
+**⭐ Top Rated On Now**: a Live TV category of movies and shows on now rated 7.5+ on IMDb, best first. Ratings fill in
+over the day (a few dozen lookups every 20 minutes, saved for a week).
+
+**Episode details for bare guides**: when the guide gives only a show's name (and maybe S/E numbers), the info panel
+shows the episode's name and story from TMDB (with your key) or TVMaze. Slots marked "New" are matched by air date.
+
+**Backup guides** (Settings > Live TV): XMLTV links (iptv-org, epgshare01, any .xml or .xml.gz) used only for channels
+your provider's guide leaves empty, matched by guide id or channel name.
+
 Live TV opens at once: the channel list and guide are kept from last time, your last channel starts playing right
 away, and changes are checked in the background. Only the first load (and Force Update) reads the whole playlist.
 With an Xtream Codes login, things are asked for when you look at them: opening a category refreshes just that

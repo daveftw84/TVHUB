@@ -76,10 +76,16 @@ fun HomeScreen(
     onOpenTube: (TubeVideo, Boolean) -> Unit = { _, _ -> },
     onGoTab: (String) -> Unit = {},
     onSearchLive: (String) -> Unit = {},
+    onCatchup: (Channel, Programme) -> Unit = { _, _ -> },
 ) {
     val tv = rememberIsTv()
     plex.addonTitle?.let { m -> StremioTitle(plex, m) { plex.addonTitle = null }; return }
     var info by remember { mutableStateOf<HubTitle?>(null) }
+    // Your Trakt shows and watchlist on Live TV: on now, in the next 4 hours, or aired today with catch-up.
+    val tonight by androidx.compose.runtime.produceState(emptyList<Pair<Channel, Programme>>(), plex.traktFollowed, live.guideUpdatedAt) {
+        value = if (plex.traktFollowed.isEmpty() || Profiles.kids) emptyList()
+            else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { live.onTonight(plex.traktFollowed) }.getOrDefault(emptyList()) }
+    }
     // Hold OK (or long-press) on Continue Watching: remove it, drop the show, or open it.
     var cwMenu by remember { mutableStateOf<HubTitle?>(null) }
     cwMenu?.let { t ->
@@ -192,7 +198,7 @@ fun HomeScreen(
                 items(list.size) { i -> val t = list[i]; PosterCard(t, posterW, caption = true) { onTitle(t) } }
             }
         }
-        info?.let { t -> TitleInfoDialog(t, plex, onOpenPlex) { info = null } }
+        info?.let { t -> TitleInfoDialog(t, plex, live, onWatchChannel, onOpenPlex) { info = null } }
         return
     }
 
@@ -538,6 +544,11 @@ fun HomeScreen(
                 items(plex.hubComingSoon) { t -> PosterCard(t, posterW) { info = t } }
             }
         }
+        if (show(HomeCategory.UP_NEXT) && tonight.isNotEmpty()) item {
+            HubRow("On Live TV Tonight", "your Trakt shows and watchlist") {
+                items(tonight) { (ch, p) -> TonightCard(live, ch, p, onWatch = { onWatchChannel(ch) }, onReplay = { onCatchup(ch, p) }) }
+            }
+        }
         if (vod && show(HomeCategory.UP_NEXT) && plex.hubCalendar.isNotEmpty()) item {
             HubRow("On TV This Week", "your shows on Trakt", all = plex.hubCalendar) {
                 items(plex.hubCalendar) { t -> PosterCard(t, posterW) { onTitle(t) } }
@@ -664,7 +675,7 @@ fun HomeScreen(
     }
     }
 
-    info?.let { t -> TitleInfoDialog(t, plex, onOpenPlex) { info = null } }
+    info?.let { t -> TitleInfoDialog(t, plex, live, onWatchChannel, onOpenPlex) { info = null } }
     // While the server is asked whether it has the picked title (a second or two).
     looking?.let { name ->
         androidx.compose.ui.window.Popup(alignment = Alignment.BottomCenter) {
@@ -988,6 +999,48 @@ private fun UniversalSearch(
         }
         if (q.trim().length >= 2 && tubeHits.isEmpty() && plexHits.isEmpty() && liveHits.first.isEmpty() && liveHits.second.isEmpty() && gameHits.isEmpty()) item {
             Text("No results for \"${q.trim()}\".", modifier = Modifier.padding(horizontal = 20.dp))
+        }
+    }
+}
+
+/** A followed show or movie on a live channel: Watch (on now), Remind me (later today), or Replay (catch-up). */
+@Composable
+private fun TonightCard(live: LiveViewModel, ch: Channel, p: Programme, onWatch: () -> Unit, onReplay: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val t = remember { System.currentTimeMillis() }
+    val fmt = remember { java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()) }
+    val onNow = p.start <= t && p.end > t
+    val past = p.end <= t
+    var reminded by remember { mutableStateOf(false) }
+    Column(Modifier.width(240.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF232325))
+        .border(1.dp, Color(0xFF3A3A3D), RoundedCornerShape(20.dp)).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(56.dp, 36.dp), contentAlignment = Alignment.Center) {
+                if (ch.logo != null) AsyncImage(model = ch.logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                else Text("📺")
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(live.nameOf(ch), style = MaterialTheme.typography.labelLarge, color = Color(0xFFBBBBBB), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(p.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(when {
+            onNow -> Ui.tr("Live now · until {0}").replace("{0}", fmt.format(p.end))
+            past -> Ui.tr("Aired at {0}").replace("{0}", fmt.format(p.start))
+            else -> fmt.format(p.start)
+        } + (p.takeIf { it.season > 0 }?.let { "  ·  S${it.season} E${it.episode}" } ?: ""),
+            style = MaterialTheme.typography.bodySmall, color = if (onNow) Color(0xFFFF6B6B) else Color(0xFFAAAAAA), maxLines = 1)
+        Spacer(Modifier.height(12.dp))
+        val label = when { onNow -> "▶  Watch"; past -> "↺  Replay"; reminded -> "✓  Reminder set"; else -> "⏰  Remind me" }
+        androidx.compose.material3.Button(onClick = {
+            when {
+                onNow -> onWatch()
+                past -> onReplay()
+                else -> { Reminders.set(ctx, "air-" + ch.key + "-" + p.start, p.title, "Starting now on " + live.nameOf(ch), p.start); reminded = true }
+            }
+        }, modifier = Modifier.focusRing(ButtonShape),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
+            Text(label, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1342,7 +1395,8 @@ private fun ago(ms: Long): String {
 
 /** For titles that aren't in your Plex library: poster, year and overview. */
 @Composable
-private fun TitleInfoDialog(t0: HubTitle, plex: PlexViewModel, onOpen: (PlexItem) -> Unit, onClose: () -> Unit) {
+private fun TitleInfoDialog(t0: HubTitle, plex: PlexViewModel, live: LiveViewModel, onWatchChannel: (Channel) -> Unit,
+                            onOpen: (PlexItem) -> Unit, onClose: () -> Unit) {
     // A full page for a title, like the Plex pages: picture, logo, details, story and what you can do with it.
     // Not matched yet: the Plex server is asked again (it may have been added since).
     var t by remember(t0) { mutableStateOf(t0) }
@@ -1390,8 +1444,45 @@ private fun TitleInfoDialog(t0: HubTitle, plex: PlexViewModel, onOpen: (PlexItem
                     style = MaterialTheme.typography.bodyLarge, maxLines = 6, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(6.dp))
                 // What you can do: open or play it on Plex, watch it on its app, add-ons, request it.
+                // Not on Plex: where else it can be watched now, in order: on a live channel now, your provider's
+                // movies & series, then a reminder when a channel shows it later.
+                val year = t.subtitle.take(4).toIntOrNull() ?: 0
+                val isShow = tid?.isShow ?: false
+                val airings = remember(t.title, live.epg) { if (t.item != null) emptyList() else live.findAirings(t.title, 10) }
+                val nowMs = remember { System.currentTimeMillis() }
+                val liveNow = airings.firstOrNull { it.second.start <= nowMs && it.second.end > nowMs }
+                val later = if (liveNow == null) airings.firstOrNull { it.second.start > nowMs && it.second.start < nowMs + 24 * 3_600_000L } else null
+                val fromProvider by androidx.compose.runtime.produceState<Any?>(null, t.title, t.item) {
+                    if (t.item != null || !XtreamVod.available || Profiles.kids) return@produceState
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { if (isShow) XtreamVod.findSeries(t.title, year, tid?.tmdb) else XtreamVod.findMovie(t.title, year, tid?.tmdb) }.getOrNull()
+                    }
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     t.item?.let { item -> HeroButton("▶   Open on Plex", Color.White, Color(0xFF0A0A0A)) { onClose(); onOpen(item) } }
+                    liveNow?.let { (ch, _) ->
+                        HeroButton("🔴   " + Ui.tr("Live now on {0}").replace("{0}", live.nameOf(ch)), Color.White, Color(0xFF0A0A0A)) { onClose(); onWatchChannel(ch) }
+                    }
+                    when (val f = fromProvider) {
+                        is XtreamVod.Movie -> HeroButton("▶   Play from your provider", if (liveNow == null) Color.White else Color(0x996D6D6E),
+                            if (liveNow == null) Color(0xFF0A0A0A) else Color.White) {
+                            XtreamVod.url("movie", f.id, f.ext)?.let { u ->
+                                VideoActivity.play(c4, u, t.title, trakt = TraktMedia(false, t.title, year, tid?.tmdb ?: f.tmdb, tid?.imdb))
+                            }
+                        }
+                        is XtreamVod.Series -> HeroButton("▶   Episodes from your provider", if (liveNow == null) Color.White else Color(0x996D6D6E),
+                            if (liveNow == null) Color(0xFF0A0A0A) else Color.White) {
+                            XtreamVod.pendingSeries = f.copy(tmdb = f.tmdb ?: tid?.tmdb); XtreamVod.open = true; onClose()
+                        }
+                    }
+                    later?.let { (ch, p) ->
+                        var set by remember { mutableStateOf(false) }
+                        val at = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date(p.start))
+                        HeroButton((if (set) "✓   " else "⏰   ") + Ui.tr("{0} at {1} · Remind me").replace("{0}", live.nameOf(ch)).replace("{1}", at),
+                            Color(0x996D6D6E), Color.White) {
+                            Reminders.set(c4, "air-" + ch.key + "-" + p.start, p.title, "Starting now on " + live.nameOf(ch), p.start); set = true
+                        }
+                    }
                     StreamingApps.all.firstOrNull { it.name == t.subtitle }?.let { app ->
                         HeroButton("▶   Watch on ${app.name}", if (t.item == null) Color.White else Color(0x996D6D6E), if (t.item == null) Color(0xFF0A0A0A) else Color.White) {
                             StreamingApps.search(c4, app, t.title)?.let { m -> android.widget.Toast.makeText(c4, Ui.tr(m), android.widget.Toast.LENGTH_LONG).show() }; onClose()
