@@ -89,6 +89,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                         player.playWhenReady = playbackAllowed
                         return
                     }
+                    // A game's feed is down: its next feed.
+                    if (cur != null && nextFeed()) return
                     // Down? Try the same channel from the free public list (iptv-org) before giving up.
                     if (cur != null && !triedFree && Opt.bool(LangMode.FREE, true) && !cur.group.startsWith(FreeChannels.GROUP_PREFIX)) {
                         triedFree = true
@@ -152,7 +154,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             val next = alts[stalls % alts.size]
             player.setMediaItem(MediaItem.fromUri(next)); player.prepare(); player.playWhenReady = playbackAllowed
             android.widget.Toast.makeText(getApplication(), Ui.tr(if (why == "frozen") "Picture froze: switched to another link" else "Buffering: switched to another link"), android.widget.Toast.LENGTH_SHORT).show()
-        } else reconnect()
+        } else if (stalls >= 2 && nextFeed()) Unit else reconnect()
     }
     private fun reconnect() {
         viewModelScope.launch {
@@ -1048,8 +1050,9 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         playError = null
+        if (gameFeeds.none { it.key == ch.key }) { gameFeeds = emptyList(); gameTitle = null }
         Kids.logWatch("Live TV: " + nameOf(ch))
-        triedHttp = false; triedFree = false; backupTry = 0; stalls = 0
+        triedHttp = false; triedFree = false; backupTry = 0; stalls = 0; feedTries = 0
         updateCornerChoices()
         catchupOf = null
         if (current?.url != ch.url) last = current
@@ -1071,10 +1074,49 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun step(delta: Int) {
+        // Watching a game with several feeds: ▲▼ switch between its feeds.
+        val feeds = gameFeeds
+        val fi = feeds.indexOfFirst { it.key == current?.key }
+        if (feeds.size > 1 && fi >= 0) { play(feeds[(fi + delta).mod(feeds.size)]); return }
         val list = visibleChannels
         if (list.isEmpty()) return
         val i = list.indexOfFirst { it.url == current?.url }
         play(list[(if (i < 0) 0 else i + delta).mod(list.size)])
+    }
+
+    // --- A game's feeds (Sports Center): every channel matched to one game, best first ---
+
+    /** The feeds of the game being watched (empty when not watching from Sports). */
+    var gameFeeds by mutableStateOf<List<Channel>>(emptyList())
+        private set
+    var gameTitle by mutableStateOf<String?>(null)
+        private set
+
+    /** Watches a game on [first] (or its best feed), keeping its other feeds one ▲▼ press away. */
+    fun watchGame(title: String, feeds: List<Channel>, first: Channel? = null, start: Boolean = true) {
+        val ranked = SportsCenter.rankFeeds(feeds.distinctBy { it.key })
+        gameFeeds = ranked; gameTitle = title
+        if (start) (first ?: ranked.firstOrNull())?.let { play(it) }
+    }
+
+    /** "Feed 2 of 4", or null. */
+    val feedLabel: String? get() {
+        val i = gameFeeds.indexOfFirst { it.key == current?.key }
+        return if (gameFeeds.size > 1 && i >= 0) Ui.tr("Feed {0} of {1}").replace("{0}", "${i + 1}").replace("{1}", "${gameFeeds.size}") else null
+    }
+
+    /** The game's next feed after this one fails, once around. True when it switched. */
+    private var feedTries = 0
+    private fun nextFeed(): Boolean {
+        val i = gameFeeds.indexOfFirst { it.key == current?.key }
+        if (gameFeeds.size < 2 || i < 0 || feedTries >= gameFeeds.size - 1) return false
+        feedTries++
+        val next = gameFeeds[(i + 1) % gameFeeds.size]
+        val keep = feedTries
+        play(next)
+        feedTries = keep
+        android.widget.Toast.makeText(getApplication(), Ui.tr("Feed didn't work: switched to {0}").replace("{0}", nameOf(next)), android.widget.Toast.LENGTH_SHORT).show()
+        return true
     }
 
     fun next() = step(1)

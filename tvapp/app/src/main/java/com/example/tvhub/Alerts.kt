@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -33,7 +34,8 @@ import kotlinx.coroutines.launch
  * "corner"), and score changes in games of your favorite teams. Back closes the one showing.
  */
 object Alerts {
-    data class Alert(val id: Long, val icon: String, val title: String, val text: String, val image: (() -> String)? = null, val seconds: Int = 10)
+    data class Alert(val id: Long, val icon: String, val title: String, val text: String, val image: (() -> String)? = null, val seconds: Int = 10,
+                     val action: (() -> Unit)? = null)
 
     var showing by mutableStateOf<Alert?>(null); private set
     private val queue = ArrayDeque<Alert>()
@@ -41,11 +43,20 @@ object Alerts {
 
     const val SCORES = "alerts_scores"
 
-    fun post(icon: String, title: String, text: String, seconds: Int = 10, image: (() -> String)? = null) {
-        val a = Alert(++next, icon, title, text, image, seconds)
+    fun post(icon: String, title: String, text: String, seconds: Int = 10, image: (() -> String)? = null, action: (() -> Unit)? = null) {
+        val a = Alert(++next, icon, title, text, image, seconds, action)
         synchronized(queue) { if (showing == null) showing = a else queue.addLast(a) }
     }
     fun dismiss() { synchronized(queue) { showing = queue.removeFirstOrNull() } }
+
+    /** OK on the remote (or a tap) while an alert with an action shows: does it. True when it did. */
+    fun act(): Boolean {
+        val a = showing?.action ?: return false
+        dismiss(); a(); return true
+    }
+
+    /** Set by the app: jump to a game (its channels, or the Sports tab). */
+    var jumpToGame: ((Espn.Match) -> Unit)? = null
 
     // --- Scores of your favorite teams (Settings › Sports favorites) ---
     private var started = false
@@ -58,12 +69,29 @@ object Alerts {
             while (true) {
                 runCatching {
                     val favs = prefs.sportsFavorites.filter { it.isNotBlank() }
-                    if (Opt.bool(SCORES, true) && favs.isNotEmpty() && AppVisible.foreground) checkScores(favs)
+                    if (Opt.bool(SCORES, true) && favs.isNotEmpty() && AppVisible.foreground && !SportsCenter.spoilerFree) checkScores(favs)
+                    if (Opt.bool(SportsCenter.CLOSE_ALERTS, true) && AppVisible.foreground && !Profiles.kids) checkClose(favs)
                 }
-                delay(120_000)
+                delay(45_000)
             }
         }
     }
+    // --- Close games: any live game today in its last minutes within one score, or in overtime ---
+    private val closeSeen = HashMap<String, String>()
+    private fun checkClose(favs: List<String>) {
+        val games = Espn.todayCached().values.flatten().flatMap { it.second }.filter { it.live }.distinctBy { it.id }
+        for (m in games) {
+            val why = SportsCenter.clutch(m) ?: continue
+            // Once per game, and again if it goes to overtime.
+            val stage = if (why.startsWith("Overtime")) "ot" else "late"
+            if (closeSeen[m.id] == stage || (closeSeen[m.id] == "ot")) continue
+            closeSeen[m.id] = stage
+            val fav = SportsCenter.isFavorite(m, favs)
+            post(if (fav) "⭐" else "🔥", (if (stage == "ot") "Overtime · " else "Close game · ") + m.league,
+                "${m.title}\n$why\n" + Ui.tr("Press OK to watch"), seconds = 15, action = jumpToGame?.let { j -> { j(m) } })
+        }
+    }
+
     private fun checkScores(favs: List<String>) {
         val games = Espn.todayCached().values.flatten().flatMap { it.second }
             .filter { m -> favs.any { f -> m.title.contains(f, true) || m.league.equals(f, true) } }
@@ -89,7 +117,8 @@ fun AlertsOverlay() {
     Box(Modifier.fillMaxSize().padding(top = 24.dp, end = 24.dp), contentAlignment = Alignment.TopEnd) {
         AnimatedVisibility(a != null, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
             val al = a ?: return@AnimatedVisibility
-            Column(Modifier.width(340.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xEE15192A))) {
+            Column(Modifier.width(340.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xEE15192A))
+                .then(if (al.action != null) Modifier.clickable { Alerts.act() } else Modifier)) {
                 al.image?.let { img ->
                     AsyncImage(model = img() + "?$tick", contentDescription = null, contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black))

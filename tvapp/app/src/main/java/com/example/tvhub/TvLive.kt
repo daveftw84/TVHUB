@@ -176,7 +176,12 @@ private fun InfoBanner(vm: LiveViewModel, ch: Channel, number: Int) {
                         modifier = Modifier.padding(top = 4.dp).widthIn(max = 900.dp))
                 }
                 next?.let { Text("Next  ${clock(it.start)}   ${it.title}", color = Color(0xFF9FB8D9), fontSize = 15.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp)) }
-                Text("▲▼ channels   ◀ channel list   ▶ last channel   0-9 type a number", color = Color(0xFF777777), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                vm.feedLabel?.let { f ->
+                    Text((vm.gameTitle?.let { "$it  ·  " } ?: "") + f + "   " + Ui.tr("▲▼ switch feed"), color = Color(0xFFFFD54F), fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                    FeedTags(ch.name)
+                }
+                if (vm.feedLabel == null) Text("▲▼ channels   ◀ channel list   ▶ last channel   0-9 type a number", color = Color(0xFF777777), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }

@@ -61,11 +61,26 @@ private fun HomeSports(live: LiveViewModel, tv: Boolean, onWatch: (Channel) -> U
             delay(60_000)
         }
     }
-    val now = games.filter { it.live }
+    // Your teams: pinned first from 30 minutes before the start until the end (any league, checked every 5 minutes).
+    var mine by remember { mutableStateOf<List<Espn.Match>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        val favs = AppPrefs(ctx).sportsFavorites.filter { it.isNotBlank() }
+        if (favs.isEmpty()) return@LaunchedEffect
+        while (true) {
+            val t = System.currentTimeMillis()
+            mine = withContext(Dispatchers.IO) { runCatching { Espn.todayCached() }.getOrDefault(emptyMap()) }.values.flatten().flatMap { it.second }
+                .filter { m -> SportsCenter.isFavorite(m, favs) && (m.live || (m.state == "pre" && m.start - t in -60_000L..30 * 60_000L)) }
+                .distinctBy { it.id }.sortedBy { it.start }
+            delay(5 * 60_000L)
+        }
+    }
+    val now = games.filter { it.live && mine.none { x -> x.id == it.id } }
     val later = games.filter { it.state == "pre" && it.start > System.currentTimeMillis() - 60_000 }
 
     fun watch(m: Espn.Match) {
         val chs = knownChannels(live, m)
+        // Every channel carrying it is a feed of the game: ▲▼ switches feeds in the player.
+        if (chs.isNotEmpty()) live.watchGame(m.title, chs, start = false)
         when {
             chs.size == 1 -> onWatch(chs.first())
             chs.size > 1 -> pick = m to chs
@@ -77,6 +92,10 @@ private fun HomeSports(live: LiveViewModel, tv: Boolean, onWatch: (Channel) -> U
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (mine.isNotEmpty()) {
+            Text("⭐ " + Ui.tr("Your Team"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
+            GameRow(mine, tv) { watch(it) }
+        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Sports on Now", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             TextButton(onClick = { choose = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("Choose sports") }
@@ -120,7 +139,7 @@ private fun GameRow(list: List<Espn.Match>, tv: Boolean, onClick: (Espn.Match) -
                         AsyncImage(model = t.logo, contentDescription = null, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(t.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (m.live) Text(t.score.orEmpty(), fontWeight = FontWeight.Bold)
+                        if (m.live && !SportsCenter.spoilerFree) Text(t.score.orEmpty(), fontWeight = FontWeight.Bold)
                     }
                 }
                 if (m.away == null && m.home == null) Text(m.title, maxLines = 2, overflow = TextOverflow.Ellipsis)

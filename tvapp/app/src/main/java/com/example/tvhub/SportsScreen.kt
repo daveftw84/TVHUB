@@ -144,7 +144,8 @@ fun knownChannels(live: LiveViewModel, m: Espn.Match): List<Channel> {
 }
 
 @Composable
-fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) -> Unit, onSearch: (String) -> Unit) {
+fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) -> Unit, onSearch: (String) -> Unit,
+                 onCatchup: (Channel, Programme) -> Unit = { _, _ -> }) {
     LaunchedEffect(Unit) {
         if (vm.leagues.isEmpty()) vm.load()
         // Live scores: refresh every 30 seconds while something is live.
@@ -156,10 +157,17 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
     }
     var sheet by remember { mutableStateOf<Espn.Match?>(null) }
     val timeFmt = remember { SimpleDateFormat("hh:mm a", Locale.getDefault()) }
+    val favCtx = LocalContext.current
+    val favs = remember { AppPrefs(favCtx).sportsFavorites.filter { it.isNotBlank() } }
     SportMix.pending?.let { k -> SportMixScreen(k, live) { SportMix.pending = null }; return }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Sports", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            // Spoiler-free: scores hidden here, on Home and in alerts.
+            PillChip(if (SportsCenter.spoilerFree) "🙈  Scores hidden" else "👁  Scores shown", SportsCenter.spoilerFree) {
+                Opt.set(SportsCenter.SPOILER_FREE, !SportsCenter.spoilerFree)
+            }
+            Spacer(Modifier.width(8.dp))
             Text("⟳", style = MaterialTheme.typography.titleLarge, modifier = Modifier.focusRing(CircleShape).clip(CircleShape)
                 .clickable { vm.load(true) }.padding(8.dp))
         }
@@ -194,6 +202,21 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
         Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.surfaceVariant))
         val shown = (if (vm.liveMode) vm.liveNow else vm.leagues).filter { it.first.name !in vm.hidden }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Live & Marquee: today's live games, your teams first, then close ones.
+            if (vm.dayOffset == 0) {
+                val marquee = SportsCenter.marquee(vm.overview.values.flatten().flatMap { it.second }, favs).take(10)
+                if (marquee.isNotEmpty()) item(key = "marquee") {
+                    MarqueeRow(marquee) { m ->
+                        Box(Modifier.focusRing(RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { sheet = m }) {
+                            MatchHero(m, null)
+                            val why = SportsCenter.clutch(m) ?: if (SportsCenter.isFavorite(m, favs)) "★ " + Ui.tr("Your team") else null
+                            why?.let { Text(it, color = Color.Black, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFFFFD54F)).padding(horizontal = 8.dp, vertical = 2.dp)) }
+                        }
+                    }
+                }
+            }
             if (vm.loading && shown.isEmpty()) item { Text("Loading…", modifier = Modifier.padding(12.dp)) }
             if (!vm.loading && shown.isEmpty()) item { Text("No ${vm.sport.name.lowercase()} on this day.", modifier = Modifier.padding(12.dp)) }
             shown.forEach { (league, matches) ->
@@ -220,7 +243,7 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
-    sheet?.let { m -> MatchSheet(m, vm, live, onWatch, onSearch) { sheet = null } }
+    sheet?.let { m -> MatchSheet(m, vm, live, onWatch, onSearch, onCatchup) { sheet = null } }
 }
 
 @Composable
@@ -251,8 +274,8 @@ private fun MatchRow(m: Espn.Match, timeFmt: SimpleDateFormat, onClick: () -> Un
         }
         Column(Modifier.weight(1f)) {
             if (m.away != null && m.home != null) {
-                TeamLine(m.away, m.ended || m.live)
-                TeamLine(m.home, m.ended || m.live)
+                TeamLine(m.away, (m.ended || m.live) && !SportsCenter.spoilerFree)
+                TeamLine(m.home, (m.ended || m.live) && !SportsCenter.spoilerFree)
             } else {
                 Text(m.title, style = MaterialTheme.typography.bodyLarge)
                 if (m.status.isNotEmpty() && !m.ended) Text(m.status, style = MaterialTheme.typography.bodySmall)
@@ -287,7 +310,8 @@ private fun MatchHero(m: Espn.Match, odds: Kalshi.Odds?) {
                 Text(m.away?.nick?.ifEmpty { null } ?: m.away?.name ?: "", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (m.live || m.ended) Text("${m.away?.score ?: ""}  –  ${m.home?.score ?: ""}", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+                if ((m.live || m.ended) && SportsCenter.spoilerFree) Text("🙈", style = MaterialTheme.typography.headlineMedium)
+                else if (m.live || m.ended) Text("${m.away?.score ?: ""}  –  ${m.home?.score ?: ""}", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
                 else Text(fmt.format(java.util.Date(m.start)), color = Color.White, style = MaterialTheme.typography.titleMedium)
                 Text(if (m.live) "● " + m.status else m.status, color = if (m.live) Color(0xFFFF8A80) else Color(0xFFDDDDDD), style = MaterialTheme.typography.labelMedium)
                 odds?.let { Text(it.label(), color = Color(0xFF69F0AE), style = MaterialTheme.typography.labelMedium) }
@@ -323,7 +347,7 @@ private fun TeamLine(t: Espn.Team, showScore: Boolean) {
 /** What you can do with a game: watch it on your channels, search for it, get a reminder, hide its league. */
 @Composable
 private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) -> Unit,
-                       onSearch: (String) -> Unit, onClose: () -> Unit) {
+                       onSearch: (String) -> Unit, onCatchup: (Channel, Programme) -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var picks by remember { mutableStateOf<List<SportsAi.Pick>?>(null) }
     var odds by remember { mutableStateOf<Kalshi.Odds?>(null) }
@@ -350,7 +374,26 @@ private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, 
                         else -> {
                             if (list.isEmpty()) Text("None of your channels match. Try searching.", style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(start = 56.dp, bottom = 8.dp))
-                            list.forEach { p -> SheetItem("▶", p.channel.name + if (p.why.isNotEmpty()) "  ·  " + p.why else "") { onClose(); onWatch(p.channel) } }
+                            // Every channel carrying the game is a feed of it: in the player ▲▼ switch feeds, and a feed that
+                            // fails moves on to the next one.
+                            val feeds = SportsCenter.rankFeeds(list.map { it.channel })
+                            fun watch(ch: Channel) { live.watchGame(m.title, feeds, ch, start = false); onClose(); onWatch(ch) }
+                            if (feeds.size > 1 && !m.ended) SheetItem("▶", Ui.tr("Watch live ({0} feeds)").replace("{0}", "${feeds.size}")) { watch(feeds.first()) }
+                            list.sortedBy { p -> feeds.indexOfFirst { it.key == p.channel.key } }.forEach { p ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.weight(1f)) { SheetItem("▶", p.channel.name + if (p.why.isNotEmpty()) "  ·  " + p.why else "") { watch(p.channel) } }
+                                    Box(Modifier.padding(end = 12.dp)) { FeedTags(p.channel.name) }
+                                }
+                            }
+                            // Started or over: from kickoff, from your provider's archive (channels with catch-up).
+                            if (m.state != "pre") list.map { it.channel }.filter { it.archiveDays > 0 }.take(3).forEach { ch ->
+                                SheetItem("↺", Ui.tr("From kickoff on {0}").replace("{0}", live.nameOf(ch))) {
+                                    val now = System.currentTimeMillis()
+                                    val end = if (m.ended) minOf(now, m.start + 4 * 3_600_000L) else now
+                                    onClose()
+                                    onCatchup(ch, Programme(ch.tvgId ?: "", m.title, m.note, m.start - 5 * 60_000L, end))
+                                }
+                            }
                         }
                     }
                     m.away?.let { SheetItem("🔍", "Search \"${it.name}\"") { onClose(); onSearch(it.name) } }

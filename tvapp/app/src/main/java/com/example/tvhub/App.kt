@@ -367,7 +367,11 @@ private fun AppContent() {
                         } else MobileLiveScreen(vm) { phonePlayer = true }
                         Tab.SPORTS -> SportsScreen(sports, vm,
                             onWatch = { ch -> vm.play(ch); phonePlayer = true; tab = Tab.LIVE },
-                            onSearch = { q -> vm.searchRequest = q; phonePlayer = false; tab = Tab.LIVE })
+                            onSearch = { q -> vm.searchRequest = q; phonePlayer = false; tab = Tab.LIVE },
+                            onCatchup = { ch, p ->
+                                if (vm.playCatchup(ch, p)) { phonePlayer = true; tab = Tab.LIVE }
+                                else android.widget.Toast.makeText(ctx, Ui.tr("\"${p.title}\" isn't in the archive."), android.widget.Toast.LENGTH_SHORT).show()
+                            })
                         Tab.GUIDE -> GuideScreen(vm, onCatchup = { ch, p ->
                             // Catch-up: the provider's archive first, then Plex (the same episode or movie in your library).
                             appScope.launch {
@@ -579,6 +583,13 @@ private fun AppContent() {
             if (XtreamVod.open && !Profiles.kids) XtreamVodScreen { XtreamVod.open = false }
             InviteDialog()
             Box(Modifier.fillMaxSize()) { PartyBadge() }
+            // "Close game · Press OK to watch": the game's feeds in Live TV (best first), or Sports when none match.
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                Alerts.jumpToGame = { m ->
+                    val feeds = knownChannels(vm, m)
+                    if (feeds.isNotEmpty()) { vm.watchGame(m.title, feeds); phonePlayer = true; tab = Tab.LIVE } else tab = Tab.SPORTS
+                }
+            }
             AlertsOverlay()
             var picking by remember { mutableStateOf(Profiles.askAtStart && !Profiles.chosen) }
             if (picking) ProfilePicker { picking = false; Profiles.chosen = true }

@@ -51,6 +51,8 @@ object Espn {
         val channels: List<String>,  // TV networks / streaming services
         val path: String = "",       // league path, for the play-by-play
         val note: String = "",       // venue or headline
+        val period: Int = 0,         // quarter, period, half or inning (live games)
+        val clock: Double = -1.0,    // seconds left in the period (seconds played, for soccer)
     ) {
         val live: Boolean get() = state == "in"
         val ended: Boolean get() = state == "post"
@@ -88,7 +90,8 @@ object Espn {
         return (0 until events.length()).mapNotNull { i ->
             val e = events.optJSONObject(i) ?: return@mapNotNull null
             val comp = e.optJSONArray("competitions")?.optJSONObject(0)
-            val type = (comp?.optJSONObject("status") ?: e.optJSONObject("status"))?.optJSONObject("type")
+            val st = comp?.optJSONObject("status") ?: e.optJSONObject("status")
+            val type = st?.optJSONObject("type")
             val teams = comp?.optJSONArray("competitors")
             var home: Team? = null
             var away: Team? = null
@@ -115,7 +118,8 @@ object Espn {
                 ?: comp?.optJSONArray("notes")?.optJSONObject(0)?.optString("headline")?.ifEmpty { null }
                 ?: comp?.optJSONObject("venue")?.optString("fullName").orEmpty()
             Match(e.optString("id"), league.name, title, parseTime(e.optString("date")), type?.optString("state") ?: "pre",
-                type?.optString("shortDetail").orEmpty(), away, home, nets.filter { it.isNotBlank() }, league.path, note)
+                type?.optString("shortDetail").orEmpty(), away, home, nets.filter { it.isNotBlank() }, league.path, note,
+                st?.optInt("period") ?: 0, st?.optDouble("clock", -1.0) ?: -1.0)
         }.sortedBy { it.start }
     }
 

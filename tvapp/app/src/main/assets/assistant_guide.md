@@ -59,6 +59,12 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   genres, and on TV a backdrop and title logo. Looked up after a short pause on a programme: TMDB with the user's key
   (Settings > Services), else Cinemeta (no key); IMDb rating from Cinemeta. Saved on the device for a week (misses a
   day). Sports, news and "vs" matchups aren't looked up.
+- Sports: "Live & Marquee" row (live games, favourite teams first, close games next); 🙈 spoiler-free pill in the Sports
+  header hides scores everywhere; a game's sheet lists its feeds with tags and "Watch live (N feeds)"; ▲▼ in the TV
+  player switch feeds of that game (banner shows "Feed 2 of 4"), failing feeds switch automatically; "From kickoff on
+  <channel>" plays a started/ended game from the archive; close-game alerts (OK to watch, toggle: Settings key
+  alerts_close_games); favourite teams pin to Home ("Your Team") 30 min before start; sport mixes respect the
+  provider's max connections.
 - Title pages for titles not on Plex: "Live now on <channel>" (plays it), "Play from your provider" / "Episodes from your
   provider" (Xtream Codes movies and series, matched by TMDB number or name + year), "<channel> at <time> · Remind me".
   Provider movies and episodes scrobble to Trakt and resume from Trakt's saved spot (signed in, not kids profiles).

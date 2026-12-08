@@ -99,7 +99,15 @@ fun SportMixScreen(k: SportMix.Kind, live: LiveViewModel, onClose: () -> Unit) {
     LaunchedEffect(k) {
         val g = withContext(Dispatchers.IO) { runCatching { SportMix.games(live, k) }.getOrDefault(emptyList()) }
         games = g
-        frames.clear(); frames.addAll(g.take(4))
+        // An Xtream account allows a number of streams at once (max_connections): never open more screens than that.
+        val pl = Playlists.active
+        val max = if (pl?.type == "xc") withContext(Dispatchers.IO) {
+            runCatching { XtreamApi.login(XtreamApi.Account(pl.server.trim(), pl.user.trim(), pl.pass)).maxConnections }.getOrDefault(0)
+        } else 0
+        val n = if (max in 1..3) max else 4
+        if (n < 4 && g.size > n) android.widget.Toast.makeText(live.getApplication<android.app.Application>(),
+            Ui.tr("Your provider allows {0} streams at once: showing {0}.").replace("{0}", "$n"), android.widget.Toast.LENGTH_LONG).show()
+        frames.clear(); frames.addAll(g.take(n))
     }
     fun load(i: Int) {
         val g = frames.getOrNull(i); val p = players[i]

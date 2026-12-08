@@ -70,6 +70,11 @@ class MainActivity : ComponentActivity() {
     // Button Mapper: remote buttons mapped to actions.
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         Binge.input()   // "Are you still watching?" only asks when nobody has pressed anything for a while
+        // A pop-up with an action ("Close game · Press OK to watch"): OK does it.
+        if (Alerts.showing?.action != null && event.action == android.view.KeyEvent.ACTION_UP &&
+            (event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == android.view.KeyEvent.KEYCODE_ENTER) && Alerts.act()) return true
+        if (Alerts.showing?.action != null && event.action == android.view.KeyEvent.ACTION_DOWN &&
+            (event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == android.view.KeyEvent.KEYCODE_ENTER)) return true
         return Buttons.onRemoteKey(event) || super.dispatchKeyEvent(event)
     }
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { Binge.input(); return super.dispatchTouchEvent(ev) }

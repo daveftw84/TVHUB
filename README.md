@@ -165,6 +165,21 @@ logo, its IMDb rating, age rating and genres. Guide titles are cleaned first ("N
 comes from Cinemeta. Answers are saved on the device (a week, misses a day), and sports and news are skipped. The
 channel banner shows the rating too.
 
+**Sports Center.** Sports is event-first:
+- **Live & Marquee** across the top: today's live games as big matchup cards in the teams' colours, your teams
+  first, then close games.
+- **Spoiler-free** switch (🙈): scores hidden in Sports, on Home and in alerts.
+- **Feeds**: every channel carrying a game (listed networks, event/PPV channels named after it, the guide, the AI pick)
+  is one game with several feeds, tagged 4K, FHD, 60 FPS, country, home or away broadcast, Español, backup.
+  *Watch live (4 feeds)* starts the best one; in the player ▲▼ switch feeds, and a feed that fails or freezes moves
+  on to the next by itself.
+- **From kickoff**: a game that started or ended plays from the opening whistle from your provider's archive
+  (channels with catch-up).
+- **Close-game alerts**: any live game in its last two minutes within one score, a one-goal game late, a one-run
+  game from the 9th, or overtime pops up in the corner; OK jumps straight to it.
+- **Your team on Home**: a favourite team's game pins to the top of Home 30 minutes before it starts.
+- **Sport mixes** never open more screens than your provider allows at once.
+
 **One title, every source.** A title page for something that isn't on your Plex offers, in order: *Live now on
 <channel>* when a channel is showing it, *Play from your provider* (your Xtream Codes movies and series, matched by
 TMDB number or name and year), a reminder when a channel shows it later today, then streaming apps, add-ons and
