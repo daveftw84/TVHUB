@@ -46,6 +46,20 @@ object Tmdb {
         return o.optJSONArray(if (isShow) "tv_results" else "movie_results")?.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }?.toString()
     }
 
+    /**
+     * The streaming services that include a title with a subscription (or free with ads) in this country, from TMDB's
+     * "where to watch" data (JustWatch). Names as TMDB gives them ("Netflix", "Disney Plus"); empty without a key.
+     */
+    fun streamingOn(isShow: Boolean, imdb: String?, tmdb: String?): List<String> {
+        if (!configured) return emptyList()
+        val id = idFor(isShow, imdb, tmdb) ?: return emptyList()
+        val country = java.util.Locale.getDefault().country.ifEmpty { "US" }
+        val r = get("/${if (isShow) "tv" else "movie"}/$id/watch/providers").optJSONObject("results")?.optJSONObject(country) ?: return emptyList()
+        return listOf("flatrate", "free", "ads").flatMap { k ->
+            r.optJSONArray(k)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("provider_name")?.ifEmpty { null } } }.orEmpty()
+        }.distinct()
+    }
+
     /** Posters, backdrops and logos for a title; null without a key or when TMDB has nothing. */
     suspend fun art(isShow: Boolean, imdb: String?, tmdb: String?): Art? {
         if (!configured) return null

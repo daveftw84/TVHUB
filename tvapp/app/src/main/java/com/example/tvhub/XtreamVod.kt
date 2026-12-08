@@ -291,8 +291,14 @@ private fun XtreamSeriesPage(s: XtreamVod.Series, onClose: () -> Unit) {
                 }
                 items(eps.filter { it.season == season }, key = { it.id }) { e ->
                     Row(Modifier.fillMaxWidth().focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).background(Color(0xFF1A1B1F))
-                        .clickable { XtreamVod.url("series", e.id, e.ext)?.let { u -> VideoActivity.play(ctx, u, "${s.name} S${e.season}E${e.number}",
-                            trakt = TraktMedia(true, XtreamVod.cleanName(s.name), s.year.toIntOrNull() ?: 0, s.tmdb, season = e.season, episode = e.number)) } }
+                        .clickable { XtreamVod.url("series", e.id, e.ext)?.let { u ->
+                            fun tm(x: XtreamVod.Episode) = TraktMedia(true, XtreamVod.cleanName(s.name), s.year.toIntOrNull() ?: 0, s.tmdb, season = x.season, episode = x.number)
+                            // The episodes after this one play next (specials left out), up to 40.
+                            val order = eps.filter { it.season > 0 }.sortedWith(compareBy({ it.season }, { it.number }))
+                            val after = order.dropWhile { it.id != e.id }.drop(1).take(40).mapNotNull { x ->
+                                XtreamVod.url("series", x.id, x.ext)?.let { VideoActivity.Queued(it, "${s.name} S${x.season}E${x.number}", tm(x)) }
+                            }
+                            VideoActivity.play(ctx, u, "${s.name} S${e.season}E${e.number}", trakt = tm(e), next = after) } }
                         .padding(10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(if (tv) 200.dp else 130.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Color(0xFF26272B)),
                             contentAlignment = Alignment.Center) {

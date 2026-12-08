@@ -157,6 +157,12 @@ reminders, recordings (now, scheduled, or every airing of a series, with padding
 picture-in-picture, auto frame rate, Cloudflare DNS and a network doctor that tells you whether DNS, a VPN or your
 Wi-Fi is the problem. FSR 1 upscaling on the GPU, and the Shield's AI upscaler one click away.
 
+**Watching across sources:** your provider's series play the next episode by themselves (a 10 second card, "Are you
+still watching?" after three in a row), Plex movies with a scene after the credits say so on the end card, and Trakt
+titles you don't have show which streaming services include them (TMDB key) and open that app; for a movie, coming back
+later asks whether you finished it so Trakt can mark it watched. Kids Mode has **🎤 Say a show**: "the blue dog one"
+starts Bluey, choosing only from what that child is allowed.
+
 The channel list refreshes itself quietly at the top of every hour (1:00, 2:00...), so event channels that rename
 themselves through the day ("NFL 04: Chiefs vs Bills") always show the current game, without interrupting what's playing.
 

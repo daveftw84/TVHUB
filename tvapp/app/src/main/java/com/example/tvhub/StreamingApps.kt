@@ -45,6 +45,21 @@ object StreamingApps {
         return all.filter { it.mode.isEmpty() || it.mode == m }.sortedBy { if (m != null && it.mode == m) 0 else 1 }
     }
 
+    /** Our app for one of TMDB's service names ("Netflix Standard with Ads" → Netflix, "Disney Plus" → Disney+). */
+    fun forProvider(name: String): App? {
+        val n = name.lowercase().replace("+", " plus").replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+        return all.firstOrNull { a ->
+            val k = a.name.lowercase().replace("+", " plus").replace(Regex("[^a-z0-9 ]"), " ").trim()
+            n == k || n.startsWith("$k ") || (k == "prime video" && n.startsWith("amazon prime video")) ||
+                (k == "max" && (n == "hbo max" || n.startsWith("max "))) || (k == "tubi" && n.startsWith("tubi")) ||
+                (k == "peacock" && n.startsWith("peacock")) || (k == "paramount plus" && n.startsWith("paramount plus"))
+        }
+    }
+
+    /** Opened from TV Hub to watch something (so the app can ask "did you finish it?" when you come back). */
+    data class Away(val id: TraktId, val title: String, val app: String, val at: Long)
+    @Volatile var away: Away? = null
+
     fun installed(ctx: Context, a: App): String? = a.packages.firstOrNull { p ->
         try { ctx.packageManager.getPackageInfo(p, 0); true } catch (_: Exception) { false }
     }

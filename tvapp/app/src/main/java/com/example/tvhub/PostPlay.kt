@@ -59,7 +59,7 @@ enum class PostMode { NEXT, RECOMMEND, STILL }
  */
 @Composable
 fun PostPlayCard(vm: PlexViewModel, mode: PostMode, media: PlexItem, next: PlexItem?, rec: PlexItem?,
-                 onGo: (auto: Boolean) -> Unit, onCredits: () -> Unit, onBrowse: () -> Unit) {
+                 onGo: (auto: Boolean) -> Unit, onCredits: () -> Unit, onBrowse: () -> Unit, stinger: Boolean = false) {
     val total = when (mode) { PostMode.NEXT -> 10; PostMode.RECOMMEND -> 15; PostMode.STILL -> 0 }
     var left by remember(mode) { mutableIntStateOf(total) }
     LaunchedEffect(mode) {
@@ -109,7 +109,7 @@ fun PostPlayCard(vm: PlexViewModel, mode: PostMode, media: PlexItem, next: PlexI
                     PostMode.RECOMMEND -> if (left > 0) Ui.tr("▶  Play in {0}").replace("{0}", "$left") else Ui.tr("▶  Play")
                     PostMode.STILL -> if (bed) Ui.tr("Goodnight!") else Ui.tr("Continue watching")
                 }, primary = true, modifier = Modifier.focusRequester(go)) { if (bed && mode == PostMode.STILL) onBrowse() else onGo(false) }
-                if (mode != PostMode.STILL) CardButton(Ui.tr("Watch credits")) { onCredits() }
+                if (mode != PostMode.STILL) CardButton(if (stinger) Ui.tr("Watch credits ✨ scene after") else Ui.tr("Watch credits")) { onCredits() }
                 if (!(bed && mode == PostMode.STILL)) CardButton(Ui.tr("Back to browse")) { onBrowse() }
             }
         }

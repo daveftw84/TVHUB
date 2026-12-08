@@ -22,6 +22,7 @@ object AiModels {
         EVENTS("Event live updates", SONNET, "low", "Searches the web for the latest score"),
         KIDS_CHECK("Kids safety check", OPUS, "medium", "Most careful judgment for what children see"),
         KIDS_ASK("Kids questions", SONNET, "low", "Gentle, accurate answers for children"),
+        KIDS_VOICE("Kids say a show", HAIKU, "low", "Turns \"the blue dog one\" into a show they're allowed"),
         STORY("Story Time", SONNET, "low", "Writes and draws the picture books"),
         PICKS("AI picks", HAIKU, "medium", "Ranks your own titles into rows"),
         AUTO_CHANNELS("Auto channels", HAIKU, "low", "Names channel ideas from your library"),

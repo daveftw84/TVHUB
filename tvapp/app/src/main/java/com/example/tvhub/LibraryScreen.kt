@@ -1690,6 +1690,12 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                 ) { Text(if (m.type == "credits") (if (nextUp != null) "Next episode ▶" else "Skip credits") else "Skip intro") }
             }
         }
+        // A scene after the credits: Plex found two credits sections, or the credits end well before the video does.
+        val hasStinger = remember(media) {
+            val c = media.markers.filter { it.type == "credits" }.sortedBy { it.start }
+            val d = media.duration
+            c.size > 1 || (c.isNotEmpty() && d > 0 && d - c.last().end > 45_000)
+        }
         post?.let { mode ->
             if (!Pip.active) PostPlayCard(vm, mode, media, nextUp, rec,
                 onGo = { auto ->
@@ -1699,7 +1705,8 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                     }
                 },
                 onCredits = { post = null; postDone = true },
-                onBrowse = { post = null; postDone = true; vm.back() })
+                onBrowse = { post = null; postDone = true; vm.back() },
+                stinger = hasStinger)
         }
         // Player tools: speed, sleep timer, next episode, picture-in-picture.
         if (!Pip.active && post == null) Row(

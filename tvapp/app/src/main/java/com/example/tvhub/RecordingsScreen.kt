@@ -2,6 +2,7 @@ package com.example.tvhub
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,6 +12,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -89,7 +92,8 @@ fun RecordingsScreen() {
 }
 
 @Composable
-fun SimplePlayer(uri: Uri, headers: Map<String, String> = emptyMap(), ua: String? = null, trakt: TraktMedia? = null) {
+fun SimplePlayer(uri: Uri, headers: Map<String, String> = emptyMap(), ua: String? = null, trakt: TraktMedia? = null,
+                 upNext: VideoActivity.Queued? = null, onNext: () -> Unit = {}) {
     val context = LocalContext.current
     val player = remember {
         val b = ExoPlayer.Builder(context)
@@ -143,8 +147,59 @@ fun SimplePlayer(uri: Uri, headers: Map<String, String> = emptyMap(), ua: String
         }
     }
     FullVideoOn()
-    AndroidView(
-        modifier = Modifier.fillMaxSize(),
-        factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } },
-    )
+    // Up next (your provider's series): a card in the last 25 seconds, with a 10 second countdown like Plex.
+    var card by remember { mutableStateOf(false) }
+    var dismissed by remember { mutableStateOf(false) }
+    if (upNext != null) LaunchedEffect(player) {
+        while (true) {
+            delay(500)
+            if (card || Pip.active) continue
+            val d = player.duration
+            val ended = player.playbackState == androidx.media3.common.Player.STATE_ENDED
+            if (ended || (!dismissed && d > 0 && d - player.currentPosition in 1..25_000L)) card = true
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } },
+        )
+        if (card && upNext != null && !Pip.active) UpNextCard(upNext, countdown = !dismissed && AppPrefs(context).autoPlayNext,
+            onGo = { auto -> if (auto) Binge.autoCount++ else Binge.input(); card = false; onNext() },
+            onCredits = { card = false; dismissed = true },
+            onBed = { card = false; dismissed = true; player.pause(); (context as? android.app.Activity)?.finish() })
+    }
+}
+
+@Composable
+private fun BoxScope.UpNextCard(next: VideoActivity.Queued, countdown: Boolean, onGo: (auto: Boolean) -> Unit, onCredits: () -> Unit, onBed: () -> Unit) {
+    val bed = KidsGuard.windingDown()
+    val ask = remember { Binge.shouldAsk() }
+    val count = countdown && !ask
+    var left by remember { mutableIntStateOf(if (count) 10 else 0) }
+    if (count) LaunchedEffect(Unit) { while (left > 0) { delay(1000); left-- }; onGo(true) }
+    val go = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { go.requestFocus() } }
+    BackHandler { onCredits() }
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+    Column(Modifier.align(Alignment.BottomEnd).padding(28.dp).widthIn(max = 460.dp).clip(shape)
+        .background(androidx.compose.ui.graphics.Color(0xE6101114)).padding(18.dp)) {
+        androidx.compose.material3.Text(
+            when { bed -> Ui.tr("That's the last one for tonight 🌙"); ask -> Ui.tr("Are you still watching?"); else -> Ui.tr("Next episode") },
+            color = androidx.compose.ui.graphics.Color(0xFFBBBBBB))
+        if (!bed) androidx.compose.material3.Text(next.title, color = androidx.compose.ui.graphics.Color.White,
+            style = MaterialTheme.typography.titleLarge, maxLines = 2)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (bed) Button(onClick = onBed, modifier = Modifier.focusRequester(go).focusRing(ButtonShape)) { androidx.compose.material3.Text(Ui.tr("Goodnight!")) }
+            else Button(onClick = { onGo(false) }, modifier = Modifier.focusRequester(go).focusRing(ButtonShape)) {
+                androidx.compose.material3.Text(when {
+                    ask -> Ui.tr("Continue watching")
+                    left > 0 -> Ui.tr("▶  Next episode in {0}").replace("{0}", "$left")
+                    else -> Ui.tr("▶  Play now")
+                })
+            }
+            OutlinedButton(onClick = onCredits, modifier = Modifier.focusRing(ButtonShape)) { androidx.compose.material3.Text(Ui.tr("Watch credits")) }
+        }
+    }
 }

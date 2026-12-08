@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +76,22 @@ fun KidsHome(
     val toBed = KidsGuard.minutesToBed()
     val calmShows = remember(everything, toBed != null) { if (toBed != null) everything.filter { KidsGuard.isCalm(it) }.take(30) else emptyList() }
     val books = remember(KidsAi.open) { if (KidsAi.available) KidsAi.shelf().take(12) else emptyList() }
+    // 🎤 Say a show: what they say becomes one of their own shows, movies or channels, and it starts.
+    val scope = rememberCoroutineScope()
+    var heard by remember { mutableStateOf<String?>(null) }
+    val listen = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        val said = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return@rememberLauncherForActivityResult
+        heard = Ui.tr("🔎 Looking for \"{0}\"…").replace("{0}", said)
+        scope.launch {
+            val hit = KidsVoice.find(said, if ("plex" in Kids.allowed) everything else emptyList(), if ("live" in Kids.allowed) chans else emptyList())
+            when (hit) {
+                is KidsVoice.Hit.Plex -> { heard = null; plex.resume(hit.item); onGoTab("LIBRARY") }
+                is KidsVoice.Hit.Live -> { heard = null; onWatchChannel(hit.ch) }
+                null -> heard = Ui.tr("🙈 I couldn't find that one. Try saying it again!")
+            }
+        }
+    }
+    val canTalk = "plex" in Kids.allowed || "live" in Kids.allowed
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF3A1C8C), Color(0xFF1E4D9B), Color(0xFF0E3A5C))))) {
         KidSky()
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
@@ -86,10 +103,22 @@ fun KidsHome(
                         Text("$hello${Profiles.active?.name?.let { ", $it" } ?: ""}!", color = Color.White, fontSize = if (tv) 40.sp else 28.sp, fontWeight = FontWeight.Black)
                         Text("What do you want to do today?", color = Color(0xDDFFFFFF), fontSize = if (tv) 20.sp else 16.sp)
                     }
+                    if (canTalk) Text(Ui.tr("🎤 Say a show"), color = Color(0xFF3A1C00), fontWeight = FontWeight.Black, fontSize = if (tv) 20.sp else 16.sp,
+                        modifier = Modifier.padding(end = 10.dp).focusRing(RoundedCornerShape(50), 1.1f).clip(RoundedCornerShape(50)).background(Color(0xFFFFE066))
+                            .clickable { runCatching { listen.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, Ui.tr("What do you want to watch?"))) }
+                                .onFailure { heard = Ui.tr("This TV can't listen. Ask a grown-up to help!") } }
+                            .padding(horizontal = 18.dp, vertical = 10.dp))
                     Text("🙂 Switch", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.focusRing(RoundedCornerShape(50), 1.08f).clip(RoundedCornerShape(50))
                         .background(Color(0x33FFFFFF)).clickable(onClick = onSwitchProfile).padding(horizontal = 18.dp, vertical = 10.dp))
                 }
             }
+            heard?.let { h -> item {
+                Text(h, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (tv) 22.sp else 17.sp,
+                    modifier = Modifier.padding(horizontal = pad, vertical = 4.dp).clip(RoundedCornerShape(22.dp)).background(Color(0x55101040))
+                        .padding(horizontal = 20.dp, vertical = 12.dp))
+            } }
             if (toBed != null) item {
                 Row(Modifier.padding(horizontal = pad, vertical = 6.dp).clip(RoundedCornerShape(22.dp)).background(Color(0x55101040))
                     .padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {

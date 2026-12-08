@@ -265,8 +265,21 @@ fun TraktTitleSheet(vm: PlexViewModel, e: TraktEntry, item: PlexItem?, onClose: 
                     }
                     if (item == null) {
                         val c2 = LocalContext.current
-                        StreamingApps.all.filter { StreamingApps.installed(c2, it) != null }.forEach { app ->
-                            Action("▶  Watch on ${app.name}") { StreamingApps.search(c2, app, e.title)?.let { m -> android.widget.Toast.makeText(c2, Ui.tr(m), android.widget.Toast.LENGTH_LONG).show() } }
+                        // Which services include it (TMDB's where-to-watch, with your TMDB key): those first, marked ✓.
+                        var has by remember(e.id) { mutableStateOf<List<StreamingApps.App>>(emptyList()) }
+                        LaunchedEffect(e.id) {
+                            has = withContext(Dispatchers.IO) {
+                                runCatching { Tmdb.streamingOn(e.id.isShow, e.id.imdb, e.id.tmdb).mapNotNull { StreamingApps.forProvider(it) }.distinct() }.getOrDefault(emptyList())
+                            }
+                        }
+                        if (has.isNotEmpty()) Text(Ui.tr("Streaming on {0}").replace("{0}", has.joinToString(", ") { it.name }), color = OnPlexGreen,
+                            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
+                        (has + StreamingApps.all.filter { StreamingApps.installed(c2, it) != null && it !in has }).forEach { app ->
+                            Action("▶  Watch on ${app.name}" + if (app in has) "  ✓" else "") {
+                                // Movies: when you come back, TV Hub asks whether you finished it (to mark it watched on Trakt).
+                                if (!e.id.isShow && signed) StreamingApps.away = StreamingApps.Away(e.id, e.title, app.name, System.currentTimeMillis())
+                                StreamingApps.search(c2, app, e.title)?.let { m -> android.widget.Toast.makeText(c2, Ui.tr(m), android.widget.Toast.LENGTH_LONG).show() }
+                            }
                         }
                         Action("🔎  Where to watch (streaming & stores)") {
                             val q = java.net.URLEncoder.encode(e.title, "UTF-8")

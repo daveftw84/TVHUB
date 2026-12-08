@@ -607,6 +607,7 @@ private fun AppContent() {
             AlertsOverlay()
             KidsGuard.Run(vm)
             BedtimeGate()
+            WatchedElsewherePrompt(plex)
             var picking by remember { mutableStateOf(Profiles.askAtStart && !Profiles.chosen) }
             if (picking) ProfilePicker { picking = false; Profiles.chosen = true }
 
@@ -703,5 +704,42 @@ private fun CastPlayerScreen() {
         )
         Text("Cast: ${CastHub.castTitle}", style = MaterialTheme.typography.labelMedium,
             color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.align(Alignment.TopStart).padding(12.dp))
+    }
+}
+
+/**
+ * Back from a streaming app (opened with "Watch on …" for a movie): "Did you finish it?" with one button to mark it
+ * watched on Trakt, so Up Next and recommendations know. Only asked after 45 minutes or more away, and only once.
+ */
+@Composable
+private fun WatchedElsewherePrompt(plex: PlexViewModel) {
+    var ask by remember { mutableStateOf<StreamingApps.Away?>(null) }
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val o = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            if (ev != androidx.lifecycle.Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+            val a = StreamingApps.away ?: return@LifecycleEventObserver
+            val gone = System.currentTimeMillis() - a.at
+            if (gone > 12 * 3_600_000L) StreamingApps.away = null
+            else if (gone >= 45 * 60_000L) { StreamingApps.away = null; ask = a }
+        }
+        lifecycle.addObserver(o)
+        onDispose { lifecycle.removeObserver(o) }
+    }
+    ask?.let { a ->
+        AlertDialog(
+            onDismissRequest = { ask = null },
+            title = { Text(Ui.tr("Did you finish {0}?").replace("{0}", a.title)) },
+            text = { Text(Ui.tr("You watched it on {0}. Mark it watched on Trakt so your recommendations know.").replace("{0}", a.app)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    ask = null
+                    plex.traktDo(a.id, "Marked as watched on Trakt.") { k, t, i -> TraktApi.markWatched(k, t, i) }
+                }, modifier = Modifier.focusRing(ButtonShape)) { Text(Ui.tr("Mark watched")) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { ask = null }, modifier = Modifier.focusRing(ButtonShape)) { Text(Ui.tr("Not yet")) }
+            },
+        )
     }
 }

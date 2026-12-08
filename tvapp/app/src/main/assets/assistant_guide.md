@@ -59,6 +59,18 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   4-digit code. The phone page has Xtream Codes (server, username, password) or M3U link, plus optional name, guide
   link and Trakt Client ID. The TV checks the Xtream login before saving (a wrong password shows on the phone), then
   switches to it. Sending the same server and username again updates that playlist instead of adding a copy.
+- Your provider's series (Movies & Series): the episodes after the one you open play next. In the last 25 seconds a card
+  shows the next episode with a 10 second countdown (Watch credits stops it); "Are you still watching?" after 3 in a row
+  or 90 minutes without a button press; kids near bedtime get "That's the last one for tonight".
+- Movies with a scene after the credits (Plex found two credits sections, or the credits end well before the movie):
+  the end card's button says "Watch credits ✨ scene after".
+- Kids Mode "🎤 Say a show" (top of the kids home): the child says a show ("the blue dog one", "Mario movie"); a title
+  match starts it right away, else Claude picks from only the shows, movies and channels that child is allowed (Kids say
+  a show task). Nothing outside the allowed list can be chosen.
+- Trakt titles not on Plex: with a TMDB key, the detail lists the services that include it ("Streaming on Netflix,
+  Hulu", from TMDB's where-to-watch data for your country) first, marked ✓, then your other installed apps. TV Hub opens
+  that app searching for the title (the app plays it). For a movie, coming back 45 minutes or more later asks
+  "Did you finish it?" with Mark watched (Trakt).
 - Plex Skip intro / Skip credits: uses Plex's markers; files without them use chapters named Intro / Credits. On a TV
   the button takes focus when it appears, so one press of OK skips.
 - Guide info panel (top of the Guide) and the channel banner: for films and shows, the IMDb rating, age rating,
