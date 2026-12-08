@@ -426,6 +426,9 @@ everything to that brand. Leaving needs the exit PIN. Parents can see what kids 
 - TV Hub for Windows › Web app, or on a TV/phone Settings > Network > Web app: anyone on the Wi-Fi opens
   http://<device>/app (QR shown) in a browser and watches without signing in, using that device's Plex and live TV
   (and requests, from the PC). Optional PIN. The Plex token stays on the hosting device; streams pass through it.
+- TV Hub Discover is also its own app (tvhub-discover.apk on the latest release, installs beside TV Hub): Plex sign-in
+  with a plex.tv/link code, choose the server (own or shared), TMDB key in its Settings, then the same Discover lists.
+  Open on Plex opens the title in Plex; Open request channel opens Discord.
 - Web app 🔥 Discover tab: trending / top rated / now playing / airing / coming soon lists, and trending and top rated
   per streaming service (TMDB, country set in Discover › Settings). Each title is searched on the Plex server and marked
   "On Plex · Spanish", "On Plex · no Spanish" or "Not on Plex" (audio language selectable; shows check their first

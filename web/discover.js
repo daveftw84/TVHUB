@@ -201,6 +201,7 @@ function command(it) {
 
 // Copies without the Clipboard API too (it needs https, and the hub is plain http on your Wi-Fi).
 function copyText(text) {
+  if (window.Native) { try { return Promise.resolve(window.Native.copy(text)); } catch (_) {} }   // the TV Hub Discover app
   try { if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(() => true, () => false); } catch (_) {}
   const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
   document.body.appendChild(ta); ta.select();
@@ -238,9 +239,9 @@ function discoverSheet(it, v) {
     if (e.target === sheet) return close();
     const a = e.target.closest("[data-dact]")?.dataset.dact; if (!a) return;
     if (a === "close") close();
-    if (a === "open") { close(); location.hash = "#item/" + v.key; }
+    if (a === "open") { close(); if (window.openOnPlex) window.openOnPlex(v.key); else location.hash = "#item/" + v.key; }
     if (a === "copy") { const ok = await copyText(cmd); $("#dOut").textContent = ok ? "Copied: " + cmd : "Select the command above and copy it."; if (!ok) sheet.querySelector(".dcmd").select(); }
-    if (a === "discord") { await copyText(cmd); window.open(link, "_blank", "noopener"); }
+    if (a === "discord") { await copyText(cmd); if (window.Native) window.Native.open(link); else window.open(link, "_blank", "noopener"); }
     if (a === "request") {
       $("#dOut").textContent = "Asking…";
       const r = await fetch("/webapp/request", { method: "POST", body: JSON.stringify({ type: it.type === "tv" ? "show" : "movie", title: it.title, year: it.year || undefined, tmdb: it.id }) });
@@ -250,6 +251,9 @@ function discoverSheet(it, v) {
   };
   (sheet.querySelector(".btn") || sheet).focus();
 }
+
+// Back to the Discover page (also when the address already says #discover, so nothing would change).
+function home_() { if (location.hash === "#discover") route(); else location.hash = "#discover"; }
 
 function discoverSettings(needKey = false) {
   const viaHub = hub && hub.tmdb;
@@ -265,7 +269,8 @@ function discoverSettings(needKey = false) {
     <p><label>TV request command<br><input id="dCmdT" class="dinput" value="${esc(D.get("cmdTv", "/tv category:Spanish name:tmdb:{tmdb}"))}"></label></p>
     <p><label>Request channel link (optional, e.g. your Discord channel)<br><input id="dLink" class="dinput" value="${esc(D.get("discord", ""))}" placeholder="https://discord.com/channels/…"></label></p>
     <p class="meta" style="font-size:13px">These stay in this browser only.</p>
-    <button class="btn" id="dSave">Save</button> <button class="btn alt" data-go="#discover">Back</button>
+    <button class="btn" id="dSave">Save</button> <button class="btn alt" id="dBack">Back</button>
+    ${window.discoverExtraSettings ? window.discoverExtraSettings() : ""}
   </div></div>`;
   $("#dSave").onclick = () => {
     if (!viaHub) D.set("tmdbKey", $("#dKey").value.trim());
@@ -273,6 +278,7 @@ function discoverSettings(needKey = false) {
     D.set("lang", $("#dLang").value);
     D.set("cmdMovie", $("#dCmdM").value.trim()); D.set("cmdTv", $("#dCmdT").value.trim());
     const link = $("#dLink").value.trim(); D.set("discord", /^https:\/\//.test(link) ? link : null);
-    toast("Saved"); location.hash = "#discover";
+    toast("Saved"); home_();
   };
+  $("#dBack").onclick = home_;
 }

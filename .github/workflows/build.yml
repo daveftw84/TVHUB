@@ -53,6 +53,7 @@ jobs:
           path: |
             **/app-debug.apk
             **/wear-debug.apk
+            **/discover-debug.apk
 
       # A public download link that always has the newest build (used in game invites):
       # https://github.com/daveftw84/TVHUB/releases/latest/download/tvhub.apk
@@ -65,7 +66,8 @@ jobs:
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "TV Hub (latest)" --notes "Newest TV Hub build. Install tvhub.apk on Android TV, Fire TV or a phone."
           cp tvapp/wear/build/outputs/apk/debug/wear-debug.apk tvhub-watch.apk
           (cd roku && zip -qr ../tvhub-roku.zip .)
-          gh release upload latest tvhub.apk tvhub-watch.apk tvhub-roku.zip --clobber
+          cp tvapp/discover/build/outputs/apk/debug/discover-debug.apk tvhub-discover.apk
+          gh release upload latest tvhub.apk tvhub-watch.apk tvhub-roku.zip tvhub-discover.apk --clobber
           # version.json goes up last, after the APK: TV Hub's updater reads it, then downloads tvhub.apk.
           code=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' tvapp/app/build.gradle.kts)
           name=$(grep -oP 'versionName\s*=\s*"\K[^"]+' tvapp/app/build.gradle.kts)

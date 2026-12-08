@@ -419,6 +419,16 @@ A full TV Hub on the PC, and a **hub for every TV in the house**:
 - **Video upscaling** on the PC (FSR 1, RTX Video Super Resolution, AMD upscaling, Real-ESRGAN, RIFE).
 - **Runs as a Windows service**: the hub starts with the PC before anyone signs in and restarts itself.
 
+## TV Hub Discover (its own app)
+
+A separate small app for Android TV, Fire TV and phones: **tvhub-discover.apk**
+(`https://github.com/daveftw84/TVHUB/releases/latest/download/tvhub-discover.apk`). Sign in to Plex with a code at
+plex.tv/link, pick the server to check (yours or one shared with you), paste a free TMDB key once, and browse trending
+and top rated movies and shows, overall and per streaming service. Every title is marked **On Plex · Spanish**,
+**On Plex · no Spanish** or **Not on Plex**; filter to what's missing, open what you have in Plex, or copy your request
+bot's command (editable, e.g. `/movie category:Spanish name:tmdb:155`) and open its Discord channel. The same page is
+the 🔥 Discover tab of the web app below. Everything (keys, links, the Plex sign-in) stays on that device.
+
 ## The web app (TV Hub for your Wi-Fi)
 
 Turn on the web app on the PC, or on any Android TV/phone (Settings > Network > Web app), and **anyone on your Wi-Fi

@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 rootProject.name = "TvHub"
 include(":app")
 include(":wear")   // the Wear OS watch app (voice and remote)
+include(":discover")   // TV Hub Discover: trending lists checked against your Plex (its own small app)
