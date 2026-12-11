@@ -98,6 +98,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     var server by mutableStateOf<PlexServer?>(null)
         private set
     var libraries by mutableStateOf<List<PlexLibrary>>(emptyList())
+        private set
     /** Which section the browser shows: "movie" (the Movies tab), "show" (TV Shows) or null (everything). */
     var section by mutableStateOf<String?>(null)
     /** True when a title belongs in the current section. Titles with no type (Trakt cards) use their Trakt kind. */
@@ -107,7 +108,6 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         else -> type == "show" || type == "season" || type == "episode" || (type == null && isShow == true)
     }
     fun inSection(t: HubTitle) = inSection(t.item?.type, t.traktId?.isShow)
-        private set
     var playing by mutableStateOf<PlexItem?>(null)
         private set
     var notice by mutableStateOf<String?>(null)
