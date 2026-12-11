@@ -54,6 +54,11 @@ fun NetflixHome(vm: PlexViewModel) {
         if (vm.customRowItems.isEmpty()) vm.loadCustomRowItems()
     }
     var traktCard by remember { mutableStateOf<HubTitle?>(null) }
+    // The Movies tab only shows movies, the TV Shows tab only shows shows.
+    val sec = vm.section
+    val keep: (List<HubTitle>) -> List<HubTitle> = { l -> if (sec == null) l else l.filter { vm.inSection(it) } }
+    val libs = vm.libraries.filter { sec == null || it.type == sec }
+    val byLib = vm.recentByLibrary.filter { sec == null || it.first.type == sec }
     var addToList by remember { mutableStateOf<TraktId?>(null) }
     val openTitle: (HubTitle) -> Unit = { t ->
         val item = t.item
@@ -65,9 +70,9 @@ fun NetflixHome(vm: PlexViewModel) {
     }
 
     // Billboard picks: trending titles you have, then recently added, with a backdrop.
-    val featured = remember(vm.hubTrending, vm.hubTrendingMovies, vm.hubTrendingShows, vm.recentByLibrary) {
-        ((vm.hubTrending + vm.hubTrendingMovies + vm.hubTrendingShows).mapNotNull { it.item } + vm.recentByLibrary.flatMap { it.second.take(5) })
-            .filter { (it.art != null || it.thumb != null) && (it.type == "movie" || it.type == "show") }
+    val featured = remember(vm.hubTrending, vm.hubTrendingMovies, vm.hubTrendingShows, vm.recentByLibrary, sec) {
+        ((vm.hubTrending + vm.hubTrendingMovies + vm.hubTrendingShows).mapNotNull { it.item } + byLib.flatMap { it.second.take(5) })
+            .filter { (it.art != null || it.thumb != null) && (it.type == "movie" || it.type == "show") && vm.inSection(it.type) }
             .distinctBy { it.ratingKey }.take(8)
     }
     var heroIndex by remember { mutableIntStateOf(0) }
@@ -117,7 +122,7 @@ fun NetflixHome(vm: PlexViewModel) {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent, Color(0xAA141414), NfBg))))
                 if (tv) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xEE141414), Color(0x88141414), Color.Transparent))))
                 Column(Modifier.align(Alignment.TopStart).padding(start = if (tv) 40.dp else 16.dp, top = 12.dp)) {
-                    CategoryPills(vm)
+                    CategoryPills(vm, libs)
                 }
                 if (hero != null) Column(
                     Modifier.align(if (tv) Alignment.BottomStart else Alignment.BottomCenter)
@@ -157,41 +162,54 @@ fun NetflixHome(vm: PlexViewModel) {
             }
     }
     val rows: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
-        if (vm.hubContinue.isNotEmpty()) item {
+        val cont = keep(vm.hubContinue)
+        if (cont.isNotEmpty()) item {
             NfRow("Continue Watching") {
-                items(vm.hubContinue) { t -> WideCard(vm, t, tv) { openTitle(t) } }
+                items(cont) { t -> WideCard(vm, t, tv) { openTitle(t) } }
             }
         }
         vm.customRows.filter { !it.rotate || it == vm.rotatingPick }.forEach { row ->
-            val cards = vm.customRowItems[row].orEmpty()
+            val cards = keep(vm.customRowItems[row].orEmpty())
             if (cards.isNotEmpty()) item(key = "custom:" + row.type + row.id) {
                 NfRow(row.name) { items(cards) { t -> NfPoster(t, cardW) { openTitle(t) } } }
             }
         }
-        if (vm.hubNewEpisodes.isNotEmpty()) item {
+        if (sec != "movie" && vm.hubNewEpisodes.isNotEmpty()) item {
             NfRow("New Episodes", "of shows you watch") {
                 items(vm.hubNewEpisodes) { t -> NfPoster(t, cardW, badge = if (t.resume) "NEW EPISODE" else null) { openTitle(t) } }
             }
         }
-        val top = (vm.hubTrending + vm.hubTrendingMovies + vm.hubTrendingShows).filter { it.item != null }.distinctBy { it.item?.ratingKey }.take(10)
+        val top = keep(vm.hubTrending + vm.hubTrendingMovies + vm.hubTrendingShows).filter { it.item != null }.distinctBy { it.item?.ratingKey }.take(10)
         if (top.size >= 3) item {
-            NfRow("Top 10 on Your Server Today") {
+            NfRow(when (sec) { "movie" -> "Top 10 Movies on Your Server Today"; "show" -> "Top 10 Shows on Your Server Today"; else -> "Top 10 on Your Server Today" }) {
                 itemsIndexed(top) { i, t -> TopTenCard(i + 1, t, cardW) { openTitle(t) } }
+            }
+        }
+        // One Recently Added row for everything (the same title in 4K and HD shows once), then your libraries.
+        val recent = byLib.flatMap { it.second }.distinctBy { it.displayTitle.lowercase() + it.year }.take(40)
+        if (recent.isNotEmpty()) item {
+            NfRow("Recently Added") {
+                items(recent) { it2 ->
+                    val t = HubTitle(it2.displayTitle, it2.displaySubtitle.orEmpty(), vm.poster(it2), it2, it2.progress, it2.summary)
+                    NfPoster(t, cardW) { vm.open(it2) }
+                }
             }
         }
         // ✨ Claude's picks for you.
         vm.hubAi.forEach { row ->
-            item(key = "ai:" + row.title) { NfRow("✨ " + row.title, row.reason) { items(row.cards) { t -> NfPoster(t, cardW) { openTitle(t) } } } }
+            val cards = keep(row.cards)
+            if (cards.isNotEmpty()) item(key = "ai:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW) { openTitle(t) } } } }
         }
         // The season's rows and today's rotating picks (new every visit).
-        vm.hubDynamic.forEach { (title, cards) ->
-            item(key = "dyn:$title") { NfRow(title, if (title.startsWith("🎲")) "changes every visit" else "this season") { items(cards) { t -> NfPoster(t, cardW) { openTitle(t) } } } }
+        vm.hubDynamic.forEach { (title, all) ->
+            val cards = keep(all)
+            if (cards.isNotEmpty()) item(key = "dyn:$title") { NfRow(title.removePrefix("🎲 "), if (title.startsWith("🎲")) "changes every visit" else "this season") { items(cards) { t -> NfPoster(t, cardW) { openTitle(t) } } } }
         }
         // Trending right now (Trakt): what's on Plex plays, the rest can be added or requested.
-        if (vm.hubTrendingMovies.isNotEmpty()) item {
+        if (sec != "show" && vm.hubTrendingMovies.isNotEmpty()) item {
             NfRow("Trending Movies", "today on Trakt") { items(vm.hubTrendingMovies) { t -> NfPoster(t, cardW) { openTitle(t) } } }
         }
-        if (vm.hubTrendingShows.isNotEmpty()) item {
+        if (sec != "movie" && vm.hubTrendingShows.isNotEmpty()) item {
             NfRow("Trending TV Shows", "today on Trakt") { items(vm.hubTrendingShows) { t -> NfPoster(t, cardW) { openTitle(t) } } }
         }
         // Browse by genre (opens the Trakt page on that genre, with what's on Plex marked).
@@ -204,37 +222,29 @@ fun NetflixHome(vm: PlexViewModel) {
                 }
             }
         }
-        // One Recently Added row for everything (the same title in 4K and HD shows once), then your libraries.
-        val recent = vm.recentByLibrary.flatMap { it.second }.distinctBy { it.displayTitle.lowercase() + it.year }.take(40)
-        if (recent.isNotEmpty()) item {
-            NfRow("Recently Added") {
-                items(recent) { it2 ->
-                    val t = HubTitle(it2.displayTitle, it2.displaySubtitle.orEmpty(), vm.poster(it2), it2, it2.progress, it2.summary)
-                    NfPoster(t, cardW) { vm.open(it2) }
-                }
-            }
-        }
-        if (vm.libraries.isNotEmpty()) item {
+        if (libs.isNotEmpty()) item {
             NfRow("Your Libraries") {
-                items(vm.libraries) { lib ->
+                items(libs) { lib ->
                     val art = vm.recentByLibrary.firstOrNull { it.first.id == lib.id }?.second?.firstOrNull()?.let { vm.backdrop(it) }
                     LibraryTile(lib.title, if (lib.type == "movie") "Movies" else "TV Shows", art, tv) { vm.openLibrary(lib) }
                 }
             }
         }
-        if (vm.hubTrending.size > 10) item {
-            NfRow("Trending Now") { items(vm.hubTrending.drop(10)) { t -> NfPoster(t, cardW) { openTitle(t) } } }
+        val trendMore = keep(vm.hubTrending.drop(10))
+        if (trendMore.isNotEmpty()) item {
+            NfRow("Trending Now") { items(trendMore) { t -> NfPoster(t, cardW) { openTitle(t) } } }
         }
-        if (vm.hubUpcoming.isNotEmpty()) item {
+        if (sec != "movie" && vm.hubUpcoming.isNotEmpty()) item {
             NfRow("Coming Up on Your Shows", "next 30 days") { items(vm.hubUpcoming) { t -> NfPoster(t, cardW, badge = t.subtitle.substringBefore(" ·")) { traktCard = t } } }
         }
-        if (vm.hubComingSoon.isNotEmpty()) item {
-            NfRow("Coming Soon", "add to your collection") { items(vm.hubComingSoon) { t -> NfPoster(t, cardW, badge = "SOON") { traktCard = t } } }
+        val soon = keep(vm.hubComingSoon)
+        if (soon.isNotEmpty()) item {
+            NfRow("Coming Soon", "add to your collection") { items(soon) { t -> NfPoster(t, cardW, badge = "SOON") { traktCard = t } } }
         }
-        vm.hubSections.forEach { sec ->
-            sec.rows.filter { it.cards.isNotEmpty() }.forEach { row ->
-                item(key = "sec:" + sec.title + row.title) {
-                    NfRow(if (row.title.contains(sec.title, true)) row.title else "${row.title} · ${sec.title}") {
+        vm.hubSections.forEach { group ->
+            group.rows.map { it.copy(cards = keep(it.cards)) }.filter { it.cards.isNotEmpty() }.forEach { row ->
+                item(key = "sec:" + group.title + row.title) {
+                    NfRow(if (row.title.contains(group.title, true)) row.title else "${row.title} · ${group.title}") {
                         items(row.cards) { t -> NfPoster(t, cardW) { openTitle(t) } }
                     }
                 }
@@ -261,18 +271,24 @@ fun NetflixHome(vm: PlexViewModel) {
 }
 
 @Composable
-private fun CategoryPills(vm: PlexViewModel) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("TV Hub", color = Accent, fontWeight = FontWeight.Black, fontSize = 22.sp, modifier = Modifier.padding(end = 10.dp)) }
-        items(vm.libraries) { lib -> Pill(lib.title) { vm.openLibrary(lib) } }
+private fun CategoryPills(vm: PlexViewModel, libs: List<PlexLibrary>) {
+    // Like Netflix: the section's name and a few pills. The extras sit behind "More".
+    var more by remember { mutableStateOf(false) }
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        item { Text(when (vm.section) { "movie" -> "Movies"; "show" -> "TV Shows"; else -> "Library" }, color = Accent, fontWeight = FontWeight.Black, fontSize = 22.sp, modifier = Modifier.padding(end = 10.dp)) }
+        if (libs.size > 1) items(libs) { lib -> Pill(lib.title) { vm.openLibrary(lib) } }
+        if (libs.size == 1) item { Pill(if (vm.section == "show") "All shows" else if (vm.section == "movie") "All movies" else libs[0].title) { vm.openLibrary(libs[0]) } }
         if (TraktAccount.signedIn) item { Pill("My List") { vm.openTrakt(); vm.selectTraktTab(TraktTab.WATCHLIST) } }
-        item { Pill("Trakt") { vm.openTrakt() } }
-        item { Pill("🔍 Search") { vm.openSearch() } }
-        item { Pill("📁 My files") { vm.showMyFiles = true } }
-        item { Pill("📺 My Channels") { vm.showChannels = true } }
-        item { Pill("📚 Story Time") { KidsAi.open = "story" } }
-        if (!Profiles.kids) item { Pill("🎌 Anime") { vm.showAnime = true } }
-        if (!Profiles.kids) item { Pill("🧩 Add-ons") { vm.showAddons = true } }
+        item { Pill("Search") { vm.openSearch() } }
+        item { Pill(if (more) "Less ‹" else "More ›") { more = !more } }
+        if (more) {
+            item { Pill("Trakt") { vm.openTrakt() } }
+            item { Pill("My files") { vm.showMyFiles = true } }
+            item { Pill("My Channels") { vm.showChannels = true } }
+            item { Pill("Story Time") { KidsAi.open = "story" } }
+            if (!Profiles.kids) item { Pill("Anime") { vm.showAnime = true } }
+            if (!Profiles.kids) item { Pill("Add-ons") { vm.showAddons = true } }
+        }
     }
 }
 

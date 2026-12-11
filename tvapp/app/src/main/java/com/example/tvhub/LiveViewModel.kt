@@ -457,11 +457,31 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     fun startEventSync() {
         eventSyncJob?.cancel()
         if (!Opt.bool(EVENT_SYNC, true)) return
+        // Today's games loaded in the background: redraw the guide with them.
+        EventEpg.onGames = { viewModelScope.launch(Dispatchers.Main) { guideUpdatedAt = System.currentTimeMillis() } }
         eventSyncJob = viewModelScope.launch {
-            var tick = 0
+            var lastFull = System.currentTimeMillis()
+            val done = HashSet<Long>()
             while (true) {
-                delay(5 * 60_000L); tick++
-                runCatching { syncEventTitles(fullForM3u = tick % 6 == 0) }
+                // Providers rename an event channel a few minutes after its event ends: ask again 3, 6 and 12 minutes
+                // after each end (and every 5 minutes anyway).
+                val now = System.currentTimeMillis()
+                val ends = withContext(Dispatchers.Default) {
+                    runCatching {
+                        val groups = eventGroups()
+                        allChannels.filter { (it.origGroup ?: it.group) in groups && EventName.event(it.name) != null }
+                            .mapNotNull { EventEpg.endFor(it) }.distinct()
+                    }.getOrDefault(emptyList())
+                }
+                val due = ends.flatMap { e -> listOf(3, 6, 12).map { e + it * 60_000L } }.filter { it > now && it !in done }.minOrNull()
+                val wake = if (due != null && due < now + 5 * 60_000L) due else now + 5 * 60_000L
+                delay((wake - now).coerceAtLeast(5_000L))
+                val atEnd = wake == due
+                if (atEnd) { done += wake; if (done.size > 500) done.clear() }
+                val full = atEnd || System.currentTimeMillis() - lastFull > 30 * 60_000L
+                if (full) lastFull = System.currentTimeMillis()
+                runCatching { syncEventTitles(fullForM3u = full) }
+                if (atEnd) { EventEpg.forget(); guideUpdatedAt = System.currentTimeMillis() }
             }
         }
     }

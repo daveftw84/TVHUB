@@ -113,7 +113,10 @@ fun HomeScreen(
     // Section chips (All Sections / V.O.D / Live TV / Sports) and the rows you chose to show.
     var section by remember { mutableStateOf(0) }
     val hidden = Opt.set(Opt.HOME_HIDDEN)
-    fun show(c: HomeCategory) = c.name !in hidden
+    // Home is a landing page: what's going on right now (continue watching, new episodes, live TV and games on now,
+    // YouTube, games, music). Every other row comes back with "Show every row" in the Home rows menu.
+    val full = Opt.bool(HOME_ALL, false)
+    fun show(c: HomeCategory) = c.name !in hidden && (full || c in LANDING)
     // Movies & TV need Plex; Live TV and Sports need a playlist. What isn't set up stays off Home.
     val hasVod = plex.hasAccount || SetupUi.showAll
     val hasLive = SetupUi.hasLive
@@ -433,7 +436,7 @@ fun HomeScreen(
         }
 
         // My Channels: the user's own channels with what's on now.
-        if (MyChannels.all.isNotEmpty()) item {
+        if (full && MyChannels.all.isNotEmpty()) item {
             HubRow("My Channels") {
                 items(MyChannels.all, key = { "mc:" + it.id }) { d ->
                     var now by remember(d.id) { mutableStateOf<MyChannels.Slot?>(null) }
@@ -515,27 +518,33 @@ fun HomeScreen(
         // Rows you pinned from the Trakt page (any Trakt or MDBList list, genre, watchlist...).
         plex.customRows.filter { !it.rotate || it == plex.rotatingPick }.forEach { row ->
             val cards = plex.customRowItems[row].orEmpty()
-            if (vod && cards.isNotEmpty()) item(key = "custom:" + row.type + row.id) {
+            if (full && vod && cards.isNotEmpty()) item(key = "custom:" + row.type + row.id) {
                 HubRow(row.name, "pinned", cards.size, all = cards) { items(cards) { t -> PosterCard(t, posterW) { onTitle(t) } } }
             }
         }
         val contMovies = plex.hubContinue.filter { it.item?.type == "movie" }
         val contShows = plex.hubContinue.filter { it.item?.type != "movie" }
         val empties = section != 0      // a chosen section shows its empty rows too, with a way to fill them
-        val goVod = listOf("Go to Movies" to { onGoTab("LIBRARY") }, "Go to TV Shows" to { onGoTab("LIBRARY") })
-        // New episodes of your shows come first: ready-to-play ones lead.
+        val goVod = listOf("Go to Movies" to { onGoTab("MOVIES") }, "Go to TV Shows" to { onGoTab("SHOWS") })
+        // Landing page: one Continue Watching row (movies and episodes together), first.
+        if (!full && vod && (show(HomeCategory.CONTINUE_MOVIES) || show(HomeCategory.CONTINUE_SHOWS)) && plex.hubContinue.isNotEmpty()) item(key = "cont") {
+            HubRow("Continue Watching", "from ${plex.hubContinueFrom}", plex.hubContinue.size, all = plex.hubContinue) {
+                items(plex.hubContinue) { t -> PosterCard(t, posterW, onLongClick = { cwMenu = t }) { onTitle(t) } }
+            }
+        }
+        // New episodes of your shows: ready-to-play ones lead.
         if (vod && show(HomeCategory.NEW_EPISODES) && plex.hubNewEpisodes.isNotEmpty()) item {
             HubRow("New Episodes", "your shows · last 10 days", plex.hubNewEpisodes.size, all = plex.hubNewEpisodes) {
                 items(plex.hubNewEpisodes) { t -> PosterCard(t, posterW) { onTitle(t) } }
             }
         }
-        if (vod && show(HomeCategory.CONTINUE_MOVIES) && (contMovies.isNotEmpty() || empties)) item {
+        if (full && vod && show(HomeCategory.CONTINUE_MOVIES) && (contMovies.isNotEmpty() || empties)) item {
             if (contMovies.isEmpty()) EmptyRow("Continue Watching Movies", "Watch your first movie to populate this category", goVod)
             else HubRow("Continue Watching Movies", "from ${plex.hubContinueFrom}", contMovies.size, all = contMovies) {
                 items(contMovies) { t -> PosterCard(t, posterW, onLongClick = { cwMenu = t }) { onTitle(t) } }
             }
         }
-        if (vod && show(HomeCategory.CONTINUE_SHOWS) && (contShows.isNotEmpty() || empties)) item {
+        if (full && vod && show(HomeCategory.CONTINUE_SHOWS) && (contShows.isNotEmpty() || empties)) item {
             if (contShows.isEmpty()) EmptyRow("Continue Watching TV Shows", "Watch your first episode to populate this category", goVod)
             else HubRow("Continue Watching TV Shows", "from ${plex.hubContinueFrom}", contShows.size, all = contShows) {
                 items(contShows) { t -> PosterCard(t, posterW, onLongClick = { cwMenu = t }) { onTitle(t) } }
@@ -588,9 +597,11 @@ fun HomeScreen(
         if (liveOn && show(HomeCategory.LAST_CHANNELS) && channels.isEmpty() && empties) item {
             EmptyRow("Last Watched Channels", "Watch your first channel to populate this category", goLive)
         }
-        if (liveOn && show(HomeCategory.LAST_CHANNELS) && channels.isNotEmpty()) item {
-            HubRow("Last Watched Channels", count = channels.size) {
-                items(channels.distinctBy { it.key }, key = { "ch:" + it.key }) { ch ->
+        // Landing page: your favorite and last watched channels together, each with what's on now.
+        val liveRow = (if (full) channels else favs + channels).distinctBy { it.key }
+        if (liveOn && show(HomeCategory.LAST_CHANNELS) && liveRow.isNotEmpty()) item {
+            HubRow(if (full) "Last Watched Channels" else "On Live TV Now", count = liveRow.size) {
+                items(liveRow, key = { "ch:" + it.key }) { ch ->
                     ChannelCard(ch, live.nowNext(ch).first?.title, tv) { onWatchChannel(ch) }   // the channel logo
                 }
             }
@@ -639,10 +650,21 @@ fun HomeScreen(
                 items(teams) { e -> SportsCard(e, tv) { onWatchChannel(e.channels.first()) } }
             }
         }
-        if (section == 0) extraRows()
+        if (full && section == 0) extraRows()
 
         // YouTube: what you were watching, and new videos from your subscriptions.
-        if (tube != null && vod) {
+        if (tube != null && !full && (section == 0 || section == 1) && (tube.continueWatching.isNotEmpty() || tube.feed.isNotEmpty())) item {
+            // Landing page: one YouTube row, what you were watching first, then new videos from your subscriptions.
+            val w = if (tv) 240.dp else 190.dp
+            HubRow("YouTube", "continue watching and your subscriptions") {
+                items(tube.continueWatching) { h ->
+                    val p = if (h.durationMs > 0) (h.positionMs.toFloat() / h.durationMs).coerceIn(0f, 1f) else 0f
+                    TubeCard(h.video, w, p) { onOpenTube(h.video, true) }
+                }
+                items(tube.feed.take(20)) { v -> TubeCard(v, w) { onOpenTube(v, false) } }
+            }
+        }
+        if (tube != null && full && (section == 0 || section == 1)) {
             val cont = tube.continueWatching
             if (cont.isNotEmpty()) item {
                 val w = if (tv) 240.dp else 190.dp
@@ -668,6 +690,9 @@ fun HomeScreen(
                 }
             }
         }
+
+        // Music: what you played lately, one press to play it again.
+        if (section == 0 && MusicPlayer.recent.isNotEmpty()) item(key = "music") { SongTiles("Music", MusicPlayer.recent.take(20)) }
 
         if (nothing && !plex.hubLoading) item {
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1534,3 +1559,9 @@ private fun TitleInfoDialog(t0: HubTitle, plex: PlexViewModel, live: LiveViewMod
         }
     }
 }
+
+/** Home shows every row instead of the short landing page (the Home rows menu). */
+const val HOME_ALL = "home_all_rows"
+/** The rows the landing page keeps. */
+val LANDING = setOf(HomeCategory.CONTINUE_MOVIES, HomeCategory.CONTINUE_SHOWS, HomeCategory.NEW_EPISODES,
+    HomeCategory.LAST_CHANNELS, HomeCategory.SPORTS_NOW, HomeCategory.GAMES)

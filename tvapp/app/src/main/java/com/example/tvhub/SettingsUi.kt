@@ -210,7 +210,7 @@ fun AppBehaviorSettings() {
         SwitchRow("AI for untranslated menu text", "ui_ai", false, "Menus come translated in the app; this only covers text added since (uses your AI key, Haiku)") { Ui.changed() }
         SettingsDivider()
         ChoiceRow("On app load open", Opt.START_TAB, "HOME", listOf("HOME" to "Home", "LIVE" to "Live TV", "GUIDE" to "Guide",
-            "LIBRARY" to "Library", "SPORTS" to "Sports", "YOUTUBE" to "YouTube", "MUSIC" to "Music", "GAMES" to "Games", "LAST" to "Where I left off"))
+            "MOVIES" to "Movies", "SHOWS" to "TV Shows", "SPORTS" to "Sports", "YOUTUBE" to "YouTube", "MUSIC" to "Music", "GAMES" to "Games", "LAST" to "Where I left off"))
         SettingsDivider()
         ChoiceRow("On app minimize", "minimize", "pip", listOf("pip" to "Go to PiP mode", "none" to "Do nothing")) {
             Opt.set("auto_pip", it == "pip")
@@ -218,7 +218,7 @@ fun AppBehaviorSettings() {
     }
     SettingsHeader("Bottom Menu (phones)")
     SettingsCard {
-        listOf("HOME" to "Hide Home", "LIVE" to "Hide Live TV", "LIBRARY" to "Hide Library", "SPORTS" to "Hide Sports").forEachIndexed { i, (t, label) ->
+        listOf("HOME" to "Hide Home", "LIVE" to "Hide Live TV", "MOVIES" to "Hide Movies", "SHOWS" to "Hide TV Shows").forEachIndexed { i, (t, label) ->
             if (i > 0) SettingsDivider()
             SwitchRow(label, Opt.navHidden(t), false)
         }
@@ -529,12 +529,24 @@ fun MultiViewSettings() {
 @Composable
 fun HomeCategoriesDialog(onClose: () -> Unit) {
     var hidden by remember { mutableStateOf(Opt.set(Opt.HOME_HIDDEN)) }
+    var all by remember { mutableStateOf(Opt.bool(HOME_ALL, false)) }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Visible Home Categories") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                HomeCategory.values().forEach { c ->
+                // Off (the default): Home is a short landing page with only what's going on now.
+                Row(Modifier.fillMaxWidth().focusRing().clickable { all = !all }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = all, onCheckedChange = null)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("Show every row", style = MaterialTheme.typography.bodyLarge)
+                        Text("Off: Home shows only what's going on now (continue watching, new episodes, live TV, YouTube, games, music).",
+                            style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+                    }
+                }
+                androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                HomeCategory.values().filter { all || it in LANDING }.forEach { c ->
                     Row(Modifier.fillMaxWidth().focusRing().clickable { hidden = if (c.name in hidden) hidden - c.name else hidden + c.name }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = c.name !in hidden, onCheckedChange = null)   // the row is the one focus stop
@@ -544,7 +556,7 @@ fun HomeCategoriesDialog(onClose: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { Opt.set(Opt.HOME_HIDDEN, hidden); onClose() }) { Text("Save") } },
+        confirmButton = { TextButton(onClick = { Opt.set(Opt.HOME_HIDDEN, hidden); Opt.set(HOME_ALL, all); onClose() }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
     )
 }

@@ -32,15 +32,60 @@ object EventEpg {
         games = runCatching { Espn.todayCached().values.flatten().flatMap { (l, ms) -> ms.map { l to it } } }.getOrDefault(games)
     }
 
+    /** Called when today's games arrive in the background, so the guide redraws with them. */
+    @Volatile var onGames: (() -> Unit)? = null
+    @Volatile private var fetching = 0L
+    private val bg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    /** The guide asked before today's games were loaded: load them now (at most once a minute), then redraw. */
+    private fun loadSoon() {
+        val now = System.currentTimeMillis()
+        if (now - fetching < 60_000L) return
+        fetching = now
+        bg.launch {
+            refresh()
+            if (games.isNotEmpty()) { forget(); onGames?.invoke() }
+        }
+    }
+
+    /** "03/03" or "3/3/26" in a name: that day (month first, as US providers write it), in the year closest to now. */
+    private val dateRx = Regex("""(?<![\d/])(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?(?![\d/])""")
+    private fun dateOf(text: String, now: Long): Calendar? {
+        val m = dateRx.find(text) ?: return null
+        var mo = m.groupValues[1].toInt(); var d = m.groupValues[2].toInt()
+        if (mo > 12 && d <= 12) { val t = mo; mo = d; d = t }   // written day first
+        if (mo !in 1..12 || d !in 1..31) return null
+        val c = Calendar.getInstance().apply { timeInMillis = now }
+        val y = m.groupValues[3].toIntOrNull()?.let { if (it < 100) 2000 + it else it }
+        if (y != null) { c.set(y, mo - 1, d); return c }
+        // No year: whichever of last year, this year or next year puts it closest to today.
+        val year = c.get(Calendar.YEAR)
+        return listOf(year - 1, year, year + 1).map { yy -> Calendar.getInstance().apply { timeInMillis = now; set(yy, mo - 1, d) } }
+            .minBy { kotlin.math.abs(it.timeInMillis - now) }
+    }
+
     private val zones = mapOf("ET" to "America/New_York", "EST" to "America/New_York", "EDT" to "America/New_York", "CT" to "America/Chicago",
         "CST" to "America/Chicago", "CDT" to "America/Chicago", "MT" to "America/Denver", "MST" to "America/Denver", "MDT" to "America/Denver",
         "PT" to "America/Los_Angeles", "PST" to "America/Los_Angeles", "PDT" to "America/Los_Angeles", "UK" to "Europe/London", "GMT" to "Europe/London",
         "BST" to "Europe/London", "UTC" to "UTC", "CET" to "Europe/Paris", "CEST" to "Europe/Paris", "AEST" to "Australia/Sydney")
     private val timeRx = Regex("""(?i)\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?\s*(ET|EST|EDT|CT|CST|CDT|MT|MST|MDT|PT|PST|PDT|UK|GMT|BST|UTC|CET|CEST|AEST)?\b""")
 
-    /** The start time written in the name ("8:20 PM ET", "20:00 UK", "7pm"), on today's date (or tomorrow if long past). */
-    fun startOf(text: String, now: Long = System.currentTimeMillis()): Long? {
-        for (m in timeRx.findAll(text)) {
+    /**
+     * The start time written in the name ("8:20 PM ET", "20:00 UK", "7pm"), on the date written in it ("03/03-06:00PM")
+     * or else today (tomorrow if long past). A name from another day stays on that day, so it never shows as live now.
+     */
+    fun startOf(text: String, now: Long = System.currentTimeMillis()): Long? = timesIn(text, now).firstOrNull()
+
+    /** The end time when the name gives a range ("6:00 PM - 9:00 PM"). */
+    fun endOf(text: String, now: Long = System.currentTimeMillis()): Long? {
+        val m = Regex("""(?i)(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)\s*(?:-|–|to)\s*(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)""").find(text.replace(dateRx, " ")) ?: return null
+        val t = timesIn(text, now)
+        return t.getOrNull(1)?.let { e -> if (e < t[0]) e + 24 * HOUR else e }?.takeIf { m.groupValues[2].any { it == ':' || it.isLetter() } }
+    }
+
+    private fun timesIn(text: String, now: Long): List<Long> {
+        val day = dateOf(text, now)
+        val out = ArrayList<Long>()
+        for (m in timeRx.findAll(text.replace(dateRx, " "))) {
             val (h, mi, ap, tz) = m.destructured
             if (mi.isEmpty() && ap.isEmpty()) continue            // a bare number ("NFL 04") isn't a time
             var hour = h.toIntOrNull() ?: continue
@@ -50,17 +95,20 @@ object EventEpg {
             if (pm && hour < 12) hour += 12
             if (am && hour == 12) hour = 0
             val zone = zones[tz.uppercase()]?.let { TimeZone.getTimeZone(it) } ?: TimeZone.getDefault()
-            val c = Calendar.getInstance(zone).apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, min); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
-            if (c.timeInMillis < now - 12 * HOUR) c.add(Calendar.DAY_OF_MONTH, 1)
-            return c.timeInMillis
+            val c = Calendar.getInstance(zone).apply { timeInMillis = now }
+            if (day != null) c.set(day.get(Calendar.YEAR), day.get(Calendar.MONTH), day.get(Calendar.DAY_OF_MONTH))
+            c.set(Calendar.HOUR_OF_DAY, hour); c.set(Calendar.MINUTE, min); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
+            if (day == null && c.timeInMillis < now - 12 * HOUR) c.add(Calendar.DAY_OF_MONTH, 1)
+            out += c.timeInMillis
         }
-        return null
+        return out
     }
 
     private fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }.toSet()
 
     /** The real game this event is (both teams named, or one team plus a start time within 3 hours). */
     fun matchFor(event: String): Pair<Espn.League, Espn.Match>? {
+        if (games.isEmpty()) { loadSoon(); return null }
         val w = words(event)
         if (w.isEmpty()) return null
         val start = startOf(event)
@@ -80,12 +128,15 @@ object EventEpg {
     }
 
     private val cache = HashMap<String, Pair<Long, List<Programme>>>()
+    /** When each game was first seen as over (ESPN "Final"). */
+    private val finalAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /** The channel's guide: "Up next" until the start, the event itself, then "Event over". */
     fun programmes(ch: Channel): List<Programme> {
         val event = EventName.event(ch.name) ?: return emptyList()
         val now = System.currentTimeMillis()
-        synchronized(cache) { cache[ch.name]?.let { (at, l) -> if (now - at < 5 * 60_000L) return l } }
+        // Kept 5 minutes, but redone as soon as the event's end passes (so "Event over" shows on time).
+        synchronized(cache) { cache[ch.name]?.let { (at, l) -> if (now - at < 5 * 60_000L && l.none { it.end in (at + 1)..now && it.title != "Event over" }) return l } }
         val id = ch.tvgId ?: ch.name
         val hit = matchFor(event)
         val m = hit?.second
@@ -94,7 +145,10 @@ object EventEpg {
             val day = now / (6 * HOUR) * (6 * HOUR)
             listOf(Programme(id, event, "From the channel's name (your provider updates it each day).", day - 6 * HOUR, day + 18 * HOUR, categories = listOf("Sports")))
         } else {
-            val end = start + length(hit?.first)
+            val end = when {
+                m?.state == "post" -> finalAt.getOrPut(m.id) { minOf(now, start + length(hit?.first)) }.coerceAtLeast(start + 60_000L)   // ESPN says it's over
+                else -> endOf(event)?.takeIf { it > start } ?: (start + length(hit?.first))
+            }
             val desc = listOfNotNull(m?.league, m?.status?.takeIf { it.isNotBlank() },
                 m?.let { g -> listOfNotNull(g.away?.score?.let { "${g.away.short.ifEmpty { g.away.name }} $it" }, g.home?.score?.let { "${g.home.short.ifEmpty { g.home.name }} $it" }).joinToString(" – ").ifEmpty { null } },
                 m?.note?.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { "From the channel's name." }
@@ -110,6 +164,9 @@ object EventEpg {
         return list
     }
     fun forget() = synchronized(cache) { cache.clear() }
+
+    /** When the event on [ch] ends (from its guide), or null when the name has no time. */
+    fun endFor(ch: Channel): Long? = programmes(ch).let { l -> if (l.size == 3) l[1].end else null }
 
     /**
      * What's happening now in the event (blocking): ESPN's play-by-play for games it covers, and Claude with web search

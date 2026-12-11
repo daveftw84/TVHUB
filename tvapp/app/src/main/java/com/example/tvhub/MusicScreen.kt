@@ -222,7 +222,7 @@ private fun CollectionTile(c: MusicCollection, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SongTiles(title: String, songs: List<Song>) {
+fun SongTiles(title: String, songs: List<Song>) {
     if (songs.isEmpty()) return
     val ctx = LocalContext.current
     val w = if (rememberIsTv()) 150.dp else 120.dp

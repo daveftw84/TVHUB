@@ -141,7 +141,7 @@ private fun Browser(vm: PlexViewModel) {
     when (val scr = vm.screen) {
         // The Library tab opens on your libraries (Home has Continue Watching and the Trakt rows).
         // Netflix-style home (Settings > Appearance > Library home can switch back to the simple list).
-        PlexScreen.Home, PlexScreen.Libraries -> if (Opt.str("lib_home_style", "netflix") == "netflix") NetflixHome(vm) else
+        PlexScreen.Home, PlexScreen.Libraries -> if (vm.section != null || Opt.str("lib_home_style", "netflix") == "netflix") NetflixHome(vm) else
             if (tv) {
                 Column(Modifier.fillMaxSize()) {
                     TvTopBar(vm, onHome = false)

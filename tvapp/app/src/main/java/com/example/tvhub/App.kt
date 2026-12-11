@@ -61,7 +61,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 
 /** Each section's colour in the menus. */
 private fun tabColor(name: String): androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(when (name) {
-    "HOME" -> 0xFF4D8DFF; "LIVE" -> 0xFFFF5A5F; "GUIDE" -> 0xFF26C6DA; "LIBRARY" -> 0xFFFFB300; "YOUTUBE" -> 0xFFFF3D3D
+    "HOME" -> 0xFF4D8DFF; "LIVE" -> 0xFFFF5A5F; "GUIDE" -> 0xFF26C6DA; "LIBRARY", "MOVIES", "SHOWS" -> 0xFFFFB300; "YOUTUBE" -> 0xFFFF3D3D
     "MUSIC" -> 0xFFEC407A; "SPORTS" -> 0xFF43A047; "GAMES" -> 0xFF8E5CF7; "RECORDINGS" -> 0xFFFF7043; "FILES" -> 0xFF8D6E63; "WEB" -> 0xFF29B6F6; else -> 0xFF90A4AE
 })
 
@@ -70,6 +70,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     LIVE("Live TV", HubIcons.LiveTv),
     GUIDE("Guide", HubIcons.Guide),
     LIBRARY("Library", HubIcons.Library),
+    MOVIES("Movies", HubIcons.Movies),
+    SHOWS("TV Shows", HubIcons.Library),
     YOUTUBE("YouTube", HubIcons.YouTube),
     MUSIC("Music", HubIcons.Music),
     SPORTS("Sports", HubIcons.Sports),
@@ -77,7 +79,9 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     RECORDINGS("Recordings", HubIcons.Recordings),
     FILES("Files", HubIcons.Files),
     WEB("Web", HubIcons.Web),
-    SETTINGS("Settings", HubIcons.Settings),
+    SETTINGS("Settings", HubIcons.Settings);
+    /** The Plex browser: Movies, TV Shows, or (kids, links from elsewhere) the whole Library. */
+    val plex: Boolean get() = this == LIBRARY || this == MOVIES || this == SHOWS
 }
 
 @Composable
@@ -118,25 +122,37 @@ private fun AppContent() {
             // Library (movies and TV shows) needs Plex. Kids profiles also hide what a grown-up turned off.
             fun hidden(t: Tab) = Profiles.blocks(t.name) ||
                 (!SetupUi.hasLive && (t == Tab.LIVE || t == Tab.GUIDE || t == Tab.SPORTS)) ||
-                (!SetupUi.showAll && !plex.hasAccount && t == Tab.LIBRARY)
+                (!SetupUi.showAll && !plex.hasAccount && t.plex)
             var tab by remember {
                 // Settings > App Behavior > "On app load open" (or where you left off).
                 Opt.init(ctx)
-                val start = Opt.str(Opt.START_TAB, "HOME").let { if (it == "LAST") Opt.str("last_tab", "HOME") else it }
+                val start = Opt.str(Opt.START_TAB, "HOME").let { if (it == "LAST") Opt.str("last_tab", "HOME") else it }.let { if (it == "LIBRARY" && !Profiles.kids) "MOVIES" else it }
                 mutableStateOf(Tab.values().firstOrNull { it.name == start && it != Tab.SETTINGS && !hidden(it) } ?: Tab.HOME)
             }
             LaunchedEffect(tab) { Opt.set("last_tab", tab.name) }
+            // Movies and TV Shows are the same Plex browser, each showing only its own kind.
+            LaunchedEffect(tab) {
+                when (tab) { Tab.MOVIES -> plex.section = "movie"; Tab.SHOWS -> plex.section = "show"; Tab.LIBRARY -> plex.section = null; else -> {} }
+            }
+            // Where a Plex title opens: Movies for a film, TV Shows for a show or episode (kids have one Library).
+            fun plexTab(type: String? = null): Tab = when {
+                Profiles.kids -> Tab.LIBRARY
+                type == "movie" -> Tab.MOVIES
+                type == "show" || type == "season" || type == "episode" -> Tab.SHOWS
+                tab.plex -> tab
+                else -> Tab.LIBRARY
+            }
             // Going to a section that isn't set up yet (a remote button, "Sign in to Plex", a shortcut): Home, and the
             // setup step that adds it.
             LaunchedEffect(tab, SetupUi.hasLive, plex.hasAccount) {
                 if (hidden(tab)) {
-                    if (!Profiles.kids && !Profiles.blocks(tab.name)) SetupUi.open(if (tab == Tab.LIBRARY) SetupStep.PLEX else SetupStep.LIVE)
+                    if (!Profiles.kids && !Profiles.blocks(tab.name)) SetupUi.open(if (tab.plex) SetupStep.PLEX else SetupStep.LIVE)
                     tab = Tab.HOME
                 }
             }
             // My Channels live in Live TV and the Guide too: picking one there opens the channel player.
             MyChannels.plexRef = plex
-            MyChannels.watchFromLive = { d -> MyChannels.pendingWatch = d; plex.showChannels = true; tab = Tab.LIBRARY }
+            MyChannels.watchFromLive = { d -> MyChannels.pendingWatch = d; plex.showChannels = true; tab = plexTab() }
             SportMix.open = { k -> SportMix.pending = k; tab = Tab.SPORTS }
             LaunchedEffect(MyChannels.all, vm.allChannels.size) { kotlinx.coroutines.delay(4000); MyChannels.warm(ctx) }
             // Channels made automatically: this profile's favorite shows, and themes in your Plex library (UFC, learning...).
@@ -151,11 +167,11 @@ private fun AppContent() {
 
             val onLiveTabs = tab == Tab.LIVE || tab == Tab.GUIDE
             // A video playing full screen (Live TV, Plex or YouTube) pauses the music.
-            val videoActive = (onLiveTabs && vm.current != null && !vm.listMode) || (plex.playing != null && tab == Tab.LIBRARY) ||
+            val videoActive = (onLiveTabs && vm.current != null && !vm.listMode) || (plex.playing != null && tab.plex) ||
                 (tube.playing != null && tab == Tab.YOUTUBE) || FullVideo.count > 0
             LaunchedEffect(videoActive) { if (videoActive) MusicPlayer.pause() }
             // TV: a video on screen fills it; the side menu comes back when the player closes.
-            val tvFullVideo = (tab == Tab.LIVE && vm.current != null && !vm.listMode) || (plex.playing != null && tab == Tab.LIBRARY) ||
+            val tvFullVideo = (tab == Tab.LIVE && vm.current != null && !vm.listMode) || (plex.playing != null && tab.plex) ||
                 (tube.playing != null && tab == Tab.YOUTUBE) || FullVideo.count > 0
             // Never let the screen sleep while a video plays (phones dim and lock otherwise).
             val keepAwake = videoActive || plex.playing != null || tube.playing != null || CastHub.castTitle != null
@@ -177,7 +193,7 @@ private fun AppContent() {
                     Buttons.Action.HOME -> tab = Tab.HOME
                     Buttons.Action.LIVE -> tab = Tab.LIVE
                     Buttons.Action.GUIDE -> tab = Tab.GUIDE
-                    Buttons.Action.LIBRARY -> tab = Tab.LIBRARY
+                    Buttons.Action.LIBRARY -> tab = if (Profiles.kids) Tab.LIBRARY else Tab.MOVIES
                     Buttons.Action.YOUTUBE -> tab = Tab.YOUTUBE
                     Buttons.Action.MUSIC -> tab = Tab.MUSIC
                     Buttons.Action.GAMES -> tab = Tab.GAMES
@@ -227,7 +243,7 @@ private fun AppContent() {
                 val target = if (said.startsWith("play:") || said.startsWith("search:")) said else "play:$said"
                 when (VoiceControl.carryOut(target, vm, plex, tube)) {
                     VoiceControl.Where.LIVE -> { phonePlayer = true; tab = Tab.LIVE }
-                    VoiceControl.Where.LIBRARY -> tab = Tab.LIBRARY
+                    VoiceControl.Where.LIBRARY -> tab = plexTab(plex.playing?.type)
                     VoiceControl.Where.YOUTUBE -> tab = Tab.YOUTUBE
                     VoiceControl.Where.SEARCH -> { tab = Tab.HOME; Buttons.searchRequested = true }
                     VoiceControl.Where.HOME -> tab = Tab.HOME
@@ -267,14 +283,14 @@ private fun AppContent() {
                         // Groups load with the playlist; wait for it.
                         repeat(40) { if (vm.groups.contains(g)) { vm.selectGroup(vm.groups.indexOf(g)); return@LaunchedEffect }; kotlinx.coroutines.delay(500) }
                     }
-                    target == "trakt" -> { tab = Tab.LIBRARY; plex.openTrakt() }
+                    target == "trakt" -> { tab = plexTab(); plex.openTrakt() }
                     // Cards on the TV's home screen (TvHomeRows): play from Plex, tune a channel, or open a title's page.
                     target.startsWith("plex:") -> {
                         val parts = target.split(":")
                         val key = parts.getOrNull(1).orEmpty()
                         val at = parts.getOrNull(2)?.toLongOrNull() ?: 0L
                         repeat(30) { if (plex.server != null) return@repeat; kotlinx.coroutines.delay(500) }
-                        if (plex.playByKey(key, at)) { playFromHome = true; tab = Tab.LIBRARY }
+                        if (plex.playByKey(key, at)) { playFromHome = true; tab = plexTab(plex.playing?.type) }
                     }
                     target.startsWith("chan:") -> {
                         val key = target.removePrefix("chan:")
@@ -306,7 +322,7 @@ private fun AppContent() {
                 fun asVideo() { if (c.url.isNotEmpty()) CastHub.playCast(c.url, c.title, c.startMs) }
                 when (c.type) {
                     "youtube" -> { tube.play(TubeVideo(c.url, c.title, c.artist, null, c.art.ifEmpty { null }, 0, 0, null, false, false)); tab = Tab.YOUTUBE }
-                    "plex" -> { if (plex.playByKey(c.ratingKey, c.startMs)) tab = Tab.LIBRARY else asVideo() }
+                    "plex" -> { if (plex.playByKey(c.ratingKey, c.startMs)) tab = plexTab(plex.playing?.type) else asVideo() }
                     "channel" -> {
                         val ch = vm.allChannels.firstOrNull { it.key == c.channelKey } ?: vm.allChannels.firstOrNull { it.url == c.url }
                         if (ch != null) { vm.play(ch); tab = Tab.LIVE } else asVideo()
@@ -323,13 +339,13 @@ private fun AppContent() {
                 val live = (onLiveTabs && !vm.listMode) || showMini || (Pip.active && plex.playing == null)
                 vm.playbackAllowed = live
                 vm.player.playWhenReady = live
-                if (tab != Tab.LIBRARY) playFromHome = false
+                if (!tab.plex) playFromHome = false
             }
-            LaunchedEffect(tab) { if (tab != Tab.LIBRARY) playFromHome = false }
+            LaunchedEffect(tab) { if (!tab.plex) playFromHome = false }
             // What picture-in-picture would show: the Plex video, or Live TV.
             androidx.compose.runtime.SideEffect {
                 Pip.canEnter = {
-                    (plex.playing != null && tab == Tab.LIBRARY) || (tube.playing != null && tab == Tab.YOUTUBE) ||
+                    (plex.playing != null && tab.plex) || (tube.playing != null && tab == Tab.YOUTUBE) ||
                         (vm.current != null && (onLiveTabs || showMini)) ||
                         FullVideo.count > 0   // My Channels, sport mixes, recordings: every full-screen video can float too
                 }
@@ -337,7 +353,7 @@ private fun AppContent() {
             if (Pip.active) {
                 Box(Modifier.fillMaxSize()) {
                     when {
-                        plex.playing != null && tab == Tab.LIBRARY -> LibraryScreen(plex)
+                        plex.playing != null && tab.plex -> LibraryScreen(plex)
                         tube.playing != null && tab == Tab.YOUTUBE -> YouTubeScreen(tube)
                         else -> LiveVideo(vm, Modifier.fillMaxSize())
                     }
@@ -358,7 +374,7 @@ private fun AppContent() {
                     if (!setupShown) when (tab) {
                         Tab.HOME -> if (Profiles.kids) KidsHome(vm, plex, tube,
                             onWatchChannel = { ch -> vm.play(ch); phonePlayer = true; tab = Tab.LIVE },
-                            onOpenPlex = { item -> plex.open(item); tab = Tab.LIBRARY },
+                            onOpenPlex = { item -> plex.open(item); tab = plexTab(item.type) },
                             onOpenTube = { v -> tube.openVideo(v); tab = Tab.YOUTUBE },
                             onGoTab = { name -> Tab.values().firstOrNull { it.name == name }?.let { if (it == Tab.LIVE) phonePlayer = false; tab = it } },
                             onSwitchProfile = { kidSwitch = true },
@@ -367,8 +383,8 @@ private fun AppContent() {
                             plex = plex,
                             games = games,
                             onWatchChannel = { ch -> vm.play(ch); phonePlayer = true; tab = Tab.LIVE },
-                            onPlayPlex = { item -> plex.resume(item); playFromHome = true; tab = Tab.LIBRARY },
-                            onOpenPlex = { item -> plex.open(item); tab = Tab.LIBRARY },
+                            onPlayPlex = { item -> plex.resume(item); playFromHome = true; tab = plexTab(item.type) },
+                            onOpenPlex = { item -> plex.open(item); tab = plexTab(item.type) },
                             onOpenGame = { g -> games.showGame(g); tab = Tab.GAMES },
                             onGoTab = { name -> Tab.values().firstOrNull { it.name == name }?.let { if (it == Tab.LIVE) phonePlayer = false; tab = it } },
                             onSearchLive = { q -> vm.searchRequest = q; phonePlayer = false; tab = Tab.LIVE },
@@ -388,7 +404,7 @@ private fun AppContent() {
                                 if (vm.playCatchup(ch, p)) { phonePlayer = true; tab = Tab.LIVE }
                                 else android.widget.Toast.makeText(ctx, Ui.tr("\"${p.title}\" isn't in the archive."), android.widget.Toast.LENGTH_SHORT).show()
                             },
-                            plex = plex, onOpenPlex = { item -> plex.open(item); tab = Tab.LIBRARY },
+                            plex = plex, onOpenPlex = { item -> plex.open(item); tab = plexTab(item.type) },
                             onHighlights = { v -> tube.openVideo(v); tab = Tab.YOUTUBE })
                         Tab.GUIDE -> GuideScreen(vm, onCatchup = { ch, p ->
                             // Catch-up: your Plex copy first when the library has it (no ads, no provider connection used),
@@ -396,14 +412,14 @@ private fun AppContent() {
                             appScope.launch {
                                 val source = Opt.str(Opt.CATCHUP, "auto")
                                 when {
-                                    source == "auto" && PlexGuide.has(p) && plex.playProgramme(p) -> tab = Tab.LIBRARY
+                                    source == "auto" && PlexGuide.has(p) && plex.playProgramme(p) -> tab = plexTab(plex.playing?.type)
                                     vm.playCatchup(ch, p) -> { phonePlayer = true; tab = Tab.LIVE }
-                                    (source == "auto" || source == "plex") && plex.playProgramme(p) -> tab = Tab.LIBRARY
+                                    (source == "auto" || source == "plex") && plex.playProgramme(p) -> tab = plexTab(plex.playing?.type)
                                     else -> android.widget.Toast.makeText(ctx, Ui.tr("\"${p.title}\" isn't in the archive or your Plex library."), android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }) { ch -> vm.play(ch); phonePlayer = true; tab = Tab.LIVE }   // Guide: watch the channel
-                        Tab.LIBRARY -> LibraryScreen(plex)
+                        Tab.LIBRARY, Tab.MOVIES, Tab.SHOWS -> LibraryScreen(plex)
                         Tab.YOUTUBE -> YouTubeScreen(tube)
                         Tab.MUSIC -> MusicScreen(music)
                         Tab.GAMES -> GamesScreen(games)
@@ -493,10 +509,14 @@ private fun AppContent() {
                         body(Modifier.fillMaxSize().padding(top = if (tvFullVideo || underBar) 0.dp else TopBarHeight,
                             start = if (tvFullVideo) 0.dp else 24.dp))
                         if (!tvFullVideo && !setupShown) {
-                            val main = listOf(Tab.HOME, Tab.LIVE, Tab.GUIDE, Tab.LIBRARY, Tab.SPORTS, Tab.YOUTUBE, Tab.MUSIC, Tab.GAMES)
-                            val allowed = Tab.values().filter { !hidden(it) }
+                            val main = listOf(Tab.HOME, Tab.SHOWS, Tab.MOVIES, Tab.LIVE, Tab.GUIDE, Tab.SPORTS, Tab.YOUTUBE, Tab.GAMES, Tab.MUSIC)
+                            // Movies and TV Shows replace the combined Library in the bar.
+                            val allowed = Tab.values().filter { !hidden(it) && it != Tab.LIBRARY }
                             val white = androidx.compose.ui.graphics.Color.White
-                            fun itemOf(t: Tab) = SideItem(t.label, t.icon, white, tab == t) { tab = t; if (t == Tab.LIVE) phonePlayer = false; picked++ }
+                            fun itemOf(t: Tab) = SideItem(t.label, t.icon, white, tab == t) {
+                                // Picking Movies or TV Shows again (or from the other one) starts at its front page.
+                                if (t.plex && plex.playing == null) plex.goHome()
+                                tab = t; if (t == Tab.LIVE) phonePlayer = false; picked++ }
                             val more = listOf(SideItem("Ask", HubIcons.Search, white, Assistant.open) { Assistant.open = true }) +
                                 allowed.filter { it !in main && it != Tab.SETTINGS }.map(::itemOf) + extras +
                                 SideItem("Home rows", HubIcons.Home, white, false) { tab = Tab.HOME; Buttons.homeRowsRequested = true } +
@@ -534,14 +554,14 @@ private fun AppContent() {
                 }
             } else {
                 // Phone/tablet: a floating bar (Home, Live TV, Library, Sports, More).
-                val fullScreenVideo = (tab == Tab.LIVE && phonePlayer) || (plex.playing != null && tab == Tab.LIBRARY) ||
+                val fullScreenVideo = (tab == Tab.LIVE && phonePlayer) || (plex.playing != null && tab.plex) ||
                     (tube.playing != null && tab == Tab.YOUTUBE)
                 Box(Modifier.fillMaxSize()) {
                     body(Modifier.fillMaxSize().padding(bottom = if (fullScreenVideo) 0.dp else 84.dp))
                     if (!fullScreenVideo && !setupShown) {
-                        val main = listOf(Tab.HOME, Tab.LIVE, Tab.LIBRARY, Tab.SPORTS).filter { !Opt.bool(Opt.navHidden(it.name), false) && !hidden(it) }
+                        val main = listOf(Tab.HOME, Tab.SHOWS, Tab.MOVIES, Tab.LIVE).filter { !Opt.bool(Opt.navHidden(it.name), false) && !hidden(it) }
                         FloatingNavBar(
-                            main.map { t -> NavItem(t.label, t.icon, tab == t) { tab = t; if (t == Tab.LIVE) phonePlayer = false } } +
+                            main.map { t -> NavItem(t.label, t.icon, tab == t) { if (t.plex && plex.playing == null) plex.goHome(); tab = t; if (t == Tab.LIVE) phonePlayer = false } } +
                                 NavItem("More", Icons.Default.Menu, tab !in main) { more = true },
                             Modifier.align(Alignment.BottomCenter),
                         )
@@ -573,8 +593,8 @@ private fun AppContent() {
                         }
                     }
                     if (more) MoreSheet(
-                        (listOf(Tab.HOME, Tab.LIVE, Tab.LIBRARY, Tab.SPORTS).filter { Opt.bool(Opt.navHidden(it.name), false) } +
-                            listOf(Tab.GUIDE, Tab.YOUTUBE, Tab.MUSIC, Tab.GAMES, Tab.RECORDINGS, Tab.FILES, Tab.WEB, Tab.SETTINGS)).filter { !hidden(it) }.map { t -> t.label to { tab = t } } +
+                        (listOf(Tab.HOME, Tab.SHOWS, Tab.MOVIES, Tab.LIVE).filter { Opt.bool(Opt.navHidden(it.name), false) } +
+                            listOf(Tab.SPORTS, Tab.GUIDE, Tab.YOUTUBE, Tab.MUSIC, Tab.GAMES, Tab.RECORDINGS, Tab.FILES, Tab.WEB, Tab.SETTINGS)).filter { !hidden(it) }.map { t -> t.label to { tab = t } } +
                             (if (Profiles.kids) emptyList() else listOf<Pair<String, () -> Unit>>(
                                 "Ask" to { Assistant.open = true },
                                 (if (Friends.requests.isNotEmpty()) "Friends •" else "Friends") to { Friends.panel = true },

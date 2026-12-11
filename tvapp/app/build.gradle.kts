@@ -25,8 +25,8 @@ android {
         applicationId = "com.example.tvhub"
         minSdk = 23
         targetSdk = 34
-        versionCode = 157
-        versionName = "4.63"
+        versionCode = 158
+        versionName = "4.64"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -48,6 +48,17 @@ android {
         )
     }
     buildFeatures { compose = true }
+    // The APK people install is a release build: not debuggable, so Android compiles it ahead of time and Compose
+    // runs at full speed (debug builds are several times slower: janky scrolling, pauses). Same key as before, so it
+    // installs over earlier versions and keeps everyone's data. No code shrinking, so nothing found by name breaks.
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+            isDebuggable = false
+        }
+    }
+    lint { checkReleaseBuilds = false; abortOnError = false }
     // Screenshot tests (src/test): the real app on a simulated TV and phone, run by the "screens" workflow.
     testOptions {
         unitTests.isIncludeAndroidResources = true

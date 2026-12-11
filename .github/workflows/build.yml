@@ -43,15 +43,16 @@ jobs:
             fi
           fi
 
-      - name: Build debug APK
+      - name: Build the APKs
         working-directory: tvapp
-        run: gradle assembleDebug --stacktrace
+        run: gradle assembleDebug :app:assembleRelease --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: tvhub-debug-apk
           path: |
             **/app-debug.apk
+            **/app-release.apk
             **/wear-debug.apk
             **/discover-debug.apk
 
@@ -62,7 +63,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp tvapp/app/build/outputs/apk/debug/app-debug.apk tvhub.apk
+          cp tvapp/app/build/outputs/apk/release/app-release.apk tvhub.apk
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "TV Hub (latest)" --notes "Newest TV Hub build. Install tvhub.apk on Android TV, Fire TV or a phone."
           cp tvapp/wear/build/outputs/apk/debug/wear-debug.apk tvhub-watch.apk
           (cd roku && zip -qr ../tvhub-roku.zip .)

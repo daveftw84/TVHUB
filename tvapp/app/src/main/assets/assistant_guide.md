@@ -8,8 +8,8 @@ Music and their games. It doesn't provide channels, movies or games itself.
 - TV Home spotlight (Settings > App > Appearance): the focused title's backdrop, logo, details and story fill the
   top of Home; rows glide so the focused card stays at the left. Search, language and Home rows
   are in the top bar (search, More). It starts on Continue Watching, else what's trending.
-- Look: near-black, white and grey (kids profiles stay colourful). TV: a top bar (TV HUB, then Home, Live TV, Guide,
-  Library, Sports, YouTube, Music, Games; search, More, profile). More holds Ask, Recordings, Files, Web, Apps,
+- Look: near-black, white and grey (kids profiles stay colourful). TV: a top bar (TV HUB, then Home, TV Shows, Movies,
+  Live TV, Guide, Sports, YouTube, Games, Music; search, More, profile). Sections with no account are hidden. More holds Ask, Recordings, Files, Web, Apps,
   Friends, Share, Party, language, Home rows and Settings. Kids profiles keep the colourful side menu (Back or Left at
   the edge). TV Home: billboard under the bar (logo, score, year, length, age rating, Film/Series, genres, story, Play
   and More info), big posters with a score badge and a white outline when focused, no captions,
@@ -17,11 +17,14 @@ Music and their games. It doesn't provide channels, movies or games itself.
   server (a "Checking your Plex" note shows for a moment): found = its Plex page opens (Play plays it); not found = a
   full title page with where to watch, Trakt buttons, add-on streams and Request. Phone Home: big poster with My List, Play and
   Info; Ask, Friends, Party and Control a TV are in the More menu (bottom bar). Live TV and the Guide with no playlist show "No channels yet" with an "Add a playlist" button.
-Home (rows mixed from Plex, Trakt, Live TV, apps), Live TV (full-screen like a cable box: ◀ opens the channel list,
-OK shows info), Guide (TV guide grid), Library (Plex, Netflix style; the Trakt page), YouTube, Music, Sports, Games,
+Home (a landing page: Continue Watching, New Episodes, On Live TV Now, Sports Now, YouTube, Games, Music; Settings >
+Home rows > "Show every row" brings back the old long Home), TV Shows and Movies (Plex, Netflix style; each shows only
+its own kind: billboard, Continue Watching, Top 10, Recently Added, trending, genres; the section name, library pills,
+My List, Search and More › (Trakt, My files, My Channels, Story Time, Anime, Add-ons) sit at the top), Live TV (full-screen like a cable box: ◀ opens the channel list,
+OK shows info), Guide (TV guide grid), YouTube, Music, Sports, Games,
 Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hidden in Settings > App Behavior.
 - Back retraces your steps: on a TV the first Back jumps to the top bar (kids: the side menu), then each Back goes to the section you
-  were in before (Library -> Live TV -> Home). On Home, press Back twice to leave TV Hub.
+  were in before (Movies -> Live TV -> Home). On Home, press Back twice to leave TV Hub.
 - Scrolling on TV glides (a smooth spring) and keeps room around the focused item; Home rows keep the focused card
   at the left. Full-screen players (My Channels, sport mixes, recordings, files) hide the top bar.
 - Language: the language item in the TV's More list or the 🌐 button on phone Home (also first-start pages and the top of Settings)
@@ -257,6 +260,9 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
 - Settings > Live TV > Playlist updates and guide > Sync event channel names (on): every 5 minutes TV Hub asks the
   provider for just the event categories' channel names (Xtream Codes), so event channels ("NFL 04: Chiefs vs Bills")
   show today's game in the guide, Sports and Live TV. M3U playlists get a quiet full refresh every 30 minutes instead.
+  Playback isn't interrupted. When an event channel's game ends (the ESPN final, or the end time in its name), TV Hub
+  re-reads the names about 3 minutes later (again at 6 and 12 minutes), so "ends at 6" updates around 6:03. Dates in
+  names ("03/03-06:00PM") are read, so an old event isn't shown as on today, and the game list loads by itself.
   Playback isn't interrupted. "Also refresh the whole list every hour" (off) re-downloads everything on the hour.
 
 ## Channels and categories TV Hub makes by itself

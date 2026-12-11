@@ -41,6 +41,10 @@ object HubIcons {
     val Library = icon("library",
         "M4,4H20A1,1 0 0 1 21,5V19A1,1 0 0 1 20,20H4A1,1 0 0 1 3,19V5A1,1 0 0 1 4,4Z" to false,
         "M7,4V20M17,4V20M3,8H7M3,12H7M3,16H7M17,8H21M17,12H21M17,16H21" to false)
+    // A strip of film: Movies.
+    val Movies = icon("movies",
+        "M5,3H19A1,1 0 0 1 20,4V20A1,1 0 0 1 19,21H5A1,1 0 0 1 4,20V4A1,1 0 0 1 5,3Z" to false,
+        "M8,3V21M16,3V21M4,8H8M4,12H8M4,16H8M16,8H20M16,12H20M16,16H20" to false)
     val YouTube = icon("youtube",
         "M5,5.5H19A3,3 0 0 1 22,8.5V15.5A3,3 0 0 1 19,18.5H5A3,3 0 0 1 2,15.5V8.5A3,3 0 0 1 5,5.5Z" to false,
         "M10,9L15,12L10,15Z" to true)

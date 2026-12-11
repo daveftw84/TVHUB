@@ -130,13 +130,17 @@ The same APK runs on phones and tablets with touch layouts, and it does things a
 - Tip bubbles explain each screen's features the first time you open it. Turn them off or replay them in Settings.
 - Settings are grouped by what you're doing: Live TV, Watching, Accounts, Connections and App.
 - The look: near-black with white and grey, like the big streaming apps, so the posters carry the colour. On a TV,
-  a bar runs across the top: Home, Live TV, Guide, Library, Sports, YouTube, Music and Games, then search, More
+  a bar runs across the top: Home, TV Shows, Movies, Live TV, Guide, Sports, YouTube, Games and Music, then search, More
   (Ask, Recordings, Files, Web, Apps, Friends, Share, Party, language, Home rows, Settings) and your profile. Home
   opens on a full-width billboard under the bar (logo, score, year, running time, age rating, genres, story, Play and
   More info), with big posters below: a score in the corner, a white outline on the one you're on, a Top 10 row,
   and "See All" on every long row (the whole row as a grid). Kids profiles keep their side menu. On phones, Home opens on a big poster with My List, Play and Info;
   Ask, Friends, Party and Control a TV are in More. Kids profiles keep the bright look.
 - Live TV and the Guide with no playlist yet say so and offer "Add a playlist" right there.
+- Home is a landing page: what's going on now, in a few rows (Continue Watching, New Episodes, On Live TV Now,
+  Sports Now, YouTube, Games, Music). Home rows › "Show every row" brings back every row.
+- Movies and TV Shows are separate sections, each with its own billboard, Continue Watching, Top 10 and rows.
+- The app ships as a release build (not a debug build), which makes scrolling and screens much smoother.
 
 ## Made for you, automatically
 
@@ -282,7 +286,8 @@ Live games first, sports ordered by what's on now, team colours, scores refreshi
 
 ### Event channels and sport mixes
 
-Event channels get a real guide from their names (start time, the matched game, logos, score), an Event info card with
+Event channel names refresh about 3 minutes after a game ends, and dates in names are read, so last week's
+event isn't shown as on now. Event channels get a real guide from their names (start time, the matched game, logos, score), an Event info card with
 Kalshi odds and live updates ("Round 5: Tyson knocks out Paul"), and Sports' Where to watch includes them. Sport
 mixes (NFL Mix, Soccer Mix...) play up to 4 games at once: pick a frame for its sound or swap its game.
 

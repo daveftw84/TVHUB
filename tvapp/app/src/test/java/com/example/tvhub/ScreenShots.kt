@@ -63,7 +63,7 @@ abstract class ScreenShots(private val device: String, private val tv: Boolean) 
             SetupUi.wizard = false; SetupUi.page = true; settle(2); shot("setup_page")
             SetupUi.page = false
             SetupUi.showAll = true   // the rest shows every section, as if Live TV and Plex were added
-            for (tab in listOf("HOME", "LIVE", "GUIDE", "LIBRARY", "YOUTUBE", "MUSIC", "SPORTS", "GAMES")) {
+            for (tab in listOf("HOME", "LIVE", "GUIDE", "MOVIES", "SHOWS", "YOUTUBE", "MUSIC", "SPORTS", "GAMES")) {
                 Opt.set(Opt.START_TAB, tab)
                 runCatching { scenario.recreate() }.onFailure { problems.append("$tab open: ${it.stackTraceToString().take(4000)}\n\n") }
                 SetupUi.page = false; SetupUi.wizard = false

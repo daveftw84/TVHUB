@@ -25,7 +25,7 @@ jobs:
       # Compile first, without continue-on-error: a build that doesn't compile must fail this run (not pass with old pictures).
       - name: Compile
         working-directory: tvapp
-        run: gradle :app:compileDebugKotlin :discover:assembleDebug --stacktrace
+        run: gradle :app:compileDebugKotlin :app:assembleRelease :discover:assembleDebug --stacktrace
       - name: Take the pictures
         working-directory: tvapp
         run: gradle :app:testDebugUnitTest --tests '*Screens' --stacktrace
