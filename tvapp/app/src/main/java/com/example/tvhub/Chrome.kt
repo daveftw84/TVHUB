@@ -216,7 +216,7 @@ private fun TopBarTab(item: SideItem, focus: androidx.compose.ui.focus.FocusRequ
             .clip(shape)
             .background(if (focused) Color.White else Color.Transparent)
             .clickable(onClick = item.onClick)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(item.label, fontSize = 15.sp, maxLines = 1,

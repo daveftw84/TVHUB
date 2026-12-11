@@ -71,7 +71,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     GUIDE("Guide", HubIcons.Guide),
     LIBRARY("Library", HubIcons.Library),
     MOVIES("Movies", HubIcons.Movies),
-    SHOWS("TV Shows", HubIcons.Library),
+    SHOWS("TV Shows", HubIcons.Shows),
     YOUTUBE("YouTube", HubIcons.YouTube),
     MUSIC("Music", HubIcons.Music),
     SPORTS("Sports", HubIcons.Sports),
@@ -521,7 +521,7 @@ private fun AppContent() {
                                 allowed.filter { it !in main && it != Tab.SETTINGS }.map(::itemOf) + extras +
                                 SideItem("Home rows", HubIcons.Home, white, false) { tab = Tab.HOME; Buttons.homeRowsRequested = true } +
                                 allowed.filter { it == Tab.SETTINGS }.map(::itemOf)
-                            TvTopBar(allowed.filter { it in main }.map(::itemOf), more,
+                            TvTopBar(main.filter { it in allowed }.map(::itemOf), more,
                                 onSearch = { tab = Tab.HOME; Buttons.searchRequested = true },
                                 focus = menuFocus, overArt = underBar, onFocused = { menuFocused = it })
                         }
