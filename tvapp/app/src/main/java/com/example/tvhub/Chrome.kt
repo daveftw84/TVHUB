@@ -175,7 +175,7 @@ fun TvTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("TV HUB", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp, maxLines = 1)
-        Spacer(Modifier.width(28.dp))
+        Spacer(Modifier.width(14.dp))
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically) {
             val target = sections.indexOfFirst { it.selected }.let { if (it < 0) 0 else it }
@@ -219,7 +219,7 @@ private fun TopBarTab(item: SideItem, focus: androidx.compose.ui.focus.FocusRequ
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(item.label, fontSize = 15.sp, maxLines = 1,
+        Text(item.label, fontSize = 14.sp, maxLines = 1,
             color = when { focused -> Color(0xFF0A0A0A); item.selected -> Color.White; else -> Color.White.copy(alpha = 0.66f) },
             fontWeight = if (item.selected || focused) FontWeight.SemiBold else FontWeight.Medium)
         // The section you're in: a short white line under its name.
