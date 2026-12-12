@@ -57,6 +57,7 @@ fun NetflixHome(vm: PlexViewModel) {
         if (vm.customRowItems.isEmpty()) vm.loadCustomRowItems()
         if (vm.hubAi.isEmpty()) vm.loadAiPicks(emptyList())
         vm.loadTasteRows()
+        vm.loadListRows()
     }
     var traktCard by remember { mutableStateOf<HubTitle?>(null) }
     // The Movies tab only shows movies, the TV Shows tab only shows shows.
@@ -192,6 +193,10 @@ fun NetflixHome(vm: PlexViewModel) {
             vm.tasteRows.forEach { row ->
                 val cards = keep(row.cards)
                 if (cards.size >= 4) item(key = "taste:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
+            }
+            vm.listRows.forEach { row ->
+                val cards = keep(row.cards)
+                if (cards.size >= 4) item(key = "list:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
             }
             if (!Taste.picked) item(key = "tastecta") {
                 Row(Modifier.padding(start = 40.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {

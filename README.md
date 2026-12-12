@@ -330,7 +330,9 @@ shows, and OK plays the episode.
 posters from TMDB, marked "On Plex" when you have them (without a TMDB key, titles from your Plex). Pick 3 or more and your
 rows are personal straight away: **Top picks for you** (titles several picks point to, watched ones left out, also on Home),
 **Because you picked …** for each pick (TMDB recommendations, else Trakt's related titles) and **Because you like** the
-picks' two main genres. Signed in to Trakt, the picks are rated 9/10 there; AI picks read them too. Change them with **❤ Your picks**.
+picks' two main genres. **CouchMoney**: connect it once at couchmoney.tv to your Trakt account and its self-updating
+recommendation lists show as rows (✦). With an **MDBList** key, two popular MDBList lists (trending / top rated) show as rows
+too. Everything is matched to your Plex. Signed in to Trakt, the picks are rated 9/10 there; AI picks read them too. Change them with **❤ Your picks**.
 
 **Kids Home** has many more themed shelves from your Plex, in a new order each day: Heroes vs. villains, All the animals,
 Prehistoric playground, Aliens, robots & strange worlds, Secrets & mysteries, Turn up the music!, Besties & buddies, Laugh out

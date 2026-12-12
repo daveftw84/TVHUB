@@ -577,6 +577,50 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Self-updating rows from outside services: CouchMoney's recommendation lists (it writes them into your own Trakt
+     * account once connected at couchmoney.tv) and popular MDBList lists (with an MDBList key). Matched to your Plex.
+     */
+    var listRows by mutableStateOf<List<AiRow>>(emptyList())
+        private set
+    private var listJob: Job? = null
+
+    fun loadListRows(force: Boolean = false) {
+        if (Profiles.kids) { listRows = emptyList(); return }
+        if (!force && (listRows.isNotEmpty() || listJob?.isActive == true)) return
+        listJob = viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val key = traktKey()
+            val out = ArrayList<AiRow>()
+            val token = if (TraktAccount.signedIn) io { TraktAccount.token(ctx) }.getOrNull() else null
+            if (token != null) {
+                val cm = io { TraktApi.myLists(key, token) }.getOrNull().orEmpty()
+                    .filter { it.count > 0 && Regex("(?i)couch ?money|recommend").containsMatchIn(it.name) }.take(4)
+                for (l in cm) {
+                    val list = io { TraktApi.listItems(key, token, l.id) }.getOrNull().orEmpty()
+                    cards(list, max = 40).filter { (it.item?.viewCount ?: 0) == 0 }.takeIf { it.size >= 4 }?.let {
+                        out += AiRow("✦ " + l.name, Ui.tr("CouchMoney · updates as you watch and rate on Trakt"), it); listRows = out.toList()
+                    }
+                }
+            }
+            couchMoneyFound = out.isNotEmpty()
+            if (MdbList.key.isNotEmpty()) {
+                val tops = io { MdbList.topLists() }.getOrNull().orEmpty()
+                val pick = (tops.filter { Regex("(?i)trending|top rated|popular|best of|this week").containsMatchIn(it.name) } + tops).distinctBy { it.id }.take(2)
+                for (l in pick) {
+                    val list = io { MdbList.items(l.id).map { e -> TraktApi.Title(e.id, e.year, e.overview, e.poster) } }.getOrNull().orEmpty()
+                    cards(list, max = 40).takeIf { it.size >= 4 }?.let {
+                        out += AiRow(l.name, Ui.tr("MDBList · IMDb, Rotten Tomatoes and Trakt scores"), it); listRows = out.toList()
+                    }
+                }
+            }
+            listRows = out.toList()
+        }
+    }
+    /** Whether CouchMoney lists were found on your Trakt (else the picks screen suggests connecting it). */
+    var couchMoneyFound by mutableStateOf(false)
+        private set
+
     /** Saves the picks and starts building their rows right away. */
     fun saveTaste(picks: List<Taste.Seed>) {
         Taste.save(getApplication(), picks)

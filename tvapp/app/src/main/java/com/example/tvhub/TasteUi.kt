@@ -87,6 +87,9 @@ fun TasteScreen(vm: PlexViewModel, onClose: () -> Unit) {
         }
         Text(Ui.tr("They shape your rows straight away: Top picks for you, and Because you picked… Signed in to Trakt, they're rated there too."),
             color = Color(0xFFAAAAAA), textAlign = TextAlign.Start, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+        if (TraktAccount.signedIn && !vm.couchMoneyFound)
+            Text(Ui.tr("Tip: connect CouchMoney (couchmoney.tv) to your Trakt account once. It turns your picks and ratings into recommendation lists that update by themselves, and TV Hub shows them as rows."),
+                color = Color(0xFF9FD3FF), modifier = Modifier.padding(bottom = 14.dp))
         TastePicker(vm, if (tv) 7 else 3, onClose)
     }
 }
