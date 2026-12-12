@@ -337,6 +337,13 @@ Settings › AI with **Pick 3 again** / **Reset taste and start over**. With Cou
 picks for you** (the picks' blend is the fallback). Titles you've already watched on Trakt are left out of these rows, and the
 **Only on my Plex** pill hides titles you don't have.
 
+**Up Next, My List and your lists on Home.** Home's first row is now **Continue Watching & New Episodes**: paused titles
+and next episodes (Trakt playback and progress, hidden shows left out, plus Plex On Deck), with shows whose next episode just
+aired marked **NEW EPISODE** and moved up, new episodes of other shows you follow, and this week's episodes at the end
+("Airs Tue, Dec 15 · 9:00 PM", which open the show's page). **My List** (your Trakt watchlist) and your own Trakt lists are Home
+rows too, and the big picture's **+ My List** turns into **✓ In My List** (press again to remove). Playback on Plex, Live TV and
+streams scrobbles to Trakt as before.
+
 **Built-in keys.** The release build can carry app-wide TMDB and MDBList keys and the Trakt Client Secret, written at build
 time from the repository's Actions secrets `TMDB_API_KEY`, `MDBLIST_API_KEY` and `TRAKT_CLIENT_SECRET` (never committed).
 A key typed in Settings always wins. MDBList answers are kept on the device for a day (your own lists for an hour), and your

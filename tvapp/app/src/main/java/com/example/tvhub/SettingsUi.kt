@@ -638,6 +638,8 @@ enum class HomeCategory(val label: String) {
     CONTINUE_SHOWS("Continue Watching TV Shows"),
     NEW_EPISODES("New Episodes"),
     UPCOMING_EPISODES("Upcoming Episodes"),
+    MY_LIST("My List"),
+    MY_LISTS("Your Trakt Lists"),
     COMING_SOON("Coming Soon Movies"),
     UP_NEXT("TV Calendar"),
     AI_PICKS("✨ AI Picks (Claude)"),

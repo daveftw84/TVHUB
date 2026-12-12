@@ -62,8 +62,8 @@ fun BoxScope.TopTenTag() {
 
 /** A label along the bottom of a card ("Recently Added"). */
 @Composable
-fun BoxScope.CardLabel(text: String) {
+fun BoxScope.CardLabel(text: String, muted: Boolean = false) {
     Text(text, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1,
-        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFFE50914))
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).clip(RoundedCornerShape(3.dp)).background(if (muted) Color(0xCC333338) else Color(0xFFE50914))
             .padding(horizontal = 6.dp, vertical = 2.dp))
 }

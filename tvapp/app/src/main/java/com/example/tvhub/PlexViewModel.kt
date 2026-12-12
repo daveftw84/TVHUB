@@ -1253,6 +1253,53 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             ?: leaves(rk, fromServer = true)?.firstOrNull { it.season == season && it.index == episode }
     }
 
+    /** Episodes of your shows airing in the next 7 days (the tail of Continue Watching, "Airs …"). */
+    var hubAiringSoon by mutableStateOf<List<HubTitle>>(emptyList())
+        private set
+    /** Your Trakt watchlist ("My List" on Home) and your own Trakt lists, each as a Home row. */
+    var hubMyList by mutableStateOf<List<HubTitle>>(emptyList())
+        private set
+    var hubUserLists by mutableStateOf<List<AiRow>>(emptyList())
+        private set
+
+    private fun sameId(a: TraktId?, b: TraktId?) = a != null && b != null && a.isShow == b.isShow &&
+        ((a.imdb != null && a.imdb == b.imdb) || (a.tmdb != null && a.tmdb == b.tmdb) || a.title.equals(b.title, true))
+
+    /** Whether a title is on My List (your Trakt watchlist). */
+    fun inMyList(t: HubTitle): Boolean = t.traktId?.let { id -> hubMyList.any { sameId(it.traktId, id) } } == true
+
+    /** "+ My List" / "✓ In My List": adds or removes on Trakt, and the Home row follows at once. */
+    fun toggleMyList(t: HubTitle) {
+        val id = t.traktId ?: return
+        val add = !inMyList(t)
+        hubMyList = if (add) listOf(t) + hubMyList else hubMyList.filterNot { sameId(it.traktId, id) }
+        traktSetWatchlist(id, add)
+    }
+
+    private fun showKeyOf(t: HubTitle): String? = t.item?.let { if (it.type == "episode" || it.type == "season") it.showKey else it.ratingKey }
+    private fun showName(t: HubTitle) = t.title.substringBefore(" · ").lowercase().trim()
+
+    /** "NEW EPISODE" when the show's next episode aired in the last 10 days; "Airs …" for the ones still to come. */
+    fun upNextBadge(t: HubTitle): String? {
+        if (t.subtitle.startsWith(Ui.tr("Airs"))) return t.subtitle.substringBefore(" · ")
+        val k = showKeyOf(t); val n = showName(t)
+        return if (hubNewEpisodes.any { (k != null && showKeyOf(it) == k) || showName(it) == n }) Ui.tr("NEW EPISODE") else null
+    }
+
+    /**
+     * Up Next: Continue Watching (Trakt playback and next episodes, Plex On Deck), shows with a new episode first,
+     * new episodes of other shows you follow, then episodes airing this week (open their page, nothing to play yet).
+     */
+    val hubUpNext: List<HubTitle> get() {
+        val cont = hubContinue
+        val keys = cont.mapNotNull { showKeyOf(it) }.toSet(); val names = cont.map { showName(it) }.toSet()
+        fun inCont(t: HubTitle) = (showKeyOf(t)?.let { it in keys } == true) || showName(t) in names
+        val (fresh, rest) = cont.partition { upNextBadge(it) != null }
+        val newOthers = hubNewEpisodes.filter { it.resume && !inCont(it) }
+        val soon = hubAiringSoon.filter { a -> (fresh + rest + newOthers).none { showName(it) == showName(a) } }
+        return fresh + newOthers + rest + soon
+    }
+
     private suspend fun loadEpisodeRows(key: String, token: String) {
         val fresh = io { TraktApi.newEpisodes(key, token, 10) }.getOrNull().orEmpty()
         val freshShows = io { matchAll(fresh.map { it.id }) }.getOrNull() ?: fresh.map { null }
@@ -1263,6 +1310,20 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }.sortedByDescending { it.resume }   // ready to watch first
         val soon = io { TraktApi.upcomingEpisodes(key, token, 30) }.getOrNull().orEmpty()
         val soonShows = io { matchAll(soon.map { it.id }) }.getOrNull() ?: soon.map { null }
+        // This week's, for the end of Up Next. Shows on Plex only, one card per show.
+        val week = io { TraktApi.upcomingEpisodes(key, token, 7) }.getOrNull().orEmpty()
+        val weekShows = io { matchAll(week.map { it.id }) }.getOrNull() ?: week.map { null }
+        hubAiringSoon = week.mapIndexedNotNull { i, e ->
+            val show = weekShows.getOrNull(i) ?: return@mapIndexedNotNull null
+            HubTitle(e.title, Ui.tr("Airs") + " " + (e.badge ?: "") + " · S${e.season} E${e.episode}", e.poster ?: poster(show), show, 0f, e.overview, traktId = e.id)
+        }.distinctBy { it.title }
+        // My List and your own lists.
+        hubMyList = cards(io { TraktApi.watchlistTitles(key, token, "shows") + TraktApi.watchlistTitles(key, token, "movies") }.getOrNull().orEmpty(), max = 40)
+        val own = io { TraktApi.ownLists(key, token) }.getOrNull().orEmpty().filter { it.count > 0 }.take(4)
+        hubUserLists = own.mapNotNull { l ->
+            cards(io { TraktApi.listItems(key, token, l.id) }.getOrNull().orEmpty(), max = 40).takeIf { it.isNotEmpty() }
+                ?.let { AiRow(l.name, Ui.tr("Your Trakt list"), it) }
+        }
         hubUpcoming = soon.mapIndexed { i, e ->
             HubTitle(e.title, "${e.badge ?: ""} · S${e.season} E${e.episode}", e.poster ?: soonShows.getOrNull(i)?.let { poster(it) },
                 soonShows.getOrNull(i), 0f, e.overview, traktId = e.id)

@@ -531,13 +531,24 @@ fun HomeScreen(
         val empties = section != 0      // a chosen section shows its empty rows too, with a way to fill them
         val goVod = listOf("Go to Movies" to { onGoTab("MOVIES") }, "Go to TV Shows" to { onGoTab("SHOWS") })
         // Landing page: one Continue Watching row (movies and episodes together), first.
-        if (!full && vod && (show(HomeCategory.CONTINUE_MOVIES) || show(HomeCategory.CONTINUE_SHOWS)) && plex.hubContinue.isNotEmpty()) item(key = "cont") {
-            HubRow("Continue Watching", "from ${plex.hubContinueFrom}", plex.hubContinue.size, all = plex.hubContinue) {
-                items(plex.hubContinue) { t -> PosterCard(t, posterW, onLongClick = { cwMenu = t }) { onTitle(t) } }
+        // Up Next: what you're in the middle of, shows with a NEW EPISODE first, then this week's episodes ("Airs …").
+        val upNext = plex.hubUpNext
+        if (!full && vod && (show(HomeCategory.CONTINUE_MOVIES) || show(HomeCategory.CONTINUE_SHOWS)) && upNext.isNotEmpty()) item(key = "cont") {
+            HubRow("Continue Watching & New Episodes", "from ${plex.hubContinueFrom}", upNext.size, all = upNext) {
+                items(upNext) { t -> PosterCard(t, posterW, onLongClick = { if (t in plex.hubContinue) cwMenu = t }, badge = plex.upNextBadge(t)) { onTitle(t) } }
             }
         }
-        // New episodes of your shows: ready-to-play ones lead.
-        if (vod && show(HomeCategory.NEW_EPISODES) && plex.hubNewEpisodes.isNotEmpty()) item {
+        // My List (your Trakt watchlist) and your own Trakt lists.
+        if (vod && show(HomeCategory.MY_LIST) && plex.hubMyList.isNotEmpty()) item(key = "mylist") {
+            HubRow("My List", "Trakt watchlist", plex.hubMyList.size, all = plex.hubMyList) {
+                items(plex.hubMyList) { t -> PosterCard(t, posterW) { onTitle(t) } }
+            }
+        }
+        if (vod && show(HomeCategory.MY_LISTS)) plex.hubUserLists.forEach { row ->
+            item(key = "ul:" + row.title) { HubRow(row.title, row.reason, row.cards.size, all = row.cards) { items(row.cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
+        }
+        // New episodes of your shows: ready-to-play ones lead. (On the landing page they're in Up Next above.)
+        if (full && vod && show(HomeCategory.NEW_EPISODES) && plex.hubNewEpisodes.isNotEmpty()) item {
             HubRow("New Episodes", "your shows · last 10 days", plex.hubNewEpisodes.size, all = plex.hubNewEpisodes) {
                 items(plex.hubNewEpisodes) { t -> PosterCard(t, posterW) { onTitle(t) } }
             }
@@ -1178,7 +1189,7 @@ internal val CardShape = RoundedCornerShape(6.dp)
 fun plainTitle(s: String): String = s.trimStart { !it.isLetterOrDigit() && it != '(' && it != '"' && it != '\'' }.ifEmpty { s }
 
 @Composable
-private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null, caption: Boolean? = null, onClick: () -> Unit) {
+private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null, caption: Boolean? = null, badge: String? = null, onClick: () -> Unit) {
     val tv = rememberIsTv()
     // With a TMDB key and another language: the poster in that language for titles not in your library.
     val poster by produceState(t.poster, t) {
@@ -1204,7 +1215,8 @@ private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null
                 AsyncImage(model = poster, contentDescription = t.title, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize())
             }
-            if (!t.resume) CardBadges.of(t)?.let { CardLabel(it) }
+            if (badge != null) CardLabel(badge, muted = t.subtitle.startsWith(Ui.tr("Airs")))
+            else if (!t.resume) CardBadges.of(t)?.let { CardLabel(it) }
             if (CardBadges.isTop(t)) TopTenTag()
             // The score in the corner (your library's, else Trakt's).
             t.score().takeIf { it > 0 }?.let { r ->
@@ -1260,9 +1272,10 @@ private fun PhoneBillboard(t: HubTitle, plex: PlexViewModel, onPlay: (HubTitle) 
                         Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                if (canList) Side("+", "My List") {
+                val inList = plex.inMyList(t)
+                if (canList) Side(if (inList) "✓" else "+", if (inList) "In My List" else "My List") {
                     val id = t.traktId
-                    if (id != null && TraktAccount.signedIn) plex.traktSetWatchlist(id, true) else t.item?.let { plex.togglePlexWatchlist(it) }
+                    if (id != null && TraktAccount.signedIn) plex.toggleMyList(t) else t.item?.let { plex.togglePlexWatchlist(it) }
                 } else Spacer(Modifier.width(76.dp))
                 Row(Modifier.clip(RoundedCornerShape(4.dp)).background(Color.White).clickable { onPlay(t) }
                     .padding(horizontal = 26.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1598,5 +1611,5 @@ private fun TitleInfoDialog(t0: HubTitle, plex: PlexViewModel, live: LiveViewMod
 /** Home shows every row instead of the short landing page (the Home rows menu). */
 const val HOME_ALL = "home_all_rows"
 /** The rows the landing page keeps. */
-val LANDING = setOf(HomeCategory.CONTINUE_MOVIES, HomeCategory.CONTINUE_SHOWS, HomeCategory.NEW_EPISODES,
+val LANDING = setOf(HomeCategory.CONTINUE_MOVIES, HomeCategory.CONTINUE_SHOWS, HomeCategory.NEW_EPISODES, HomeCategory.MY_LIST,
     HomeCategory.LAST_CHANNELS, HomeCategory.SPORTS_NOW, HomeCategory.GAMES)

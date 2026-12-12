@@ -62,6 +62,7 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   AI rows are marked ✨ / "AI pick". December: a "Christmas episodes" row in TV Shows plays the holiday episodes themselves.
 - "Pick 3 you like": setup wizard step and ❤ in Movies/TV Shows (per profile). TMDB poster grid (or Plex titles without a key);
   CouchMoney lists on the user's Trakt (connect at couchmoney.tv) and popular MDBList lists (MDBList key) show as rows; makes "Top picks for you" (also on Home), "Because you picked …" and "Because you like <genres>" rows; rated 9 on Trakt. With CouchMoney lists, the first is "Top picks for you". Trakt-watched titles are left out; "Only on my Plex" pill filters; Settings › AI › Pick 3 again / Reset taste.
+- Home: "Continue Watching & New Episodes" merges paused titles, Trakt next episodes, Plex On Deck, NEW EPISODE shows first and this week's "Airs …" episodes; My List (Trakt watchlist) and the user's own Trakt lists are rows (Home rows menu: My List, Your Trakt Lists); billboard "+ My List" / "✓ In My List".
 - Kids Home: many themed shelves (daily order), 20 minutes or less, 90-minute movies, Your Top 10, Christmas fun, and episode
   rows that play the exact episode (Christmas, Halloween, snow, summer, birthdays, pranks, pets). Profile picker shows today's
   art (next game, new episode, new on Plex). Posters: Recently Added / New Episodes / New Season labels and a TOP 10 tag.
