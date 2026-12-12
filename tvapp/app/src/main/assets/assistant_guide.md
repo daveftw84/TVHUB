@@ -54,7 +54,7 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
 - YouTube: sign in with Google in the YouTube section (subscriptions, history).
 - Movies / TV Shows: an "Ask for something" row (suggested requests and a mic button) turns a request into a row from the
   user's Plex. Previews: resting on a title plays its trailer (Plex extra, else YouTube), art fills the screen on TVs.
-  My Stuff (♥ in the TV top bar, or the My Stuff pill): Continue Watching, Trakt watchlist, favourites, history, collection.
+  My Stuff (★ in the TV top bar, or the My Stuff pill): Continue Watching, Trakt watchlist, favourites, history, collection.
 - AI picks learn from an on-device habit log (Settings > AI > "Learn from what I watch", "Forget my viewing habits") and a
   twice-daily web/social trend search ("Trending online now" row); rows rebuild after 12 hours or 5 more plays.
 - AI: Settings > App Behavior > AI, the user's Anthropic API key (this assistant, AI picks, translation helpers), or

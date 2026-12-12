@@ -312,7 +312,7 @@ Your request becomes a row of matching titles from your Plex (needs your Anthrop
 a title plays its trailer, muted: your Plex server's own trailer, or the official one from YouTube when the server has
 none. Home's big picture does the same. Settings › Playback turns previews off.
 
-**My Stuff** (♥ in the TV top bar, or the My Stuff pill): Continue Watching, your Trakt watchlist, favourites, recently
+**My Stuff** (★ in the TV top bar, or the My Stuff pill): Continue Watching, your Trakt watchlist, favourites, recently
 watched and collection, with shortcuts to your lists and My Channels.
 
 **AI picks learn.** TV Hub keeps a log on the TV of what you finish, drop and binge, and when you watch (Settings › AI ›

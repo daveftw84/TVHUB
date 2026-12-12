@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -185,7 +186,7 @@ fun TvTopBar(
         Spacer(Modifier.width(12.dp))
         TopBarIcon(HubIcons.Search, "Search", onClick = onSearch)
         // My Stuff: your watchlist, favourites, history and lists, one press away.
-        if (onMyStuff != null) TopBarIcon(androidx.compose.material.icons.Icons.Default.Favorite, "My Stuff", onClick = onMyStuff)
+        if (onMyStuff != null) TopBarIcon(androidx.compose.material.icons.Icons.Default.Star, "My Stuff", onClick = onMyStuff)
         Box {
             TopBarIcon(androidx.compose.material.icons.Icons.Default.Menu, "More", onClick = { moreOpen = true })
             androidx.compose.material3.DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
