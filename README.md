@@ -364,6 +364,9 @@ episode you watched. **Sports and trending use live data, not AI:** event live u
 TheSportsDB; trending is TMDB's trending-today chart (the Claude web and social media scan is opt-in in Settings › AI); and
 the assistant answers "what channel is the Lakers game on?" from today's ESPN games and your channels, with ▶ Tune in buttons,
 no AI key needed.
+**Trailers and artwork.** Previews use the official trailer key from TMDB (`/videos`, Trailer before Teaser, official
+first) before any YouTube search, so they start faster and are the studio's own. Live TV guide programmes take posters,
+backdrops and logos from TMDB, and Fanart.tv (with your key) fills any missing logo or background.
 **✨ New list with AI** (Movies / TV Shows, and the Add to list dialog) turns "90s nostalgic action movies" into a new Trakt
 list. **Hide watched in AI rows** (on by default; Movies / TV Shows and Settings › AI) leaves out what you've seen on Plex or
 Trakt; off, those cards say ✓ Watched. Hold OK on an episode in Continue Watching for **Catch me up (no spoilers)**.

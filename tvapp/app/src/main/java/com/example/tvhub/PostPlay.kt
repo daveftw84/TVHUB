@@ -157,9 +157,32 @@ object Previews {
         val extras = runCatching { PlexApi.extras(s, vm.clientId, key) }.getOrDefault(emptyList())
         val t = extras.firstOrNull { it.title.contains("trailer", true) } ?: extras.firstOrNull()
         val plex = t?.partKey?.let { if (it.startsWith("http")) it else PlexApi.streamUrl(s, it) }?.let { Trailer(it) }
-        val out = plex ?: runCatching { youtube(if (i.type == "episode" || i.type == "season") i.showTitle ?: i.title else i.title, i.year, i.type) }.getOrNull()
+        val out = plex ?: runCatching { tmdbTrailer(i) }.getOrNull() ?: runCatching { youtube(if (i.type == "episode" || i.type == "season") i.showTitle ?: i.title else i.title, i.year, i.type) }.getOrNull()
         synchronized(trailers) { trailers[key] = out }
         return out
+    }
+
+    /**
+     * The official trailer key from TMDB (/videos): no YouTube search, so it's quicker and always the studio's trailer.
+     * Movies and shows use their own TMDB number; episodes find their show on TMDB by name.
+     */
+    private fun tmdbTrailer(i: PlexItem): Trailer? {
+        if (!Tmdb.configured) return null
+        val show = i.type != "movie"
+        val id = (if (i.type == "movie" || i.type == "show") i.tmdb else null) ?: run {
+            val name = (if (show) i.showTitle ?: i.title else i.title).ifBlank { return null }
+            val q = java.net.URLEncoder.encode(name, "UTF-8")
+            Tmdb.get(if (show) "/search/tv?query=$q" else "/search/movie?query=$q" + (if (i.year > 0) "&year=${i.year}" else ""), 7 * 86_400_000L)
+                .optJSONArray("results")?.optJSONObject(0)?.optLong("id")?.takeIf { it > 0 }?.toString()
+        } ?: return null
+        val vids = Tmdb.get("/${if (show) "tv" else "movie"}/$id/videos?language=" + Tmdb.lang() + "&include_video_language=" + Tmdb.lang() + ",en,null",
+            7 * 86_400_000L).optJSONArray("results") ?: return null
+        val list = (0 until vids.length()).mapNotNull { vids.optJSONObject(it) }.filter { it.optString("site") == "YouTube" }
+        val v = list.sortedWith(compareBy(
+            { if (it.optString("type") == "Trailer") 0 else if (it.optString("type") == "Teaser") 1 else 2 },
+            { if (it.optBoolean("official")) 0 else 1 })).firstOrNull()?.takeIf { it.optString("type") in setOf("Trailer", "Teaser") } ?: return null
+        val url = "https://www.youtube.com/watch?v=" + v.optString("key")
+        return Trailer(url, YouTube.stream(url))
     }
 
     private fun youtube(title: String, year: Int, type: String): Trailer? {

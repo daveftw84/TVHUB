@@ -108,11 +108,21 @@ object GuideMeta {
             }
             val found = runCatching { find(title, year, hint) ?: title.substringBefore(':').trim().takeIf { ':' in title && it.length >= 3 }?.let { find(it, year, hint) } }
                 .getOrElse { return@withContext null }   // offline: try again next time, don't save a miss
-            MetaDb.put(key, found?.let { toJson(it).toString() } ?: "{}")
-            found
+            val full = found?.let { runCatching { fanartFill(it) }.getOrDefault(it) }
+            MetaDb.put(key, full?.let { toJson(it).toString() } ?: "{}")
+            full
         }
         synchronized(mem) { mem[key] = info }
         return info
+    }
+
+    /** Fanart.tv fills a missing title logo or background (shows are keyed by TVDB number, from TMDB's external IDs). */
+    private suspend fun fanartFill(i: Info): Info {
+        if (!Fanart.configured || (i.logo != null && i.backdrop != null)) return i
+        val tvdb = if (i.show && i.tmdb != null && Tmdb.configured)
+            runCatching { Tmdb.get("/tv/${i.tmdb}/external_ids", 30 * DAY).optInt("tvdb_id").takeIf { it > 0 }?.toString() }.getOrNull() else null
+        val a = Fanart.art(i.show, i.imdb, i.tmdb, tvdb) ?: return i
+        return i.copy(logo = i.logo ?: a.logo, backdrop = i.backdrop ?: a.background)
     }
 
     private fun find(title: String, year: Int, hint: Boolean?): Info? {
