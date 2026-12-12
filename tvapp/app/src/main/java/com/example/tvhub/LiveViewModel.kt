@@ -140,16 +140,28 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (watchJob == null) watchJob = viewModelScope.launch { freezeWatch() }
     }
-    /** A live picture that says it's playing but whose position stops moving for 12 s is frozen. */
+    /**
+     * Frozen: it says it's playing but the position stops moving, or (the common case) the sound and clock go on while the
+     * picture stops: no new video frames for 9 seconds. Games check a little sooner, since another feed is usually ready.
+     */
     private suspend fun freezeWatch() {
         var lastPos = -1L; var still = 0
+        var lastFrames = -1; var noFrames = 0
         while (true) {
             delay(3_000)
-            if (!Opt.bool(Opt.LIVE_RECONNECT, true) || catchupOf != null || current == null) { still = 0; continue }
+            if (!Opt.bool(Opt.LIVE_RECONNECT, true) || catchupOf != null || current == null) { still = 0; noFrames = 0; continue }
             val playing = player.playbackState == androidx.media3.common.Player.STATE_READY && player.playWhenReady
             val pos = player.currentPosition
-            if (playing && pos == lastPos) { if (++still >= 4) { still = 0; failover("frozen") } } else still = 0
+            val limit = if (gameFeeds.size > 1) 3 else 4
+            if (playing && pos == lastPos) { if (++still >= limit) { still = 0; noFrames = 0; failover("frozen") } } else still = 0
             lastPos = pos
+            // Frames shown (not measurable with tunneled playback, where the TV's hardware draws them).
+            val counters = player.videoDecoderCounters
+            val frames = counters?.let { it.ensureUpdated(); it.renderedOutputBufferCount } ?: -1
+            if (playing && player.videoFormat != null && frames >= 0 && !Opt.bool("tunneling", false)) {
+                if (frames == lastFrames) { if (++noFrames >= 3) { noFrames = 0; still = 0; failover("frozen") } } else noFrames = 0
+            } else noFrames = 0
+            lastFrames = frames
         }
     }
     /** Next backup link of the channel (merged duplicates), then a plain reload. Remembers which links work. */
@@ -158,6 +170,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         StreamHealth.bad(player.currentMediaItem?.localConfiguration?.uri?.toString() ?: cur.url)
         val alts = (listOf(cur.url) + PlaylistMix.backups[cur.url].orEmpty()).distinct()
         stalls++
+        // A game with other feeds: go straight to the next feed (reloading a frozen feed rarely helps).
+        if (gameFeeds.size > 1 && nextFeed()) return
         if (alts.size > 1) {
             val next = alts[stalls % alts.size]
             player.setMediaItem(MediaItem.fromUri(next)); player.prepare(); player.playWhenReady = playbackAllowed
@@ -1137,6 +1151,15 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         val ranked = SportsCenter.rankFeeds(feeds.distinctBy { it.key })
         gameFeeds = ranked; gameTitle = title
         if (start) (first ?: ranked.firstOrNull())?.let { play(it) }
+        // Few feeds: add the other copies of the same channels (ESPN, ESPN HD, US: ESPN…) so a frozen feed always has somewhere to go.
+        if (ranked.size < 4) viewModelScope.launch {
+            val all = allChannels
+            val extra = withContext(Dispatchers.Default) {
+                val keys = ranked.map { PlaylistMix.dedupKey(it.name) }.filter { it.isNotEmpty() }.toSet()
+                if (keys.isEmpty()) emptyList() else all.filter { c -> ranked.none { it.key == c.key } && PlaylistMix.dedupKey(c.name) in keys }.take(6)
+            }
+            if (extra.isNotEmpty() && gameTitle == title) gameFeeds = (gameFeeds + extra).distinctBy { it.key }
+        }
     }
 
     /** "Feed 2 of 4", or null. */
@@ -1149,13 +1172,13 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private var feedTries = 0
     private fun nextFeed(): Boolean {
         val i = gameFeeds.indexOfFirst { it.key == current?.key }
-        if (gameFeeds.size < 2 || i < 0 || feedTries >= gameFeeds.size - 1) return false
+        if (gameFeeds.size < 2 || i < 0 || feedTries >= gameFeeds.size * 2) return false
         feedTries++
         val next = gameFeeds[(i + 1) % gameFeeds.size]
         val keep = feedTries
         play(next)
         feedTries = keep
-        android.widget.Toast.makeText(getApplication(), Ui.tr("Feed didn't work: switched to {0}").replace("{0}", nameOf(next)), android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(getApplication(), Ui.tr("Feed froze or failed: switched to {0}").replace("{0}", nameOf(next)), android.widget.Toast.LENGTH_SHORT).show()
         return true
     }
 

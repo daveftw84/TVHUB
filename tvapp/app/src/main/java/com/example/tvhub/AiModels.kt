@@ -54,6 +54,7 @@ object AiModels {
  * another model instead of failing). Haiku has no server-side fallback, so it's left out there.
  */
 fun MessageCreateParams.Builder.forTask(t: AiModels.Task): MessageCreateParams.Builder = apply {
+    runCatching { AiLog.asked(t) }
     val m = AiModels.model(t).let { if (AiModels.searches(t) && it == AiModels.HAIKU) AiModels.SONNET else it }
     model(m)
     if (m != AiModels.HAIKU) {

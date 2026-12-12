@@ -57,6 +57,12 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   My Stuff (★ in the TV top bar, or the My Stuff pill): Continue Watching, Trakt watchlist, favourites, history, collection.
 - AI picks learn from an on-device habit log (Settings > AI > "Learn from what I watch", "Forget my viewing habits") and a
   twice-daily web/social trend search ("Trending online now" row); rows rebuild after 12 hours or 5 more plays.
+  They read the whole watch history: all Trakt watched shows/movies, Trakt ratings and last 250 plays, Plex watched titles,
+  and TV Hub's log. Settings > AI shows "What AI picks reads", "Buzzing online" and "What AI did lately" (each AI request).
+  AI rows are marked ✨ / "AI pick". December: a "Christmas episodes" row in TV Shows plays the holiday episodes themselves.
+- Sports: "All sports" pill lists every sport's games for the day. With a TheSportsDB key the Sports page shows
+  "TheSportsDB ✓ N live · N TV listings" (or the error); Settings > Sports > "Test TheSportsDB key". Frozen game feeds
+  (picture stuck) switch to the next feed in about 10 seconds; one-feed games use other copies of the channel as backups.
 - AI: Settings > App Behavior > AI, the user's Anthropic API key (this assistant, AI picks, translation helpers), or
   none when paired with TV Hub for Windows (the PC's key is used). Settings > App Behavior > AI models picks the model and
   effort per feature. Defaults: Sonnet 5.5 at low effort for this assistant, Game help, Event live updates, Kids

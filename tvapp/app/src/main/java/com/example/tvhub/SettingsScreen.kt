@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -454,6 +455,16 @@ private fun SportsSection(live: LiveViewModel) {
     // What the key did: how many games the listings found, or why none.
     if (saved && key.isNotBlank()) live.sportsMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
     if (saved && key.isNotBlank()) SportsDb.lastError?.let { Text("TheSportsDB: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    if (key.isNotBlank()) {
+        var test by remember { mutableStateOf<String?>(null) }
+        val scope = rememberCoroutineScope()
+        OutlinedButton(onClick = {
+            p.sportsDbKey = key.trim()
+            test = Ui.tr("Testing…")
+            scope.launch { test = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SportsDb.test() } }
+        }, modifier = Modifier.padding(top = 6.dp).focusRing(ButtonShape)) { Text("Test TheSportsDB key") }
+        test?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
+    }
 }
 
 /** WireGuard VPN: paste / import your provider's config, choose TV Hub only or the whole device. */

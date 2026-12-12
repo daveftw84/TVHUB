@@ -102,6 +102,10 @@ object Ui {
         if (spanish && ::app.isInitialized) translateAll()
     }
 
+    /** [s] in the interface language, with {0}, {1}… filled from [args]. */
+    fun tr(s: String, vararg args: Any?): String =
+        args.foldIndexed(tr(s)) { i, acc, v -> acc.replace("{$i}", v.toString()) }
+
     /** [s] in the interface language. */
     fun tr(s: String): String {
         if (s.isEmpty() || !spanish || known.isEmpty()) return s

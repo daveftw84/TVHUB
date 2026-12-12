@@ -66,6 +66,16 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_library.db",
         readableDatabase.rawQuery("SELECT $COLUMNS FROM items WHERE type IN ('movie', 'show') AND " +
             (if (watched) "(views > 0 OR viewed > 0)" else "views = 0 AND viewed = 0") + " ORDER BY RANDOM() LIMIT ?", arrayOf(n.toString())).use { read(it) }
 
+    /** Everything watched on Plex, most-watched first (shows by episodes seen), for what AI picks learns from. */
+    fun mostWatched(n: Int): List<PlexItem> =
+        readableDatabase.rawQuery("SELECT $COLUMNS FROM items WHERE type IN ('movie', 'show') AND (views > 0 OR viewed > 0) " +
+            "ORDER BY MAX(views, viewed) DESC LIMIT ?", arrayOf(n.toString())).use { read(it) }
+
+    /** How many titles are watched on Plex. */
+    fun watchedCount(): Int =
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM items WHERE type IN ('movie', 'show') AND (views > 0 OR viewed > 0)", null)
+            .use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
     /** Just these titles, by Plex number. */
     fun byKeys(keys: Collection<String>): List<PlexItem> =
         keys.distinct().chunked(500).flatMap { part ->

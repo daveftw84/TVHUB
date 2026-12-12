@@ -275,6 +275,28 @@ fun LibraryLookSettings() {
             }
             TextButton(onClick = { Habits.forget(); learned = "" }, modifier = Modifier.focusRing()) { Text("Forget my viewing habits") }
         }
+        SettingsDivider()
+        // Makes the AI visible: what it reads, what's buzzing online, and every request it made.
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) {
+            Text("What AI picks reads", style = MaterialTheme.typography.labelMedium)
+            Text(plexAi.aiInputs ?: Ui.tr("Nothing yet: it reads your history the next time it makes picks."), style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+            val trends = remember { Trends.cached() }
+            val at = remember { Trends.scannedAt() }
+            Text(if (at == 0L) Ui.tr("Buzzing online: not scanned yet") else Ui.tr("Buzzing online (web and social media, scanned {0})",
+                android.text.format.DateUtils.getRelativeTimeSpanString(at).toString()), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 10.dp))
+            trends.take(12).forEach { t ->
+                Text("• " + t.title + (if (t.buzz.isNotEmpty()) " — " + t.buzz else ""), style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+            }
+            var log by remember { mutableStateOf(AiLog.recent().take(25)) }
+            Text("What AI did lately", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 10.dp))
+            if (log.isEmpty()) Text(Ui.tr("No AI requests yet."), style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+            val fmt = remember { java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault()) }
+            log.forEach { e ->
+                Text(fmt.format(java.util.Date(e.at)) + " · " + Ui.tr(e.feature) + (if (e.text.isNotEmpty()) ": " + e.text else ""),
+                    style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+            }
+            if (log.isNotEmpty()) TextButton(onClick = { AiLog.clear(); log = emptyList() }, modifier = Modifier.focusRing()) { Text("Clear this list") }
+        }
     }
     PopupSettings()
     AiModelSettings()

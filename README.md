@@ -319,6 +319,20 @@ watched and collection, with shortcuts to your lists and My Channels.
 "Learn from what I watch", with "Forget my viewing habits"). Twice a day Claude also searches the web and social media for
 what's trending, which adds a **Trending online now** row (titles on your Plex) and steers the other rows. Rows rebuild every 12
 hours, or after 5 more plays, and are named after what you actually watch.
+It reads your whole watch history: every show and movie you've watched on Trakt (shows ranked by episodes seen), your
+Trakt ratings and latest 250 plays, everything watched on your Plex, and TV Hub's own log. AI rows are marked ✨ and
+"AI pick", Trending online now cards say why each title is buzzing, and Settings › AI shows **What AI picks reads**,
+**Buzzing online** (the last scan and why each title is trending) and **What AI did lately** (every AI request, with its result).
+In December, TV Shows also gets a **Christmas episodes** row: the holiday episodes themselves from your Plex, mixed across
+shows, and OK plays the episode.
+
+**Sports.** An **All sports** pill lists every sport's games for the day in one list. More leagues: Conference League,
+Championship, Carabao Cup, Eredivisie, Primeira Liga, Scottish Premiership, Saudi Pro League, Brasileirão, Argentina,
+Libertadores, Club World Cup, World Cup qualifying, friendlies, FCS college football, G League, college hockey, rugby
+and college volleyball. With a TheSportsDB key, the Sports page shows a green "TheSportsDB ✓" line with what it found
+(or the problem in red), its rows say "from TheSportsDB", and Settings › Sports has **Test TheSportsDB key**.
+A game's feed that freezes (the picture stops even if the sound goes on) switches to the game's next feed within about
+10 seconds; a game with one feed also gets the other copies of the same channel as backups.
 
 With a TheSportsDB key (Settings › Sports), the channels that TV listings say carry a game come first in its
 Where to watch, and Settings shows how many games the key found. Plex libraries named for sports (UFC, WWE, NFL,

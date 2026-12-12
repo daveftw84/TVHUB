@@ -23,6 +23,32 @@ object SportsDb {
     @Volatile var lastError: String? = null
         private set
 
+    /** Calls that worked since the app started, and when the last one did (shown in Sports and Settings). */
+    @Volatile var okCalls = 0
+        private set
+    @Volatile var lastOkAt = 0L
+        private set
+
+    /** One line for the Sports header: "TheSportsDB ✓ 12 live · 40 TV listings", or the problem. */
+    fun statusLine(live: Int, listings: Int): String? = when {
+        !on -> null
+        lastError != null && okCalls == 0 -> Ui.tr("TheSportsDB: {0}", lastError.orEmpty())
+        okCalls == 0 -> Ui.tr("TheSportsDB: connecting…")
+        else -> Ui.tr("TheSportsDB ✓ {0} live · {1} TV listings today", live, listings)
+    }
+
+    /** Settings › Test key: makes real calls now and says what came back. */
+    fun test(): String {
+        if (!on) return Ui.tr("Add a key first.")
+        cache.keys.removeIf { it.startsWith("/livescore") || it.startsWith("/filter/tv") }
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val live = liveAll().size
+        val tv = tvDay(day).size
+        val err = lastError
+        return if (err != null && live == 0 && tv == 0) Ui.tr("Not working: {0}", err)
+        else Ui.tr("Working ✓ {0} live games worldwide right now, {1} TV listings today.", live, tv)
+    }
+
     private val cache = ConcurrentHashMap<String, Pair<Long, String>>()
     private val calls = ArrayDeque<Long>()
     @Volatile private var pausedUntil = 0L
@@ -54,6 +80,8 @@ object SportsDb {
                 return null
             }
             lastError = null
+            okCalls++
+            lastOkAt = System.currentTimeMillis()
             cache[path] = System.currentTimeMillis() to body
             JSONObject(body)
         } catch (e: Exception) {

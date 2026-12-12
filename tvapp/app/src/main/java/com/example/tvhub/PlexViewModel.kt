@@ -511,6 +511,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     private var aiJob: Job? = null
 
     /** Builds (or reuses, for 12 hours) Claude's rows. [liveShows]: shows watched on Live TV, most first. */
+    /** What the last AI picks were built from (Settings shows it). */
+    var aiInputs by mutableStateOf(prefs.getString("ai_inputs", null))
+        private set
+
     fun loadAiPicks(liveShows: List<String>, force: Boolean = false) {
         if (!AiPicks.on || Profiles.kids) { hubAi = emptyList(); return }
         if (aiJob?.isActive == true) return
@@ -540,7 +544,13 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             // Everything we know about your taste (titles and habits only).
             val key = traktKey()
             val token = if (TraktAccount.signedIn) io { TraktAccount.token(ctx) }.getOrNull() else null
-            val history = if (token != null) io { TraktApi.historyEntries(key, token, 60).map { it.title } }.getOrNull().orEmpty().distinct().take(40) else emptyList()
+            val history = if (token != null) io { TraktApi.historyEntries(key, token, 250).map { it.title } }.getOrNull().orEmpty().distinct().take(60) else emptyList()
+            // The whole watch history, not just the latest: every show and movie ever watched on Trakt, and on Plex.
+            val traktShows = if (token != null) io { TraktApi.watchedShows(key, token) }.getOrNull().orEmpty() else emptyList()
+            val traktMovies = if (token != null) io { TraktApi.watchedMovies(key, token) }.getOrNull().orEmpty() else emptyList()
+            val plexWatched = io { index.mostWatched(80) }.getOrNull().orEmpty()
+            val plexWatchedCount = io { index.watchedCount() }.getOrNull() ?: 0
+            val topShows = traktShows.sortedByDescending { it.second.size }.take(40).map { (id, eps) -> "${id.title} (${eps.size} eps)" }
             val loved = if (token != null) io { (TraktApi.ratedHigh(key, token, "movies") + TraktApi.ratedHigh(key, token, "shows")).map { it.id.title } }.getOrNull().orEmpty().take(30) else emptyList()
             // What people are watching and talking about online today (web and social media, twice a day), on your Plex.
             val trends = io { Trends.get() }.getOrNull().orEmpty()
@@ -560,19 +570,33 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine("Now: " + java.text.SimpleDateFormat("EEEE, MMMM d, h a", java.util.Locale.getDefault()).format(cal.time))
                 appendLine("Language: " + java.util.Locale.getDefault().displayLanguage)
                 if (history.isNotEmpty()) appendLine("Recently watched: " + history.joinToString("; "))
+                if (topShows.isNotEmpty()) appendLine("Most-watched shows of all time (${traktShows.size} shows watched): " + topShows.joinToString("; "))
+                if (traktMovies.isNotEmpty()) appendLine("Movies watched (${traktMovies.size} in all, a sample): " + traktMovies.shuffled().take(40).joinToString("; ") { it.title })
+                if (plexWatched.isNotEmpty()) appendLine("Watched on Plex ($plexWatchedCount titles, most-watched first): " + plexWatched.take(60).joinToString("; ") { it.displayTitle })
                 if (loved.isNotEmpty()) appendLine("Rated highly: " + loved.joinToString("; "))
                 if (hubContinue.isNotEmpty()) appendLine("In progress: " + hubContinue.take(15).joinToString("; ") { it.title })
                 if (liveShows.isNotEmpty()) appendLine("Watches on live TV: " + liveShows.take(15).joinToString("; "))
-                if (history.isEmpty() && loved.isEmpty() && hubContinue.isEmpty()) appendLine("New viewer: no history yet; make broadly appealing, varied rows.")
+                if (history.isEmpty() && loved.isEmpty() && hubContinue.isEmpty() && plexWatched.isEmpty() && traktShows.isEmpty()) appendLine("New viewer: no history yet; make broadly appealing, varied rows.")
             }
             // Titles on the server (unwatched first, a fresh mix each day), numbered for Claude.
             val pool = (trendingOnPlex.map { it.first } + io { index.sample(false, 450) + index.sample(true, 100) }.getOrNull().orEmpty()).distinctBy { it.ratingKey }
             val candidates = pool.mapIndexed { i, m -> AiPicks.Candidate(i, m.title, m.year, if (m.type == "show") "show" else "movie") }
+            aiInputs = listOfNotNull(
+                if (token != null) Ui.tr("Trakt: {0} shows and {1} movies watched, {2} recent plays, {3} rated highly", traktShows.size, traktMovies.size, history.size, loved.size) else Ui.tr("Trakt: not signed in"),
+                Ui.tr("Plex: {0} watched titles, {1} in progress", plexWatchedCount, hubContinue.size),
+                Ui.tr("TV Hub's own log: {0} plays", io { Habits.plays().size }.getOrNull() ?: 0),
+                if (trends.isNotEmpty()) Ui.tr("Online buzz: {0} trending titles, {1} on your Plex", trends.size, trendingOnPlex.size) else null,
+                if (liveShows.isNotEmpty()) Ui.tr("Live TV: {0} shows you watch", liveShows.size) else null,
+            ).joinToString("\n")
+            prefs.edit().putString("ai_inputs", aiInputs).apply()
             val r = io { AiPicks.build(profile, candidates) }
             r.onSuccess { rows ->
                 val trendRow = if (trendingOnPlex.size >= 3) listOf(AiRow(Ui.tr("Trending online now"),
                     trendingOnPlex.first().second.buzz.ifEmpty { Ui.tr("What people are talking about today, on your Plex") },
-                    cardsFor(trendingOnPlex.map { it.first.ratingKey ?: "" }))) else emptyList()
+                    cardsFor(trendingOnPlex.map { it.first.ratingKey ?: "" }).map { c ->
+                        // Each card says why it's buzzing ("Season 2 just dropped").
+                        trendingOnPlex.firstOrNull { it.first.ratingKey == c.item?.ratingKey }?.second?.buzz?.takeIf { it.isNotEmpty() }?.let { c.copy(subtitle = it) } ?: c
+                    })) else emptyList()
                 val picked = rows.map { row ->
                     val keys = (row.ids.mapNotNull { pool.getOrNull(it)?.ratingKey } + namedKeys(row.names, row.kind)).distinct().take(40)
                     AiRow(row.title, row.reason, cardsFor(keys))
@@ -580,6 +604,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 val out = (trendRow + picked).filter { it.cards.size >= 4 }
                 hubAi = out
                 aiStatus = if (out.isEmpty()) "Claude didn't find good picks this time." else null
+                AiLog.note(AiModels.Task.PICKS, Ui.tr("Made {0} rows: {1}", out.size, out.joinToString(", ") { it.title }))
                 val a = org.json.JSONArray()
                 out.forEach { row -> a.put(org.json.JSONObject().put("t", row.title).put("r", row.reason).put("k", org.json.JSONArray(row.cards.mapNotNull { it.item?.ratingKey }))) }
                 prefs.edit().putString("ai_rows_v2", a.toString()).putLong("ai_rows_v2_at", System.currentTimeMillis()).apply()
@@ -720,6 +745,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
         DynamicRows.seasonal(true)?.let { p -> row("movies", p)?.let { out += it; hubDynamic = out.toList() } }
         DynamicRows.seasonal(false)?.let { p -> row("shows", p)?.let { out += it; hubDynamic = out.toList() } }
+        // The holiday episodes themselves (Bluey's "Verandah Santa", The Office's "Christmas Party"…): OK plays the episode.
+        if (DynamicRows.seasonal(false)?.genre == "holiday") io { holidayEpisodes() }.getOrNull()?.takeIf { it.size >= 4 }?.let {
+            out += Ui.tr("Christmas episodes") to it; hubDynamic = out.toList()
+        }
         val visit = DynamicRows.nextVisit("home")
         DynamicRows.forVisit(true, visit, 2).firstNotNullOfOrNull { row("movies", it) }?.let { out += ("🎲 Today's Pick: " + it.first) to it.second; hubDynamic = out.toList() }
         DynamicRows.forVisit(false, visit, 2).firstNotNullOfOrNull { row("shows", it) }?.let { out += ("🎲 Today's Pick: " + it.first) to it.second; hubDynamic = out.toList() }
@@ -2710,6 +2739,26 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         server?.let { s -> item.partKey?.let { PlexApi.streamUrl(s, it) } }
 
     // ------------------------------------------------------------ Pictures
+
+    /** Episodes with Christmas words in their name across your TV libraries, mixed so one show doesn't fill the row. */
+    private fun holidayEpisodes(): List<HubTitle> {
+        val s = server ?: return emptyList()
+        val words = listOf("christmas", "xmas", "santa", "holiday", "grinch", "navidad", "noel", "hanukkah", "scrooge", "mistletoe", "reindeer")
+        val found = LinkedHashMap<String, PlexItem>()
+        libraries.filter { it.type == "show" && !isSportsLibrary(it) }.forEach { lib ->
+            words.forEach { w ->
+                runCatching { PlexApi.filtered(s, clientId, "/library/sections/${lib.id}/all?type=4&title=" + java.net.URLEncoder.encode(w, "UTF-8"), 120) }
+                    .getOrNull().orEmpty().forEach { e -> e.ratingKey?.let { found.putIfAbsent(it, e) } }
+            }
+        }
+        val byShow = found.values.filter { !Profiles.kids || Kids.ratingOk(it.contentRating) }.groupBy { it.showTitle ?: "" }.values.map { it.toMutableList() }
+        val mixed = ArrayList<PlexItem>()
+        while (mixed.size < 80 && byShow.any { it.isNotEmpty() }) byShow.forEach { l -> if (l.isNotEmpty()) mixed += l.removeAt(0) }
+        return mixed.map { e ->
+            HubTitle((e.showTitle?.let { "$it · " } ?: "") + e.title, if (e.season > 0) "S${e.season} E${e.index}" else "",
+                poster(e), e, overview = e.summary, resume = true)
+        }
+    }
 
     fun poster(item: PlexItem, width: Int = 500): String? =
         server?.let { s -> (item.posterThumb ?: item.thumb)?.let { PlexApi.imageUrl(s, it, width, width * 3 / 2) } }

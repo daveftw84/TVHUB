@@ -358,7 +358,7 @@ fun HomeScreen(
         }
         // ✨ Claude's picks for you (with your own Anthropic key): personal rows, each with its reason.
         if (vod && show(HomeCategory.AI_PICKS)) plex.hubAi.forEach { row ->
-            item(key = "ai:" + row.title) { HubRow("✨ " + row.title, row.reason, row.cards.size, all = row.cards) { items(row.cards) { t -> PosterCard(t, posterW) { Habits.picked(row.title, t.title); onTitle(t) } } } }
+            item(key = "ai:" + row.title) { HubRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason, row.cards.size, all = row.cards) { items(row.cards) { t -> PosterCard(t, posterW) { Habits.picked(row.title, t.title); onTitle(t) } } } }
         }
         // The season's rows (Holiday in December...) and today's rotating picks: new every visit.
         if (vod && show(HomeCategory.TRENDING_ROWS)) plex.hubDynamic.forEach { (title, cards) ->

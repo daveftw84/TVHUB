@@ -58,6 +58,9 @@ class SportsViewModel(app: Application) : AndroidViewModel(app) {
     /** The "Live now" menu (every sport's live games) instead of one sport. */
     var liveMode by mutableStateOf(false)
         private set
+    /** Every sport's games on the chosen day, in one list. */
+    var allMode by mutableStateOf(false)
+        private set
 
     fun liveCount(s: Espn.Sport) = overview[s].orEmpty().sumOf { (_, m) -> m.count { it.live } }
     fun gameCount(s: Espn.Sport) = overview[s].orEmpty().sumOf { it.second.size }
@@ -71,7 +74,8 @@ class SportsViewModel(app: Application) : AndroidViewModel(app) {
             if (r.isNotEmpty()) overview = r
         }
     }
-    fun pickLive() { liveMode = true; loadOverview() }
+    fun pickLive() { liveMode = true; allMode = false; loadOverview() }
+    fun pickAll() { liveMode = false; allMode = true; load() }
 
     fun dayKey(offset: Int = dayOffset): String {
         val c = Calendar.getInstance()
@@ -79,7 +83,7 @@ class SportsViewModel(app: Application) : AndroidViewModel(app) {
         return SimpleDateFormat("yyyyMMdd", Locale.US).format(c.time)
     }
 
-    fun pickSport(s: Espn.Sport) { liveMode = false; sport = s; load() }
+    fun pickSport(s: Espn.Sport) { liveMode = false; allMode = false; sport = s; load() }
     fun pickDay(o: Int) { dayOffset = o; load() }
     fun toggle(league: String) { open = if (league in open) open - league else open + league }
 
@@ -94,15 +98,18 @@ class SportsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun load(force: Boolean = false) {
-        val key = sport.name + dayKey()
+        val all = allMode
+        val key = (if (all) "*" else sport.name) + dayKey()
         val today = dayOffset == 0
         if (!force && !today) cache[key]?.let { leagues = it; return }
         viewModelScope.launch {
             loading = true
             val s = sport
             val d = dayKey()
-            val r = withContext(Dispatchers.IO) { Espn.sportDay(s, d) }
-            if (s == sport && d == dayKey()) {
+            val r = withContext(Dispatchers.IO) {
+                if (all) Espn.today(d).let { m -> Espn.SPORTS.flatMap { sp -> m[sp].orEmpty() } } else Espn.sportDay(s, d)
+            }
+            if (all == allMode && (all || s == sport) && d == dayKey()) {
                 leagues = r
                 cache[key] = r
                 // Leagues with games live or still to come start opened.
@@ -164,10 +171,10 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                  onOpenPlexLibrary: (PlexLibrary) -> Unit = {}) {
     LaunchedEffect(Unit) {
         if (vm.leagues.isEmpty()) vm.load()
-        // Live scores: refresh every 30 seconds while something is live.
+        // Live scores: refresh every 45 seconds while something is live.
         while (true) {
             if (vm.overview.isEmpty() || vm.liveNow.isNotEmpty()) vm.loadOverview()
-            kotlinx.coroutines.delay(30_000)
+            kotlinx.coroutines.delay(45_000)
             if (vm.dayOffset == 0 && !vm.liveMode && vm.leagues.any { (_, m) -> m.any { it.live } }) vm.load(true)
         }
     }
@@ -191,6 +198,11 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
             kotlinx.coroutines.delay(60_000)
         }
     }
+    val tvListings by produceState(0) {
+        if (SportsDb.on) value = withContext(Dispatchers.IO) {
+            runCatching { SportsDb.tvDay(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())).size }.getOrDefault(0)
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Sports", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -207,9 +219,10 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val liveTotal = vm.liveNow.sumOf { it.second.size }
             if (liveTotal > 0) item { PillChip("🔴  Live now ($liveTotal)", vm.liveMode) { vm.pickLive() } }
+            item { PillChip("🏟  " + Ui.tr("All sports"), vm.allMode && !vm.liveMode) { vm.pickAll() } }
             items(vm.sportsOrder, key = { it.name }) { s ->
                 val n = vm.liveCount(s); val g = vm.gameCount(s)
-                PillChip("${s.emoji}  ${s.name}" + (if (n > 0) "  ● $n" else if (g > 0 && vm.overview.isNotEmpty()) "  $g" else ""), !vm.liveMode && vm.sport == s) { vm.pickSport(s) }
+                PillChip("${s.emoji}  ${s.name}" + (if (n > 0) "  ● $n" else if (g > 0 && vm.overview.isNotEmpty()) "  $g" else ""), !vm.liveMode && !vm.allMode && vm.sport == s) { vm.pickSport(s) }
             }
         }
         // Sport mixes: up to 4 games at once.
@@ -251,6 +264,13 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                                     .background(Color(0xFFFFD54F)).padding(horizontal = 8.dp, vertical = 2.dp)) }
                         }
                     }
+                }
+            }
+            // Shows TheSportsDB is connected (or why not), so it's clear what the key adds.
+            if (vm.dayOffset == 0) SportsDb.statusLine(worldLive.size, tvListings)?.let { line ->
+                item(key = "sdbstatus") {
+                    Text(line, style = MaterialTheme.typography.labelMedium, color = if (SportsDb.lastError != null && SportsDb.okCalls == 0) MaterialTheme.colorScheme.error else Color(0xFF81C784),
+                        modifier = Modifier.padding(start = 8.dp))
                 }
             }
             if (vm.dayOffset == 0 && followed.isNotEmpty()) item(key = "yourteams") { YourTeamsRow(followed) { onSearch(it) } }
@@ -301,7 +321,7 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                 }
             }
             if (vm.loading && shown.isEmpty()) item { Text("Loading…", modifier = Modifier.padding(12.dp)) }
-            if (!vm.loading && shown.isEmpty()) item { Text("No ${vm.sport.name.lowercase()} on this day.", modifier = Modifier.padding(12.dp)) }
+            if (!vm.loading && shown.isEmpty()) item { Text(if (vm.allMode) Ui.tr("No games on this day.") else "No ${vm.sport.name.lowercase()} on this day.", modifier = Modifier.padding(12.dp)) }
             shown.forEach { (league, matches) ->
                 item(key = league.name) {
                     val isOpen = vm.liveMode || league.name in vm.open
@@ -560,7 +580,7 @@ private fun TeamLogo(url: String?) = AsyncImage(model = url, contentDescription 
 private fun YourTeamsRow(teams: List<SportsDb.Followed>, onPick: (String) -> Unit) {
     val fmt = remember { SimpleDateFormat("EEE d MMM · h:mm a", Locale.getDefault()) }
     Column {
-        SdbRowTitle("★ " + Ui.tr("Your teams"))
+        SdbRowTitle("★ " + Ui.tr("Your teams") + "  ·  " + Ui.tr("from TheSportsDB"))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
             items(teams, key = { "ft:" + it.team.id }) { f ->
                 Column(Modifier.width(240.dp).focusRing(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
@@ -587,7 +607,7 @@ private fun YourTeamsRow(teams: List<SportsDb.Followed>, onPick: (String) -> Uni
 @Composable
 private fun WorldLiveRow(games: List<SportsDb.Live>, onPick: (String) -> Unit) {
     Column {
-        SdbRowTitle("🌍 " + Ui.tr("Live around the world"))
+        SdbRowTitle("🌍 " + Ui.tr("Live around the world") + "  ·  " + Ui.tr("from TheSportsDB"))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
             items(games, key = { "wl:" + it.eventId + it.home }) { g ->
                 Column(Modifier.width(220.dp).focusRing(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
@@ -615,7 +635,7 @@ private fun MatchCentre(c: SportsDb.Centre) {
     if (c.timeline.isEmpty() && c.stats.isEmpty() && c.lineup.isEmpty() && c.event.description.isEmpty()) return
     var tab by remember { mutableStateOf(if (!hide && c.timeline.isNotEmpty()) 0 else if (!hide && c.stats.isNotEmpty()) 1 else 2) }
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Text(Ui.tr("Match centre"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
+        Text(Ui.tr("Match centre") + "  ·  TheSportsDB", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)) {
             if (!hide && c.timeline.isNotEmpty()) PillChip(Ui.tr("Key moments"), tab == 0) { tab = 0 }
             if (!hide && c.stats.isNotEmpty()) PillChip(Ui.tr("Stats"), tab == 1) { tab = 1 }

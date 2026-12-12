@@ -18,20 +18,30 @@ object Espn {
             League("La Liga", "soccer/esp.1"), League("Serie A", "soccer/ita.1"), League("Bundesliga", "soccer/ger.1"),
             League("Ligue 1", "soccer/fra.1"), League("Liga MX", "soccer/mex.1"), League("Europa League", "soccer/uefa.europa"),
             League("FA Cup", "soccer/eng.fa"), League("NWSL", "soccer/usa.nwsl"),
+            League("Conference League", "soccer/uefa.europa.conf"), League("Championship", "soccer/eng.2"),
+            League("Carabao Cup", "soccer/eng.league_cup"), League("Eredivisie", "soccer/ned.1"), League("Primeira Liga", "soccer/por.1"),
+            League("Scottish Premiership", "soccer/sco.1"), League("Saudi Pro League", "soccer/ksa.1"), League("Brasileirão", "soccer/bra.1"),
+            League("Argentina", "soccer/arg.1"), League("Copa Libertadores", "soccer/conmebol.libertadores"),
+            League("Club World Cup", "soccer/fifa.cwc"), League("Friendlies", "soccer/fifa.friendly"),
+            League("World Cup Qualifying", "soccer/fifa.worldq.uefa"), League("Liga MX Femenil", "soccer/mex.w.1"),
         )),
         Sport("American Football", "🏈", listOf(
             League("NFL", "football/nfl"), League("College Football", "football/college-football", "&groups=80&limit=400"),
+            League("College Football (FCS)", "football/college-football", "&groups=81&limit=400"),
             League("CFL", "football/cfl"), League("UFL", "football/ufl"),
         )),
         Sport("Basketball", "🏀", listOf(
             League("NBA", "basketball/nba"), League("WNBA", "basketball/wnba"),
             League("NCAA Men", "basketball/mens-college-basketball", "&groups=50&limit=400"),
             League("NCAA Women", "basketball/womens-college-basketball", "&groups=50&limit=400"),
+            League("G League", "basketball/nba-development"),
         )),
-        Sport("Baseball", "⚾", listOf(League("MLB", "baseball/mlb"), League("College Baseball", "baseball/college-baseball"))),
-        Sport("Hockey", "🏒", listOf(League("NHL", "hockey/nhl"))),
+        Sport("Baseball", "⚾", listOf(League("MLB", "baseball/mlb"), League("College Baseball", "baseball/college-baseball", "&limit=400"))),
+        Sport("Hockey", "🏒", listOf(League("NHL", "hockey/nhl"), League("College Hockey", "hockey/mens-college-hockey", "&limit=200"))),
         Sport("Fighting", "🥊", listOf(League("UFC", "mma/ufc"), League("PFL", "mma/pfl"))),
         Sport("Motorsport", "🏎️", listOf(League("Formula 1", "racing/f1"), League("NASCAR", "racing/nascar-premier"), League("IndyCar", "racing/irl"))),
+        Sport("Rugby", "🏉", listOf(League("Six Nations", "rugby/180659"), League("Rugby Championship", "rugby/244293"), League("Premiership Rugby", "rugby/267979"), League("Top 14", "rugby/270559"))),
+        Sport("Volleyball", "🏐", listOf(League("NCAA Women's Volleyball", "volleyball/womens-college-volleyball", "&limit=300"))),
         Sport("Golf", "⛳", listOf(League("PGA Tour", "golf/pga"), League("LPGA", "golf/lpga"))),
         Sport("Tennis", "🎾", listOf(League("ATP", "tennis/atp"), League("WTA", "tennis/wta"))),
     )
@@ -78,11 +88,19 @@ object Espn {
         return MetaDb.cached("espn:$url", ttl) { fetch(url) }
     }
 
+    /** Leagues ESPN said don't exist (HTTP 4xx): not asked again until the app restarts. */
+    private val dead = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     private fun fetch(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 12_000
         c.readTimeout = 20_000
         c.setRequestProperty("User-Agent", "Mozilla/5.0 TVHub")
+        val code = c.responseCode
+        if (code in 400..499) {
+            Regex("/sports/([^/]+/[^/]+)/").find(url)?.groupValues?.get(1)?.let { dead += it }
+            throw java.io.IOException("ESPN returned HTTP $code")
+        }
         return c.inputStream.bufferedReader().use { it.readText() }
     }
 
@@ -94,6 +112,7 @@ object Espn {
 
     /** One league's games on a day (yyyyMMdd, US Eastern days as ESPN counts them). */
     fun scoreboard(league: League, day: String): List<Match> {
+        if (league.path in dead) return emptyList()
         val o = JSONObject(get("https://site.api.espn.com/apis/site/v2/sports/${league.path}/scoreboard?dates=$day${league.extra}"))
         val events = o.optJSONArray("events") ?: return emptyList()
         return (0 until events.length()).mapNotNull { i ->

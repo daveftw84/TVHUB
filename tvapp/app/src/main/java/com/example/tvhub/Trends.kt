@@ -20,6 +20,9 @@ object Trends {
     private const val AT = "trends_at"
     private const val TTL = 12 * 3_600_000L
 
+    /** When the last scan worked (0 = never). */
+    fun scannedAt(): Long = Opt.prefs()?.getLong(AT, 0) ?: 0
+
     fun cached(): List<Title> = parse(Opt.prefs()?.getString(KEY, null).orEmpty())
 
     /** Today's trending titles; reuses the last scan for 12 hours. Blocking. */
@@ -55,8 +58,10 @@ object Trends {
             }
             val list = parse(out.toString())
             if (list.isNotEmpty()) p.edit().putString(KEY, toJson(list)).putLong(AT, System.currentTimeMillis()).apply()
+            AiLog.note(AiModels.Task.TRENDS, if (list.isEmpty()) "Found nothing this time" else "Found ${list.size} trending titles: " + list.take(5).joinToString(", ") { it.title })
             list.ifEmpty { cached() }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AiLog.note(AiModels.Task.TRENDS, "Failed: " + (e.message ?: e.javaClass.simpleName))
             cached()
         }
     }
