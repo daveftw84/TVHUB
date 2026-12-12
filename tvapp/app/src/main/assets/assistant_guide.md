@@ -23,6 +23,12 @@ its own kind: billboard, Continue Watching, Top 10, Recently Added, trending, ge
 My List, Search and More › (Trakt, My files, My Channels, Story Time, Anime, Add-ons) sit at the top), Live TV (full-screen like a cable box: ◀ opens the channel list,
 OK shows info), Guide (TV guide grid), YouTube, Music, Sports, Games,
 Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hidden in Settings > App Behavior.
+- Home's On Live TV Now shows only events on right now (live games get a scoreboard card). Plex sports libraries
+  (UFC, WWE, NFL...) are in Sports > Sports on your Plex, not in Movies/TV Shows. Live TV groups are country-aware:
+  foreign channels (UK:, |DE|, [FR]) go to International > that country or Español; your own country's stay in
+  Entertainment, Sports, News. Duplicates merge only within a country (US CNN isn't hidden behind UK CNN). Dynamic
+  categories need 4+ of your own country's channels. Default portal for new Xtream logins: Settings > Live TV >
+  Playlists. TheSportsDB key (Settings > Sports): listed channels come first in Where to watch; Settings shows what it found.
 - Back retraces your steps: on a TV the first Back jumps to the top bar (kids: the side menu), then each Back goes to the section you
   were in before (Movies -> Live TV -> Home). On Home, press Back twice to leave TV Hub.
 - Scrolling on TV glides (a smooth spring) and keeps room around the focused item; Home rows keep the focused card

@@ -141,6 +141,9 @@ The same APK runs on phones and tablets with touch layouts, and it does things a
   Sports Now, YouTube, Games, Music). Home rows › "Show every row" brings back every row.
 - Movies and TV Shows are separate sections, each with its own billboard, Continue Watching, Top 10 and rows.
 - The app ships as a release build (not a debug build), which makes scrolling and screens much smoother.
+- Home's On Live TV Now only shows events that are on right now; a live game gets a scoreboard card (both logos,
+  score, LIVE). Rows picked for you (AI and custom rows) show the title under each picture. Plex titles drop
+  filename tags like "[1080p]" and "(2019)".
 
 ## Made for you, automatically
 
@@ -239,6 +242,13 @@ panel.
 - Smart categories sort messy provider groups into Sports, Events & PPV, News, Movies, Kids, Music, Español and more;
   "Sort with AI" lets Claude read the group and channel names and decide.
 - Rename, create, delete and arrange categories; rename channels and move them between categories.
+- Groups know countries: a channel marked "UK:", "|DE|" or "[FR]" goes to International · that country (Spanish-speaking
+  countries go to Español), and your own country's channels stay in Entertainment, Sports, News and the rest.
+  Duplicates only merge within one country, so US CNN and Fox News are never hidden behind a UK copy.
+- Dynamic categories (Olympics, breaking news, holidays...) only appear when at least 4 of your own country's channels
+  share one, and sports channels never land in non-sports themes.
+- A default portal for new Xtream logins can be set in Settings › Live TV › Playlists; it's filled in on the TV and
+  phone forms and can always be changed.
 
 ## Library (Plex), Trakt and My Channels
 
@@ -283,6 +293,10 @@ kept, so rewatching is instant.
 Live games first, sports ordered by what's on now, team colours, scores refreshing every 30 seconds, Kalshi odds
 (hidden for kids), and **Where to watch**: Claude reads your playlist and guide and picks the right channels. Ask
 "how did they score?" and it answers from the play-by-play.
+
+With a TheSportsDB key (Settings › Sports), the channels that TV listings say carry a game come first in its
+Where to watch, and Settings shows how many games the key found. Plex libraries named for sports (UFC, WWE, NFL,
+Racing...) show under "Sports on your Plex" in Sports instead of in Movies and TV Shows.
 
 ### Event channels and sport mixes
 
