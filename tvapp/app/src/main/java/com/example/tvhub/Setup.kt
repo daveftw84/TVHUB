@@ -67,6 +67,9 @@ enum class SetupStep(val icon: String, val title: String, val what: String, val 
     EXTRAS("⇄", "Requests & ratings",
         "Request missing movies and shows (Seerr), more ratings (MDBList), better artwork (Fanart.tv, TMDB) and Twitch.",
         "Each service's own free key. All optional."),
+    TASTE("❤", "Pick 3 you like",
+        "Choose a few movies and shows you love. Your Movies, TV Shows and Home rows are built around them from the start: Top picks for you, and Because you picked…",
+        "Pick 3 or more. Signed in to Trakt, they're rated there too. Change them any time with Your picks in Movies or TV Shows."),
     DONE("✓", "You're all set",
         "Everything you connected now has its own section. Sections for things you skipped stay hidden until you add them.",
         "Change any of these later in Settings › Setup."),
@@ -82,6 +85,7 @@ private fun connected(step: SetupStep, plex: PlexViewModel, games: GamesViewMode
     SetupStep.YOUTUBE -> GoogleAccount.signedIn
     SetupStep.AI -> Opt.str("anthropic_key", "").isNotBlank() || PcHub.paired
     SetupStep.EXTRAS -> listOf("seerr_url", "mdblist_key", Fanart.KEY, Tmdb.KEY).any { Opt.str(it, "").isNotBlank() }
+    SetupStep.TASTE -> Taste.picked
     else -> false
 }
 
@@ -179,7 +183,7 @@ private fun StepBody(step: SetupStep, live: LiveViewModel, plex: PlexViewModel, 
     when (step) {
         SetupStep.WELCOME -> {
             Text("Choose one to jump to it, or press Start to go through them in order.", style = MaterialTheme.typography.bodySmall, color = Dim)
-            listOf(SetupStep.LIVE, SetupStep.PLEX, SetupStep.TRAKT, SetupStep.ROMM, SetupStep.YOUTUBE, SetupStep.AI, SetupStep.EXTRAS).forEach { s ->
+            listOf(SetupStep.LIVE, SetupStep.PLEX, SetupStep.TRAKT, SetupStep.ROMM, SetupStep.YOUTUBE, SetupStep.AI, SetupStep.EXTRAS, SetupStep.TASTE).forEach { s ->
                 // Each one opens its own step.
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card).focusRing(RoundedCornerShape(12.dp))
                     .clickable { SetupUi.step = s }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -241,6 +245,9 @@ private fun StepBody(step: SetupStep, live: LiveViewModel, plex: PlexViewModel, 
         }
         SetupStep.EXTRAS -> {
             Column(Modifier.focusRequester(first)) { ServicesPage { SetupUi.step = SetupStep.TRAKT } }
+        }
+        SetupStep.TASTE -> {
+            TastePicker(plex, if (rememberIsTv()) 4 else 3) { SetupUi.step = SetupStep.DONE }
         }
         SetupStep.DONE -> {
             SetupStep.values().filter { it != SetupStep.WELCOME && it != SetupStep.DONE }.forEach { s ->

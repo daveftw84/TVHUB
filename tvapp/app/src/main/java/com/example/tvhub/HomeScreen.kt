@@ -357,6 +357,10 @@ fun HomeScreen(
                 onInfo = { t -> resolve(t, false) })
         }
         // ✨ Claude's picks for you (with your own Anthropic key): personal rows, each with its reason.
+        // The best of "Pick 3 you like": one row on Home.
+        if (vod && show(HomeCategory.AI_PICKS)) plex.tasteRows.firstOrNull()?.let { row ->
+            item(key = "taste:" + row.title) { HubRow(row.title, row.reason, row.cards.size, all = row.cards) { items(row.cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
+        }
         if (vod && show(HomeCategory.AI_PICKS)) plex.hubAi.forEach { row ->
             item(key = "ai:" + row.title) { HubRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason, row.cards.size, all = row.cards) { items(row.cards) { t -> PosterCard(t, posterW) { Habits.picked(row.title, t.title); onTitle(t) } } } }
         }

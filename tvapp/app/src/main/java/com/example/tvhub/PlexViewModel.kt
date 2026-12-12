@@ -511,6 +511,81 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     private var aiJob: Job? = null
 
     /** Builds (or reuses, for 12 hours) Claude's rows. [liveShows]: shows watched on Live TV, most first. */
+    // --- "Pick 3 you like" ---
+
+    var showTaste by mutableStateOf(false)
+    /** Rows made from the picks: "Top picks for you", "Because you picked …", the picks' genres. */
+    var tasteRows by mutableStateOf<List<AiRow>>(emptyList())
+        private set
+    private var tasteJob: Job? = null
+
+    /** Posters to pick from: TMDB's well-known titles (marked when on your Plex), else a mix from your Plex. */
+    suspend fun tasteGrid(): List<Taste.Seed> {
+        val fromTmdb = io { Taste.gridFromTmdb() }.getOrNull().orEmpty()
+        if (fromTmdb.isNotEmpty()) {
+            val have = io { index.matchEach(fromTmdb.map { TraktId(it.title, null, it.tmdb, null, it.show) }) }.getOrNull()
+            return fromTmdb.mapIndexed { i, sd -> if (have?.getOrNull(i) != null) sd.copy(onPlex = true) else sd }
+        }
+        val plex = io { (index.sample(true, 18) + index.sample(false, 30)).distinctBy { it.ratingKey } }.getOrNull().orEmpty()
+        return plex.mapNotNull { m ->
+            val pic = poster(m, 342) ?: return@mapNotNull null
+            Taste.Seed(m.tmdb, m.imdb, m.type == "show", m.displayTitle, m.year, emptyList(), pic, onPlex = true)
+        }.shuffled()
+    }
+
+    fun loadTasteRows(force: Boolean = false) {
+        if (Profiles.kids) { tasteRows = emptyList(); return }
+        val seeds = Taste.seeds()
+        if (seeds.size < 3) { tasteRows = emptyList(); return }
+        if (!force && (tasteRows.isNotEmpty() || tasteJob?.isActive == true)) return
+        tasteJob?.cancel()
+        tasteJob = viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val key = traktKey()
+            // Each pick's recommendations: TMDB's, else Trakt's related titles.
+            val recs: List<Pair<Taste.Seed, List<TraktApi.Title>>> = seeds.map { sd ->
+                val tm = io { Taste.recommendations(sd).map { it.title } }.getOrNull().orEmpty()
+                val list = tm.ifEmpty {
+                    sd.imdb?.let { im -> io { TraktApi.related(key, if (sd.show) "shows" else "movies", im, 30) }.getOrNull() }.orEmpty()
+                }
+                sd to list
+            }
+            fun idOf(t: TraktApi.Title) = (if (t.id.isShow) "tv" else "m") + (t.id.tmdb ?: t.id.imdb ?: t.id.title.lowercase())
+            val seedIds = seeds.map { (if (it.show) "tv" else "m") + (it.tmdb ?: it.imdb ?: it.title.lowercase()) }.toSet()
+            // Top picks: titles several picks point to first, then the rest in order; watched ones left out.
+            val count = HashMap<String, Int>()
+            val firstSeen = LinkedHashMap<String, TraktApi.Title>()
+            recs.forEach { (_, l) -> l.forEach { t -> val k = idOf(t); count[k] = (count[k] ?: 0) + 1; firstSeen.putIfAbsent(k, t) } }
+            val blended = firstSeen.entries.filter { it.key !in seedIds }.sortedByDescending { count[it.key] ?: 0 }.map { it.value }
+            val out = ArrayList<AiRow>()
+            fun unwatched(l: List<HubTitle>) = l.filter { (it.item?.viewCount ?: 0) == 0 && (it.item?.viewedLeafCount ?: 0) < ((it.item?.leafCount ?: 0).coerceAtLeast(1)) }
+            unwatched(cards(blended, max = 40)).takeIf { it.size >= 4 }?.let {
+                out += AiRow(Ui.tr("Top picks for you"), Ui.tr("From the titles you picked: {0}", seeds.joinToString(", ") { s -> s.title }), it)
+                tasteRows = out.toList()
+            }
+            recs.forEach { (sd, l) ->
+                unwatched(cards(l, max = 30)).takeIf { it.size >= 4 }?.let {
+                    out += AiRow(Ui.tr("Because you picked {0}", sd.title), Ui.tr("Recommended from your picks"), it); tasteRows = out.toList()
+                }
+            }
+            io { Taste.genreRow(seeds) }.getOrNull()?.let { (label, list) ->
+                unwatched(cards(list, max = 30)).takeIf { it.size >= 4 }?.let {
+                    out += AiRow(Ui.tr("Because you like {0}", label), Ui.tr("Recommended from your picks"), it); tasteRows = out.toList()
+                }
+            }
+            tasteRows = out.toList()
+        }
+    }
+
+    /** Saves the picks and starts building their rows right away. */
+    fun saveTaste(picks: List<Taste.Seed>) {
+        Taste.save(getApplication(), picks)
+        tasteRows = emptyList()
+        loadTasteRows(force = true)
+        // AI picks rebuild with the new favourites.
+        prefs.edit().remove("ai_rows_v2_at").apply()
+    }
+
     /** What the last AI picks were built from (Settings shows it). */
     var aiInputs by mutableStateOf(prefs.getString("ai_inputs", null))
         private set
@@ -574,6 +649,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 if (traktMovies.isNotEmpty()) appendLine("Movies watched (${traktMovies.size} in all, a sample): " + traktMovies.shuffled().take(40).joinToString("; ") { it.title })
                 if (plexWatched.isNotEmpty()) appendLine("Watched on Plex ($plexWatchedCount titles, most-watched first): " + plexWatched.take(60).joinToString("; ") { it.displayTitle })
                 if (loved.isNotEmpty()) appendLine("Rated highly: " + loved.joinToString("; "))
+                Taste.seeds().takeIf { it.isNotEmpty() }?.let { t -> appendLine("Picked as favourites when setting up: " + t.joinToString("; ") { it.title }) }
                 if (hubContinue.isNotEmpty()) appendLine("In progress: " + hubContinue.take(15).joinToString("; ") { it.title })
                 if (liveShows.isNotEmpty()) appendLine("Watches on live TV: " + liveShows.take(15).joinToString("; "))
                 if (history.isEmpty() && loved.isEmpty() && hubContinue.isEmpty() && plexWatched.isEmpty() && traktShows.isEmpty()) appendLine("New viewer: no history yet; make broadly appealing, varied rows.")

@@ -49,12 +49,14 @@ fun NetflixHome(vm: PlexViewModel) {
     if (vm.showAnime) { AnimeScreen(vm) { vm.showAnime = false }; return }
     if (vm.showChannels) { MyChannelsScreen(vm) { vm.showChannels = false }; return }
     if (vm.showMyStuff) { MyStuffScreen(vm) { vm.showMyStuff = false }; return }
+    if (vm.showTaste) { TasteScreen(vm) { vm.showTaste = false }; return }
     val tv = rememberIsTv()
     LaunchedEffect(vm.server, TraktAccount.signedIn) {
         if (vm.hubContinue.isEmpty() && vm.hubSections.isEmpty()) vm.loadHub()
         vm.loadRecentByLibrary()
         if (vm.customRowItems.isEmpty()) vm.loadCustomRowItems()
         if (vm.hubAi.isEmpty()) vm.loadAiPicks(emptyList())
+        vm.loadTasteRows()
     }
     var traktCard by remember { mutableStateOf<HubTitle?>(null) }
     // The Movies tab only shows movies, the TV Shows tab only shows shows.
@@ -185,6 +187,18 @@ fun NetflixHome(vm: PlexViewModel) {
                 else NfRow("✨ " + r.title, r.reason) { items(r.cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } }
             } }
         }
+        // Rows from the titles you picked ("Pick 3 you like"), or an invite to pick some.
+        if (!Profiles.kids) {
+            vm.tasteRows.forEach { row ->
+                val cards = keep(row.cards)
+                if (cards.size >= 4) item(key = "taste:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
+            }
+            if (!Taste.picked) item(key = "tastecta") {
+                Row(Modifier.padding(start = 40.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pill("❤  " + Ui.tr("Pick 3 you like for better picks")) { vm.showTaste = true }
+                }
+            }
+        }
         vm.customRows.filter { !it.rotate || it == vm.rotatingPick }.forEach { row ->
             val cards = keep(vm.customRowItems[row].orEmpty())
             if (cards.isNotEmpty()) item(key = "custom:" + row.type + row.id) {
@@ -289,6 +303,7 @@ private fun CategoryPills(vm: PlexViewModel, libs: List<PlexLibrary>) {
         if (libs.size > 1) items(libs) { lib -> Pill(lib.title) { vm.openLibrary(lib) } }
         if (libs.size == 1) item { Pill(if (vm.section == "show") "All shows" else if (vm.section == "movie") "All movies" else libs[0].title) { vm.openLibrary(libs[0]) } }
         item { Pill("My Stuff") { vm.showMyStuff = true } }
+        if (!Profiles.kids && Taste.picked) item { Pill("❤ " + Ui.tr("Your picks")) { vm.showTaste = true } }
         // Genres sit up here as a menu (like the big streaming apps), not as a row of tiles further down.
         item {
             var open by remember { mutableStateOf(false) }

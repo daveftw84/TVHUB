@@ -326,6 +326,12 @@ Trakt ratings and latest 250 plays, everything watched on your Plex, and TV Hub'
 In December, TV Shows also gets a **Christmas episodes** row: the holiday episodes themselves from your Plex, mixed across
 shows, and OK plays the episode.
 
+**Pick 3 you like.** The setup wizard (and a ❤ button in Movies and TV Shows for each profile) shows a grid of well-known
+posters from TMDB, marked "On Plex" when you have them (without a TMDB key, titles from your Plex). Pick 3 or more and your
+rows are personal straight away: **Top picks for you** (titles several picks point to, watched ones left out, also on Home),
+**Because you picked …** for each pick (TMDB recommendations, else Trakt's related titles) and **Because you like** the
+picks' two main genres. Signed in to Trakt, the picks are rated 9/10 there; AI picks read them too. Change them with **❤ Your picks**.
+
 **Sports.** An **All sports** pill lists every sport's games for the day in one list. More leagues: Conference League,
 Championship, Carabao Cup, Eredivisie, Primeira Liga, Scottish Premiership, Saudi Pro League, Brasileirão, Argentina,
 Libertadores, Club World Cup, World Cup qualifying, friendlies, FCS college football, G League, college hockey, rugby

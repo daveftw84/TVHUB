@@ -60,6 +60,8 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   They read the whole watch history: all Trakt watched shows/movies, Trakt ratings and last 250 plays, Plex watched titles,
   and TV Hub's log. Settings > AI shows "What AI picks reads", "Buzzing online" and "What AI did lately" (each AI request).
   AI rows are marked ✨ / "AI pick". December: a "Christmas episodes" row in TV Shows plays the holiday episodes themselves.
+- "Pick 3 you like": setup wizard step and ❤ in Movies/TV Shows (per profile). TMDB poster grid (or Plex titles without a key);
+  makes "Top picks for you" (also on Home), "Because you picked …" and "Because you like <genres>" rows; rated 9 on Trakt.
 - Sports: "All sports" pill lists every sport's games for the day. With a TheSportsDB key the Sports page shows
   "TheSportsDB ✓ N live · N TV listings" (or the error); Settings > Sports > "Test TheSportsDB key". Frozen game feeds
   (picture stuck) switch to the next feed in about 10 seconds; one-feed games use other copies of the channel as backups.
