@@ -18,6 +18,10 @@ object DynamicRows {
         return n
     }
 
+    /** Words in a title that mark it as a holiday one (for the Holiday rows from your own library). */
+    val HOLIDAY_WORDS = listOf("christmas", "xmas", "santa", "holiday", "grinch", "noel", "hanukkah", "elf", "scrooge", "ebenezer",
+        "nutcracker", "mistletoe", "snowman", "frosty", "rudolph", "jingle", "yule", "sleigh", "north pole", "silent night", "winter wonderland")
+
     /** The season's row, from the date (null between seasons). */
     fun seasonal(movies: Boolean, now: Calendar = Calendar.getInstance()): Pick? {
         val m = now.get(Calendar.MONTH) + 1; val d = now.get(Calendar.DAY_OF_MONTH)

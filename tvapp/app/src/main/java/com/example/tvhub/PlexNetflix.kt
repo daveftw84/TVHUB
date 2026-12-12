@@ -21,6 +21,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -122,7 +123,8 @@ fun NetflixHome(vm: PlexViewModel) {
                 // Fades into the page, like Netflix.
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent, Color(0xAA141414), NfBg))))
                 if (tv) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xEE141414), Color(0x88141414), Color.Transparent))))
-                Column(Modifier.align(Alignment.TopStart).padding(start = if (tv) 40.dp else 16.dp, top = 12.dp)) {
+                val pillsAlpha by androidx.compose.animation.core.animateFloatAsState(if (tv && TopBarAuto.hide) 0f else 1f, tween(250), label = "pills")
+                Column(Modifier.align(Alignment.TopStart).padding(start = if (tv) 40.dp else 16.dp, top = 12.dp).graphicsLayer { alpha = pillsAlpha }) {
                     CategoryPills(vm, libs)
                 }
                 if (hero != null) Column(
@@ -213,24 +215,6 @@ fun NetflixHome(vm: PlexViewModel) {
         if (sec != "movie" && vm.hubTrendingShows.isNotEmpty()) item {
             NfRow("Trending TV Shows", "today on Trakt") { items(vm.hubTrendingShows) { t -> NfPoster(t, cardW) { openTitle(t) } } }
         }
-        // Browse by genre (opens the Trakt page on that genre, with what's on Plex marked).
-        item {
-            NfRow("Browse by Genre") {
-                items(TraktApi.GENRES.take(18)) { (id, label) ->
-                    GenreTile(label, GENRE_COLORS[(label.hashCode() and 0x7fffffff) % GENRE_COLORS.size]) {
-                        vm.openTrakt(); vm.selectTraktTab(TraktTab.GENRES); vm.setTraktGenre(genre = id)
-                    }
-                }
-            }
-        }
-        if (libs.isNotEmpty()) item {
-            NfRow("Your Libraries") {
-                items(libs) { lib ->
-                    val art = vm.recentByLibrary.firstOrNull { it.first.id == lib.id }?.second?.firstOrNull()?.let { vm.backdrop(it) }
-                    LibraryTile(lib.title, if (lib.type == "movie") "Movies" else "TV Shows", art, tv) { vm.openLibrary(lib) }
-                }
-            }
-        }
         val trendMore = keep(vm.hubTrending.drop(10))
         if (trendMore.isNotEmpty()) item {
             NfRow("Trending Now") { items(trendMore) { t -> NfPoster(t, cardW) { openTitle(t) } } }
@@ -256,7 +240,14 @@ fun NetflixHome(vm: PlexViewModel) {
         val boardH = maxHeight * 0.52f
         Column(Modifier.fillMaxSize()) {
             billboard(boardH, true)
-            LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 32.dp), content = rows)
+            // Rows keep their title in view (the focused card sits below it), and the top bar and pills hide while
+            // you're in them, like the big streaming apps. Up to the billboard brings them back.
+            val titleRoom = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
+            DisposableEffect(Unit) { onDispose { TopBarAuto.hide = false } }
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides remember(titleRoom) { rowPivot(titleRoom) }) {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f).onFocusChanged { TopBarAuto.hide = it.hasFocus },
+                    contentPadding = PaddingValues(bottom = 32.dp), content = rows)
+            }
         }
     } else LazyColumn(Modifier.fillMaxSize().background(NfBg), contentPadding = PaddingValues(bottom = 32.dp)) {
         item { billboard(470.dp, false) }
@@ -280,13 +271,26 @@ private fun CategoryPills(vm: PlexViewModel, libs: List<PlexLibrary>) {
         if (libs.size > 1) items(libs) { lib -> Pill(lib.title) { vm.openLibrary(lib) } }
         if (libs.size == 1) item { Pill(if (vm.section == "show") "All shows" else if (vm.section == "movie") "All movies" else libs[0].title) { vm.openLibrary(libs[0]) } }
         if (TraktAccount.signedIn) item { Pill("My List") { vm.openTrakt(); vm.selectTraktTab(TraktTab.WATCHLIST) } }
+        // Genres sit up here as a menu (like the big streaming apps), not as a row of tiles further down.
+        item {
+            var open by remember { mutableStateOf(false) }
+            Box {
+                Pill("Genres ▾") { open = true }
+                androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    TraktApi.GENRES.forEach { (id, label) ->
+                        androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = Color.White) }, onClick = {
+                            open = false; vm.openTrakt(); vm.selectTraktTab(TraktTab.GENRES); vm.setTraktGenre(genre = id)
+                        })
+                    }
+                }
+            }
+        }
         item { Pill("Search") { vm.openSearch() } }
         item { Pill(if (more) "Less ‹" else "More ›") { more = !more } }
         if (more) {
             item { Pill("Trakt") { vm.openTrakt() } }
             item { Pill("My files") { vm.showMyFiles = true } }
             item { Pill("My Channels") { vm.showChannels = true } }
-            item { Pill("Story Time") { KidsAi.open = "story" } }
             if (!Profiles.kids) item { Pill("Anime") { vm.showAnime = true } }
             if (!Profiles.kids) item { Pill("Add-ons") { vm.showAddons = true } }
         }
@@ -322,8 +326,11 @@ private fun NfRow(title: String, note: String? = null, onSeeAll: (() -> Unit)? =
             onSeeAll?.let { Text("See all ›", color = Color(0xFFBBBBBB), style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.focusRing(RoundedCornerShape(6.dp)).clickable(onClick = it).padding(4.dp)) }
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = if (tv) 40.dp else 14.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
+            (if (tv) PivotScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current)) {
+            LazyRow(contentPadding = PaddingValues(horizontal = if (tv) 40.dp else 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        }
     }
 }
 

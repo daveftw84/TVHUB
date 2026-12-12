@@ -206,6 +206,9 @@ fun TvTopBar(
 
 val TopBarHeight = 60.dp
 
+/** Set by a screen (Movies, TV Shows) while the remote is in its rows: the TV top bar slides away until you go back up. */
+object TopBarAuto { var hide by androidx.compose.runtime.mutableStateOf(false) }
+
 @Composable
 private fun TopBarTab(item: SideItem, focus: androidx.compose.ui.focus.FocusRequester?) {
     var focused by remember { mutableStateOf(false) }

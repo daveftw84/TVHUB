@@ -197,6 +197,18 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_library.db",
     // --- searching ---
 
     /** Every word typed must appear somewhere in the title; titles that start with the text come first. */
+    /** Titles of [type] whose name has any of [words] (e.g. Christmas, Santa): for seasonal rows from your own library. */
+    fun titleHasAny(words: List<String>, type: String, limit: Int = 60): List<PlexItem> {
+        if (words.isEmpty()) return emptyList()
+        val where = words.joinToString(" OR ") { "low LIKE ? ESCAPE '\\'" }
+        val sql = "SELECT $COLUMNS FROM items WHERE type = ? AND ($where) ORDER BY year DESC LIMIT ${limit * 4}"
+        val args = listOf(type) + words.map { "%${escape(fold(it))}%" }
+        // Whole words only ("elf" is the movie, not "Shelf" or "Himself").
+        val rx = Regex("\\b(" + words.joinToString("|") { Regex.escape(fold(it)) } + ")\\b")
+        return readableDatabase.rawQuery(sql, args.toTypedArray()).use { read(it) }
+            .filter { rx.containsMatchIn(fold(it.title)) }.distinctBy { it.title.lowercase() + it.year }.take(limit)
+    }
+
     fun search(query: String, limit: Int = 120): List<PlexItem> {
         imdbIdIn(query)?.let { return byIds(listOf(it), emptyList()) }
         val tokens = fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }

@@ -49,6 +49,7 @@ data class PlexItem(
     val resolution: String? = null,   // "4k", "1080", ...
     val subtitles: List<PlexSubtitle> = emptyList(),  // subtitle files beside the video (srt, ass, ...)
     val showKey: String? = null,      // for episodes: the show's ratingKey
+    val lastViewedAt: Long = 0,       // seconds since 1970 (Plex), 0 when unknown
     val markers: List<PlexMarker> = emptyList(),   // intro / credits, when Plex detected them
     val genres: List<String> = emptyList(),
     val cast: List<PlexPerson> = emptyList(),
@@ -440,6 +441,7 @@ object PlexApi {
             resolution = media0?.optString("videoResolution")?.ifEmpty { null },
             subtitles = subs,
             showKey = str("grandparentRatingKey"),
+            lastViewedAt = o.optLong("lastViewedAt"),
             markers = o.optJSONArray("Marker")?.let { a ->
                 (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map {
                     PlexMarker(it.optString("type"), it.optLong("startTimeOffset"), it.optLong("endTimeOffset"))

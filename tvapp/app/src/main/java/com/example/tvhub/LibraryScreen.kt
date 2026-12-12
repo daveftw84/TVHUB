@@ -117,9 +117,6 @@ fun LibraryScreen(vm: PlexViewModel) {
             }
             PlexState.Ready -> Browser(vm)
         }
-        if (tv && vm.state == PlexState.Ready) {
-            TvClock(Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 16.dp))
-        }
     }
 }
 

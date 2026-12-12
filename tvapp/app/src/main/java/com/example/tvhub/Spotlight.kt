@@ -59,6 +59,16 @@ val PivotScroll = object : BringIntoViewSpec {
     }
 }
 
+/** Up and down through rows: the focused card sits [titleRoom] px from the top, so the row's title above it stays in view. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun rowPivot(titleRoom: Float) = object : BringIntoViewSpec {
+    override val scrollAnimationSpec: AnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 420f)
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val d = offset - titleRoom
+        return if (kotlin.math.abs(d) < 2f) 0f else d
+    }
+}
+
 /**
  * The TV default for every other screen: scroll only when the focused item gets near an edge, then keep 18% of
  * room around it (so you can see what's next), with the same smooth spring.

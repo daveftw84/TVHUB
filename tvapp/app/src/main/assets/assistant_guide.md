@@ -20,7 +20,8 @@ Music and their games. It doesn't provide channels, movies or games itself.
 Home (a landing page: Continue Watching, New Episodes, On Live TV Now, Sports Now, YouTube, Games, Music; Settings >
 Home rows > "Show every row" brings back the old long Home), TV Shows and Movies (Plex, Netflix style; each shows only
 its own kind: billboard, Continue Watching, Top 10, Recently Added, trending, genres; the section name, library pills,
-My List, Search and More › (Trakt, My files, My Channels, Story Time, Anime, Add-ons) sit at the top), Live TV (full-screen like a cable box: ◀ opens the channel list,
+My List, Genres ▾, Search and More › (Trakt, My files, My Channels, Anime, Add-ons) sit at the top; on a TV the top bar
+and pills hide while you're in the rows; Continue Watching merges Plex On Deck and Trakt; Story Time is in the ≡ menu), Live TV (full-screen like a cable box: ◀ opens the channel list,
 OK shows info), Guide (TV guide grid), YouTube, Music, Sports, Games,
 Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hidden in Settings > App Behavior.
 - Home's On Live TV Now shows only events on right now (live games get a scoreboard card). Plex sports libraries

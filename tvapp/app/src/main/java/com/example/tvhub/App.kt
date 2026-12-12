@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
@@ -500,14 +501,20 @@ private fun AppContent() {
                         SideItem(Friends.friends.count { it.online }.let { if (it > 0) "Friends · $it" else "Friends" }, HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFF80CBC4), Friends.panel) { Friends.panel = true },
                         SideItem(if (AppShare.active) "Sharing · ${OnlineRooms.guests.size}" else "Share", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFFB74D), ScreenShare.panel) { ScreenShare.panel = true },
                         SideItem(if (Party.active) "Party ${Party.members.size}/${Party.MAX}" else "Party", HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFFFF80AB), Party.panel) { Party.panel = true },
-                        SideItem(LangQuick.current().substringAfter(' '), HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFA5D6A7), LangQuick.open) { LangQuick.open = true }) +
+                        SideItem(LangQuick.current().substringAfter(' '), HubIcons.Search, androidx.compose.ui.graphics.Color(0xFFA5D6A7), LangQuick.open) { LangQuick.open = true },
+                        // Story Time lives on the kids' Home; grown-ups reading with a child find it here.
+                        SideItem("Story Time", HubIcons.Library, androidx.compose.ui.graphics.Color(0xFFFFD54F), KidsAi.open == "story") { KidsAi.open = "story" }) +
                         // Movies & Series from your Xtream Codes login (M3U links have none to ask for).
                         (if (XtreamVod.available) listOf(SideItem("Movies & Series", HubIcons.Library, androidx.compose.ui.graphics.Color(0xFFCE93D8), XtreamVod.open) { XtreamVod.open = true }) else emptyList())
                     if (!Profiles.kids) {
                         // Everyone but kids: a bar across the top (like the big streaming apps) instead of a side menu.
                         // Home draws its big picture under the bar; every other screen starts below it.
                         val underBar = tab == Tab.HOME && Spotlight.on
-                        body(Modifier.fillMaxSize().padding(top = if (tvFullVideo || underBar) 0.dp else TopBarHeight,
+                        // Movies and TV Shows: the bar slides away while the remote is in the rows, and comes back on the way up.
+                        val barGone = TopBarAuto.hide && tab.plex && !menuFocused
+                        val barShift by androidx.compose.animation.core.animateFloatAsState(if (barGone) 1f else 0f,
+                            androidx.compose.animation.core.tween(260), label = "bar")
+                        body(Modifier.fillMaxSize().padding(top = if (tvFullVideo || underBar) 0.dp else TopBarHeight * (1f - barShift),
                             start = if (tvFullVideo) 0.dp else 24.dp))
                         if (!tvFullVideo && !setupShown) {
                             val main = listOf(Tab.HOME, Tab.SHOWS, Tab.MOVIES, Tab.LIVE, Tab.GUIDE, Tab.SPORTS, Tab.YOUTUBE, Tab.GAMES, Tab.MUSIC)
@@ -524,7 +531,8 @@ private fun AppContent() {
                                 allowed.filter { it == Tab.SETTINGS }.map(::itemOf)
                             TvTopBar(main.filter { it in allowed }.map(::itemOf), more,
                                 onSearch = { tab = Tab.HOME; Buttons.searchRequested = true },
-                                focus = menuFocus, overArt = underBar, onFocused = { menuFocused = it })
+                                focus = menuFocus, overArt = underBar, onFocused = { menuFocused = it },
+                                modifier = Modifier.graphicsLayer { translationY = -size.height * barShift; alpha = 1f - barShift })
                         }
                     } else {
                     // The screen gets the whole width (a little room on the left for TVs that crop the edges).

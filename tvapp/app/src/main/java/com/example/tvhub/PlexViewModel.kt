@@ -593,12 +593,18 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
         suspend fun row(kind: String, p: DynamicRows.Pick): Pair<String, List<HubTitle>>? {
             val acc = ArrayList<HubTitle>()
-            for (page in 1..3) {
+            // Holidays: your own Christmas titles first (Trakt's holiday list alone left only a handful with pictures).
+            if (p.genre == "holiday") io {
+                index.titleHasAny(DynamicRows.HOLIDAY_WORDS, if (kind == "movies") "movie" else "show", 60)
+            }.getOrNull().orEmpty().forEach { m ->
+                acc += HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m, traktId = TraktId(m.title, m.imdb, m.tmdb, m.tvdb, m.type == "show"))
+            }
+            for (page in 1..5) {
                 val list = io { TraktApi.browse(key, kind, p.genre, p.years, p.list, 100, p.extra, page) }.getOrNull() ?: break
                 acc += cards(list.map { TraktApi.Title(it.id, it.year, it.overview, it.poster, it.facts) }, max = 100)
-                if (acc.size >= 15 || list.size < 100) break
+                if (acc.size >= 40 || list.size < 100) break
             }
-            return acc.distinctBy { it.item?.ratingKey ?: ("t:" + it.title) }.takeIf { it.size >= 4 }?.let { p.title to it.take(30) }
+            return acc.distinctBy { it.item?.ratingKey ?: ("t:" + it.title) }.takeIf { it.size >= 4 }?.let { p.title to it.take(50) }
         }
         DynamicRows.seasonal(true)?.let { p -> row("movies", p)?.let { out += it; hubDynamic = out.toList() } }
         DynamicRows.seasonal(false)?.let { p -> row("shows", p)?.let { out += it; hubDynamic = out.toList() } }
@@ -976,16 +982,22 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 }
-                if (cw != null) {
-                    hubContinueFrom = "Trakt"
-                } else {
-                    hubContinueFrom = "Plex"
-                    val s = server
-                    cw = if (s == null) emptyList() else
-                        io { PlexApi.page(s, clientId, "/library/onDeck", 0, 20).items }.getOrNull().orEmpty().map { item ->
-                            HubTitle(item.displayTitle, item.displaySubtitle.orEmpty(), poster(item), item, item.progress, item.summary, resume = true)
-                        }
+                // Plex's On Deck and Trakt's list together, one card per show or movie, the most recent first.
+                val traktCw = cw
+                val s = server
+                val deck = if (s == null) emptyList() else
+                    io { PlexApi.page(s, clientId, "/library/onDeck", 0, 30).items }.getOrNull().orEmpty()
+                hubContinueFrom = when { traktCw == null -> "Plex"; deck.isEmpty() -> "Trakt"; else -> "Plex & Trakt" }
+                val traktWhen = traktCw.orEmpty().associateWith { t -> traktWhen(t) }
+                val deckCards = deck.map { item ->
+                    HubTitle(item.displayTitle, item.displaySubtitle.orEmpty(), poster(item), item, item.progress, item.summary, resume = true) to
+                        item.lastViewedAt * 1000
                 }
+                fun sameTitle(t: HubTitle): String = t.item?.let { it.showKey ?: it.ratingKey } ?: ("t:" + t.title.lowercase())
+                cw = (traktCw.orEmpty().map { it to (traktWhen[it] ?: 0L) } + deckCards)
+                    .sortedByDescending { it.second }
+                    .distinctBy { sameTitle(it.first) }
+                    .map { it.first }
                 hubContinue = cw.orEmpty()
 
                 // Only titles in your library are shown, so Continue Watching hides the rest too.
@@ -1225,6 +1237,14 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Trakt's paused movies and episodes, matched to the exact Plex movie or episode. */
+    /** When each Trakt Continue Watching card was last watched (to sort it among Plex's On Deck). */
+    private val playbackWhen = java.util.concurrent.ConcurrentHashMap<HubTitle, Long>()
+    private fun traktWhen(t: HubTitle): Long = playbackWhen[t] ?: 0L
+    private fun isoMs(s: String): Long = runCatching {
+        java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+            .parse(s.take(19))?.time ?: 0L
+    }.getOrDefault(0L)
+
     private suspend fun matchPlayback(list: List<TraktApi.Playback>): List<HubTitle> {
         val matches = io { matchAll(list.map { it.id }) }.getOrNull() ?: list.map { null }
         val s = server
@@ -1249,7 +1269,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 resume = true,
                 playbackId = p.playbackId,
                 traktId = p.id,
-            )
+            ).also { playbackWhen[it] = isoMs(p.pausedAt) }
         }
     }
 
@@ -2579,10 +2599,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ Pictures
 
-    fun poster(item: PlexItem, width: Int = 300): String? =
+    fun poster(item: PlexItem, width: Int = 500): String? =
         server?.let { s -> (item.posterThumb ?: item.thumb)?.let { PlexApi.imageUrl(s, it, width, width * 3 / 2) } }
 
-    fun landscape(item: PlexItem, width: Int = 480): String? =
+    fun landscape(item: PlexItem, width: Int = 720): String? =
         server?.let { s ->
             val path = if (item.type == "episode") item.thumb ?: item.art else item.art ?: item.thumb
             path?.let { PlexApi.imageUrl(s, it, width, width * 9 / 16) }
@@ -2605,7 +2625,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         if (path.startsWith("http")) path else server?.let { s -> PlexApi.imageUrl(s, path, w, h) }
 
     fun backdrop(item: PlexItem): String? =
-        server?.let { s -> (item.art ?: item.thumb)?.let { PlexApi.imageUrl(s, it, 1280, 720) } }
+        server?.let { s -> (item.art ?: item.thumb)?.let { PlexApi.imageUrl(s, it, 1920, 1080) } }
 
     fun report(item: PlexItem, state: String, timeMs: Long, durationMs: Long) {
         val s = server ?: return
