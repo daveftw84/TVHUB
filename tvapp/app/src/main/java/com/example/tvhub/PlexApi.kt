@@ -64,7 +64,7 @@ data class PlexItem(
     val watched: Boolean get() = if (leafCount > 0) viewedLeafCount >= leafCount else viewCount > 0
     val progress: Float
         get() = if (duration > 0 && viewOffset > 0) (viewOffset.toFloat() / duration).coerceIn(0f, 1f) else 0f
-    val displayTitle: String get() = if (type == "episode") showTitle ?: title else title
+    val displayTitle: String get() = cleanTitle(if (type == "episode") showTitle ?: title else title)
     val displaySubtitle: String?
         get() = when (type) {
             "episode" -> "S$season • E$index"
@@ -573,3 +573,9 @@ object PlexApi {
             token, clientId, method = "PUT")
     }
 }
+
+/** File-name leftovers in titles: "UFC 17 Redemption (1998) [imdb-tt0485283]" -> "UFC 17 Redemption". */
+private val tagRx = Regex("""\s*[\[{][^\]}]*[\]}]""")
+private val yearTailRx = Regex("""\s*\((19|20)\d{2}\)\s*$""")
+fun cleanTitle(t: String): String = if ('[' !in t && '{' !in t && '(' !in t) t
+    else t.replace(tagRx, "").replace(yearTailRx, "").trim().ifEmpty { t }

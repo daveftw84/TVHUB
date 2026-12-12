@@ -19,7 +19,11 @@ import org.json.JSONObject
 object LiveThemes {
     const val KEY = "live_themes"         // on by default
     private const val AI_CACHE = "live_themes_ai"
-    data class Theme(val name: String, val keywords: List<String>)
+    /** [sports]: games may count (Olympics, World Cup). Other themes skip sports, so the Carolina Hurricanes aren't a storm. */
+    data class Theme(val name: String, val keywords: List<String>, val sports: Boolean = false)
+    /** A theme needs this many channels, or it isn't worth a category. */
+    private const val MIN_CHANNELS = 4
+    private val sportyRx = Regex("(?i)sport|espn|\\bppv\\b|event|\\b(nfl|nba|nhl|mlb|ahl|ncaa\\w*|ufc|wwe)\\b|golf|deporte")
     const val TOP_RATED = "⭐ Top Rated On Now"
 
     /** Theme name -> channels airing it (now first). */
@@ -35,12 +39,12 @@ object LiveThemes {
             else -> emptyList()
         }
         return seasonal + listOf(
-            Theme("🏅 Olympics", listOf("olympic", "olympics", "paralympic", "juegos olímpicos")),
+            Theme("🏅 Olympics", listOf("olympic", "olympics", "paralympic", "juegos olímpicos"), sports = true),
             Theme("🗳 Election Results", listOf("election", "elections", "decision 20", "america votes", "results night", "primary results", "midterm", "elecciones")),
             Theme("🚨 Breaking News", listOf("breaking news", "special report", "breaking:", "live coverage", "developing story", "última hora")),
-            Theme("🏆 World Cup", listOf("world cup", "copa mundial", "copa del mundo")),
+            Theme("🏆 World Cup", listOf("world cup", "copa mundial", "copa del mundo"), sports = true),
             Theme("🎬 Awards Night", listOf("oscars", "academy awards", "golden globes", "grammy", "emmy", "red carpet")),
-            Theme("🌀 Storm Watch", listOf("hurricane", "tornado", "severe weather", "storm coverage", "blizzard")),
+            Theme("🌀 Storm Watch", listOf("hurricane coverage", "tornado warning", "severe weather", "storm coverage", "blizzard warning")),
         )
     }
 
@@ -62,8 +66,8 @@ object LiveThemes {
             val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE).forTask(AiModels.Task.THEMES).maxTokens(6000L)
                 .outputConfig(OutputConfig.builder().effort(AiModels.effort(AiModels.Task.THEMES)).format(JsonOutputFormat.builder().schema(schema).build()).build())
                 .system("Today is $date. From this TV guide sample (channel | on now | next), find up to 6 timely themes many channels share today: " +
-                    "big events (Olympics, an election night, a royal wedding, a launch), breaking stories, holidays and seasons, a sport's big day, " +
-                    "marathons of one franchise. Name each like a TV category starting with one emoji (\"🗳 2026 Election Results\"). keywords: 3-12 " +
+                    "big events (Olympics, an election night, a royal wedding, a launch), breaking stories, holidays and seasons, a sport's big day. " +
+                    "Only themes most viewers would care about and that at least 4 channels share; no marathons of one show. Name each like a TV category starting with one emoji (\"🗳 2026 Election Results\"). keywords: 3-12 " +
                     "lowercase words or phrases that appear in those programme titles. Skip themes that are only one channel.")
                 .addUserMessage(lines.joinToString("\n").take(40000)).build()
             val o = JSONObject(AiPicks.client().messages().create(params).content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString(""))
@@ -79,7 +83,8 @@ object LiveThemes {
     fun rebuild(live: LiveViewModel) {
         if (!Opt.bool(KEY, true)) { groups = emptyMap(); return }
         val now = System.currentTimeMillis()
-        val chans = live.channels.distinctBy { it.key }
+        // Your own country's channels only (foreign channels made themes nobody here can follow).
+        val chans = live.channels.distinctBy { it.key }.filter { PlaylistMix.regionOf(it) == null }
         // What's on each channel from 30 minutes ago to 4 hours from now.
         val window = chans.associateWith { ch -> live.programmesFor(ch).filter { it.end > now - 30 * 60_000L && it.start < now + 4 * 3_600_000L } }
         val lines = window.entries.filter { it.value.isNotEmpty() }.shuffled(java.util.Random(now / 3_600_000L)).take(500)
@@ -90,10 +95,12 @@ object LiveThemes {
             if (t.keywords.isEmpty()) continue
             val rx = Regex("(?i)(" + t.keywords.joinToString("|") { "\\b" + Regex.escape(it) } + ")")
             val hits = window.mapNotNull { (ch, ps) ->
-                val p = ps.firstOrNull { rx.containsMatchIn(it.title + " " + it.subTitle + " " + it.categories.joinToString(" ")) } ?: return@mapNotNull null
+                if (!t.sports && (EventName.event(ch.name) != null || sportyRx.containsMatchIn(ch.group + " " + ch.name))) return@mapNotNull null
+                val p = ps.firstOrNull { p -> (t.sports || p.categories.none { it.contains("sport", true) }) &&
+                    rx.containsMatchIn(p.title + " " + p.subTitle + " " + p.categories.joinToString(" ")) } ?: return@mapNotNull null
                 Triple(ch, p.start <= now, p.start)
             }.sortedWith(compareBy({ !it.second }, { it.third })).map { it.first }
-            if (hits.size >= 2) out[t.name] = hits
+            if (hits.size >= MIN_CHANNELS) out[t.name] = hits
         }
         // ⭐ Movies and shows on now with an IMDb rating of 7.5 or more (ratings saved by the guide's lookups), best first.
         val rated = window.mapNotNull { (ch, ps) ->
@@ -101,7 +108,7 @@ object LiveThemes {
             val r = GuideMeta.cachedRating(p) ?: return@mapNotNull null
             if (r >= 7.5) ch to r else null
         }.sortedByDescending { it.second }.map { it.first }
-        if (rated.size >= 2) out[TOP_RATED] = rated
+        if (rated.size >= MIN_CHANNELS) out[TOP_RATED] = rated
         groups = out
     }
 }

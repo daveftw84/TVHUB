@@ -92,12 +92,49 @@ object PlaylistMix {
         "Religious" to Regex("relig|church|gospel|christian|catholic|islam|quran|god tv|tbn|ewtn", RegexOption.IGNORE_CASE),
         "Local" to Regex("local|\\babc\\b|\\bcbs\\b|\\bnbc\\b|\\bfox\\b \\d|\\bpbs\\b|\\bcw\\b|affiliates?", RegexOption.IGNORE_CASE),
         "Español" to Regex("españ|espan|spanish|latino|latin|mexic|telemundo|univision|\\bes\\b|\\bmx\\b|hispan", RegexOption.IGNORE_CASE),
-        "International" to Regex("\\b(uk|ca|fr|de|it|pt|br|ar|in|pk|ar|tr|ru|pl|nl|gr|ro|ex-yu|arab|asia|africa|caribbean)\\b|international|world", RegexOption.IGNORE_CASE),
+        // Countries are handled by regionOf() first; this only catches groups that say so in words.
+        "International" to Regex("international|\\bex-?yu\\b|\\barab|\\basia\\b|\\bafrica\\b|caribbean", RegexOption.IGNORE_CASE),
         "Entertainment" to Regex("entertain|general|variety|lifestyle|reality|comedy|drama|\\bamc\\b|\\btnt\\b|\\btbs\\b|usa network|bravo|\\bfx\\b", RegexOption.IGNORE_CASE),
     )
+    // ---------------------------------------------------------------- countries
+    // "BIH: RTV Zenica", "|UK| Sky One", "USA - Sports", "[FR] TF1": the country code in front of the group or name.
+    private val regionRx = Regex("""^\s*[\[|(]?\s*([A-Z]{2,3}|EX-?YU|LATAM|ARAB)\s*[\]|:)\-–]""")
+    private val notCountry = setOf("TV", "HD", "SD", "FHD", "UHD", "VIP", "PPV", "NEW", "THE", "ALL", "BOX", "MIX", "ESP", "NBA", "NFL", "NHL", "MLB", "UFC", "WWE", "AEW", "MLS", "EPL", "NCAA", "F1")
+    private val iso2: Set<String> by lazy { java.util.Locale.getISOCountries().toSet() }
+    private val iso3 by lazy { java.util.Locale.getISOCountries().associateBy { runCatching { java.util.Locale("", it).isO3Country }.getOrDefault("") } }
+    private val spanishCountries = setOf("ES", "MX", "AR", "CO", "CL", "PE", "VE", "EC", "GT", "CU", "BO", "DO", "HN", "PY", "SV", "NI", "CR", "PA", "UY", "PR")
+    /** Your country's codes ("US", "USA", plus "EN"): channels with these, or with none, are yours. */
+    private val home: Set<String> by lazy {
+        val c = java.util.Locale.getDefault().country.uppercase().ifEmpty { "US" }
+        setOfNotNull(c, runCatching { java.util.Locale("", c).isO3Country.uppercase() }.getOrNull(), "EN", "ENG") +
+            (if (c == "US") setOf("US", "USA", "AM") else emptySet())
+    }
+    /** The country code in front of a channel's group or name ("BA" for "BIH:"), or null for none or your own. */
+    fun regionOf(ch: Channel): String? {
+        for (text in listOfNotNull(ch.origGroup ?: ch.group, ch.name)) {
+            val raw = regionRx.find(text)?.groupValues?.get(1)?.uppercase()?.replace("-", "") ?: continue
+            if (raw in notCountry) continue
+            if (raw in home) return null
+            when (raw) { "EXYU" -> return "EXYU"; "LATAM" -> return "LATAM"; "ARAB" -> return "ARAB"; "UK" -> return "GB" }
+            if (raw.length == 2 && raw in iso2) return raw
+            iso3[raw]?.let { return if (it in home) null else it }
+        }
+        return null
+    }
+    /** "International · Bosnia" style group for a foreign channel; Spanish-speaking countries go to Español. */
+    private fun foreignGroup(region: String): String = when {
+        region in spanishCountries || region == "LATAM" -> "Español"
+        region == "EXYU" -> "International · Ex-Yu"
+        region == "ARAB" -> "International · Arabic"
+        else -> "International · " + java.util.Locale("", region).getDisplayCountry(java.util.Locale.US).ifEmpty { region }
+    }
+
     fun categoryOf(ch: Channel, ai: Map<String, String> = map(AI)): String {
         val g = ch.origGroup ?: ch.group
-        ai[g]?.let { if (it in categories) return it }
+        // Foreign channels first: never in your Sports or Entertainment, one group per country instead.
+        if (rules[0].second.containsMatchIn(g)) return "Adult"
+        regionOf(ch)?.let { return foreignGroup(it) }
+        ai[g]?.let { if (it in categories && it != "International") return it }
         rules.firstOrNull { it.second.containsMatchIn(g) }?.let { return it.first }
         rules.firstOrNull { it.second.containsMatchIn(ch.name) }?.let { return it.first }
         return "Entertainment"

@@ -160,7 +160,8 @@ fun knownChannels(live: LiveViewModel, m: Espn.Match): List<Channel> {
 @Composable
 fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) -> Unit, onSearch: (String) -> Unit,
                  onCatchup: (Channel, Programme) -> Unit = { _, _ -> }, plex: PlexViewModel? = null,
-                 onOpenPlex: (PlexItem) -> Unit = {}, onHighlights: (TubeVideo) -> Unit = {}) {
+                 onOpenPlex: (PlexItem) -> Unit = {}, onHighlights: (TubeVideo) -> Unit = {},
+                 onOpenPlexLibrary: (PlexLibrary) -> Unit = {}) {
     LaunchedEffect(Unit) {
         if (vm.leagues.isEmpty()) vm.load()
         // Live scores: refresh every 30 seconds while something is live.
@@ -251,6 +252,31 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                                 AsyncImage(model = plex.poster(i), contentDescription = i.title, contentScale = ContentScale.Crop,
                                     modifier = Modifier.width(110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Color(0x22000000)))
                                 Text(i.title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            // Your Plex sports libraries (UFC, wrestling, old games): newest first, and a tile to browse each one.
+            val sportLibs = plex?.libraries.orEmpty().filter { plex?.isSportsLibrary(it) == true }
+            if (sportLibs.isNotEmpty() && plex != null) item(key = "plexlibs") {
+                LaunchedEffect(Unit) { if (plex.recentByLibrary.isEmpty()) plex.loadRecentByLibrary() }
+                val recent = plex.recentByLibrary.filter { r -> sportLibs.any { it.id == r.first.id } }.flatMap { it.second }.take(30)
+                Column {
+                    Text(Ui.tr("Sports on your Plex"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        items(sportLibs, key = { "lib:" + it.id }) { lib ->
+                            Box(Modifier.width(150.dp).height(84.dp).focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF1E2A3A)).clickable { onOpenPlexLibrary(lib) }.padding(10.dp)) {
+                                Text(lib.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.TopStart))
+                                Text(Ui.tr("Browse all ›"), color = Color(0xFFB0BEC5), style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.BottomStart))
+                            }
+                        }
+                        items(recent, key = { "rec:" + (it.ratingKey ?: it.title) }) { i ->
+                            Column(Modifier.width(150.dp).focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).clickable { onOpenPlex(i) }) {
+                                AsyncImage(model = plex.landscape(i) ?: plex.poster(i), contentDescription = i.displayTitle, contentScale = ContentScale.Crop,
+                                    modifier = Modifier.width(150.dp).height(84.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x22000000)))
+                                Text(i.displayTitle, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                             }
                         }
                     }

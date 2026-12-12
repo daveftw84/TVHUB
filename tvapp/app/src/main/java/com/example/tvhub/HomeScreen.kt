@@ -598,11 +598,14 @@ fun HomeScreen(
             EmptyRow("Last Watched Channels", "Watch your first channel to populate this category", goLive)
         }
         // Landing page: your favorite and last watched channels together, each with what's on now.
-        val liveRow = (if (full) channels else favs + channels).distinctBy { it.key }
+        // Event channels only show while their event is on (not hours before, with just a name and a time).
+        val liveRow = minuteTick.let { (if (full) channels else favs + channels).distinctBy { it.key }.filter { EventEpg.onNow(it) != false } }
         if (liveOn && show(HomeCategory.LAST_CHANNELS) && liveRow.isNotEmpty()) item {
             HubRow(if (full) "Last Watched Channels" else "On Live TV Now", count = liveRow.size) {
                 items(liveRow, key = { "ch:" + it.key }) { ch ->
-                    ChannelCard(ch, live.nowNext(ch).first?.title, tv) { onWatchChannel(ch) }   // the channel logo
+                    val game = EventEpg.gameOn(ch)
+                    if (game != null) GameNowCard(ch, game, tv) { onWatchChannel(ch) }
+                    else ChannelCard(ch, live.nowNext(ch).first?.title, tv) { onWatchChannel(ch) }   // the channel logo
                 }
             }
         }
@@ -1274,6 +1277,32 @@ private fun Top10Card(rank: Int, t: HubTitle, width: Dp, onClick: () -> Unit) {
                 fontWeight = FontWeight.Black, letterSpacing = (-6).sp, drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = 5f)),
             modifier = Modifier.align(Alignment.BottomStart).offset(y = width * 0.16f))
         Box(Modifier.align(Alignment.BottomEnd)) { PosterCard(t, width, onClick = onClick) }
+    }
+}
+
+/** An event channel showing a game: both teams' logos, the score or time, and the channel underneath. */
+@Composable
+private fun GameNowCard(ch: Channel, g: Espn.Match, tv: Boolean, onClick: () -> Unit) {
+    val w = if (tv) 200.dp else 160.dp
+    Column(Modifier.width(w)) {
+        Box(Modifier.width(w).height(w * 9 / 16).focusRing(CardShape, 1.06f).clip(CardShape)
+            .background(Brush.linearGradient(listOf(Color(0xFF1F2A44), Color(0xFF101318)))).clickable(onClick = onClick)) {
+            Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(g.away, g.home).forEachIndexed { i, t ->
+                    if (i == 1) Text(listOfNotNull(g.away?.score, g.home?.score).takeIf { it.size == 2 }?.joinToString(" – ") ?: "vs",
+                        color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    if (t?.logo != null) AsyncImage(model = t.logo, contentDescription = t.name, contentScale = ContentScale.Fit, modifier = Modifier.size(if (tv) 52.dp else 44.dp))
+                    else Text(t?.short?.ifEmpty { null } ?: t?.name?.take(3) ?: "?", color = Color.White, fontWeight = FontWeight.Black)
+                }
+            }
+            Text(if (g.state == "in") "LIVE" else g.status, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black,
+                modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(3.dp))
+                    .background(if (g.state == "in") Color(0xFFE50914) else Color(0x99000000)).padding(horizontal = 5.dp, vertical = 1.dp))
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(g.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+        Text(listOfNotNull(g.league.ifEmpty { null }, g.status.takeIf { g.state == "in" && it.isNotBlank() }).joinToString(" · ").ifEmpty { ch.name },
+            maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

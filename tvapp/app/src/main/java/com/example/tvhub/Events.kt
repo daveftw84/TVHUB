@@ -165,6 +165,20 @@ object EventEpg {
     }
     fun forget() = synchronized(cache) { cache.clear() }
 
+    /**
+     * For an event channel: whether its event is on right now (null for an ordinary channel). Before the start time, after
+     * the end, or with no time and no live game found, it's not on.
+     */
+    fun onNow(ch: Channel): Boolean? {
+        val event = EventName.event(ch.name) ?: return null
+        val l = programmes(ch)
+        val now = System.currentTimeMillis()
+        if (l.size == 3) return now >= l[1].start && now < l[1].end
+        return matchFor(event)?.second?.state == "in"
+    }
+    /** The game on an event channel, when ESPN has it (for logos and the score). */
+    fun gameOn(ch: Channel): Espn.Match? = EventName.event(ch.name)?.let { matchFor(it)?.second }
+
     /** When the event on [ch] ends (from its guide), or null when the name has no time. */
     fun endFor(ch: Channel): Long? = programmes(ch).let { l -> if (l.size == 3) l[1].end else null }
 

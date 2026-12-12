@@ -57,8 +57,9 @@ fun NetflixHome(vm: PlexViewModel) {
     // The Movies tab only shows movies, the TV Shows tab only shows shows.
     val sec = vm.section
     val keep: (List<HubTitle>) -> List<HubTitle> = { l -> if (sec == null) l else l.filter { vm.inSection(it) } }
-    val libs = vm.libraries.filter { sec == null || it.type == sec }
-    val byLib = vm.recentByLibrary.filter { sec == null || it.first.type == sec }
+    // Sports libraries live in the Sports section.
+    val libs = vm.libraries.filter { sec == null || (it.type == sec && !vm.isSportsLibrary(it)) }
+    val byLib = vm.recentByLibrary.filter { sec == null || (it.first.type == sec && !vm.isSportsLibrary(it.first)) }
     var addToList by remember { mutableStateOf<TraktId?>(null) }
     val openTitle: (HubTitle) -> Unit = { t ->
         val item = t.item
@@ -171,7 +172,7 @@ fun NetflixHome(vm: PlexViewModel) {
         vm.customRows.filter { !it.rotate || it == vm.rotatingPick }.forEach { row ->
             val cards = keep(vm.customRowItems[row].orEmpty())
             if (cards.isNotEmpty()) item(key = "custom:" + row.type + row.id) {
-                NfRow(row.name) { items(cards) { t -> NfPoster(t, cardW) { openTitle(t) } } }
+                NfRow(row.name) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } }
             }
         }
         if (sec != "movie" && vm.hubNewEpisodes.isNotEmpty()) item {
@@ -198,12 +199,12 @@ fun NetflixHome(vm: PlexViewModel) {
         // ✨ Claude's picks for you.
         vm.hubAi.forEach { row ->
             val cards = keep(row.cards)
-            if (cards.isNotEmpty()) item(key = "ai:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW) { openTitle(t) } } } }
+            if (cards.isNotEmpty()) item(key = "ai:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
         }
         // The season's rows and today's rotating picks (new every visit).
         vm.hubDynamic.forEach { (title, all) ->
             val cards = keep(all)
-            if (cards.isNotEmpty()) item(key = "dyn:$title") { NfRow(title.removePrefix("🎲 "), if (title.startsWith("🎲")) "changes every visit" else "this season") { items(cards) { t -> NfPoster(t, cardW) { openTitle(t) } } } }
+            if (cards.isNotEmpty()) item(key = "dyn:$title") { NfRow(title.removePrefix("🎲 "), if (title.startsWith("🎲")) "changes every visit" else "this season") { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
         }
         // Trending right now (Trakt): what's on Plex plays, the rest can be added or requested.
         if (sec != "show" && vm.hubTrendingMovies.isNotEmpty()) item {
@@ -311,10 +312,13 @@ private fun HeroButton(label: String, primary: Boolean = false, modifier: Modifi
 private fun NfRow(title: String, note: String? = null, onSeeAll: (() -> Unit)? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     val tv = rememberIsTv()
     Column(Modifier.padding(top = 14.dp)) {
+        // The note goes under the title (beside a long title it was squeezed into a tall, empty-looking column).
         Row(Modifier.padding(horizontal = if (tv) 40.dp else 14.dp), verticalAlignment = Alignment.Bottom) {
-            Text(title, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-            note?.let { Text("  $it", color = Color(0xFF8C8C8C), style = MaterialTheme.typography.bodySmall) }
-            Spacer(Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                note?.let { Text(it, color = Color(0xFF8C8C8C), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
             onSeeAll?.let { Text("See all ›", color = Color(0xFFBBBBBB), style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.focusRing(RoundedCornerShape(6.dp)).clickable(onClick = it).padding(4.dp)) }
         }
@@ -324,9 +328,14 @@ private fun NfRow(title: String, note: String? = null, onSeeAll: (() -> Unit)? =
 }
 
 @Composable
-private fun NfPoster(t: HubTitle, width: Dp, badge: String? = null, onClick: () -> Unit) {
+private fun NfPoster(t: HubTitle, width: Dp, badge: String? = null, caption: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(6.dp)
-    Box(Modifier.width(width).aspectRatio(2f / 3f).onFocusChanged { if (it.isFocused) Previews.focus(t.item) }.focusRing(shape, 1.1f).clip(shape).background(Color(0xFF2A2A2A)).clickable(onClick = onClick)) {
+    // Picked-for-you rows (lectures, documentaries, odd artwork): the name under the picture, so you know what it is.
+    if (caption) Column(Modifier.width(width)) {
+        NfPoster(t, width, badge, false, onClick)
+        Text(t.title, color = Color(0xFFDDDDDD), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp))
+    } else Box(Modifier.width(width).aspectRatio(2f / 3f).onFocusChanged { if (it.isFocused) Previews.focus(t.item) }.focusRing(shape, 1.1f).clip(shape).background(Color(0xFF2A2A2A)).clickable(onClick = onClick)) {
         Text(t.title, color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.Center).padding(6.dp))
         t.poster?.let { AsyncImage(model = it, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         badge?.let {

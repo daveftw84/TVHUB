@@ -757,6 +757,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val soon = listings.filter { it.end > now && it.start < now + 30 * HOUR }
                 sportsEvents = Sports.merge(guideEvents, soon)
+                if (sportsMessage == null) sportsMessage = if (soon.isEmpty()) "TheSportsDB: no TV listings for ${prefs.sportsCountry} right now (check the key and country)."
+                    else "TheSportsDB: ${soon.size} games on TV, ${soon.count { it.channels.isNotEmpty() }} on your channels."
             }
         }
     }

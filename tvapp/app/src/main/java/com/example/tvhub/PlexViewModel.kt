@@ -107,7 +107,11 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         "movie" -> type == "movie" || (type == null && isShow == false)
         else -> type == "show" || type == "season" || type == "episode" || (type == null && isShow == true)
     }
-    fun inSection(t: HubTitle) = inSection(t.item?.type, t.traktId?.isShow)
+    fun inSection(t: HubTitle) = inSection(t.item?.type, t.traktId?.isShow) &&
+        (section == null || t.item?.sectionId == null || libraries.none { it.id == t.item.sectionId && isSportsLibrary(it) })
+    /** A library of sports videos (UFC, WWE, games): it belongs in Sports, not Movies or TV Shows. */
+    fun isSportsLibrary(lib: PlexLibrary) = sportsLibRx.containsMatchIn(lib.title)
+    private val sportsLibRx = Regex("""(?i)\b(sports?|ufc|wwe|aew|wrestl\w*|boxing|mma|fights?|nfl|nba|mlb|nhl|f1|formula|racing|nascar|soccer|football|golf)\b""")
     var playing by mutableStateOf<PlexItem?>(null)
         private set
     var notice by mutableStateOf<String?>(null)

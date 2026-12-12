@@ -40,7 +40,9 @@ object SportsAi {
     /** Best channels for [m], best first (blocking). Falls back to the name rules without a key or on error. */
     fun channels(live: LiveViewModel, m: Espn.Match): List<Pick> {
         synchronized(cache) { cache[m.id]?.let { (at, l) -> if (System.currentTimeMillis() - at < 30 * 60_000L) return l } }
-        val rules = knownChannels(live, m).map { Pick(it, "Listed network or matching name") }
+        // TheSportsDB's TV listings (with your key) come first: they name the broadcaster.
+        val listed = Sports.listedChannels(live, m).map { Pick(it, "TV listings (TheSportsDB)") }
+        val rules = (listed + knownChannels(live, m).map { Pick(it, "Listed network or matching name") }).distinctBy { it.channel.key }
         if (AiPicks.apiKey.isEmpty()) return rules
         val cands = candidates(live, m)
         if (cands.isEmpty()) return rules

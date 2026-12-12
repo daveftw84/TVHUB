@@ -404,8 +404,9 @@ private fun AppContent() {
                                 if (vm.playCatchup(ch, p)) { phonePlayer = true; tab = Tab.LIVE }
                                 else android.widget.Toast.makeText(ctx, Ui.tr("\"${p.title}\" isn't in the archive."), android.widget.Toast.LENGTH_SHORT).show()
                             },
-                            plex = plex, onOpenPlex = { item -> plex.open(item); tab = plexTab(item.type) },
-                            onHighlights = { v -> tube.openVideo(v); tab = Tab.YOUTUBE })
+                            plex = plex, onOpenPlex = { item -> plex.open(item); tab = if (Profiles.kids) Tab.LIBRARY else if (plex.libraries.any { it.id == item.sectionId && plex.isSportsLibrary(it) }) Tab.LIBRARY else plexTab(item.type) },
+                            onHighlights = { v -> tube.openVideo(v); tab = Tab.YOUTUBE },
+                            onOpenPlexLibrary = { lib -> tab = Tab.LIBRARY; plex.openLibrary(lib) })
                         Tab.GUIDE -> GuideScreen(vm, onCatchup = { ch, p ->
                             // Catch-up: your Plex copy first when the library has it (no ads, no provider connection used),
                             // then the provider's archive, then a wider Plex search.

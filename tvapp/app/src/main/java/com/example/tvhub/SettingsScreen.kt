@@ -433,8 +433,8 @@ private fun SportsSection(live: LiveViewModel) {
     Spacer(Modifier.height(8.dp))
     Text("Sports", style = MaterialTheme.typography.titleMedium)
     Text(
-        "Live TV > Sports lists the games in your guide. For full listings that name the broadcaster, add your " +
-            "TheSportsDB key (thesportsdb.com, Patreon). Games are matched to your channels by name.",
+        "Sports lists today's games from ESPN. Your TheSportsDB key (thesportsdb.com, Patreon) adds TV listings that name " +
+            "the broadcaster: a game's \"Your channels showing it\" then lists the channels the listings name first.",
         style = MaterialTheme.typography.bodySmall,
     )
     OutlinedTextField(value = key, onValueChange = { key = it; saved = false }, label = { Text("TheSportsDB API key") },
@@ -450,6 +450,8 @@ private fun SportsSection(live: LiveViewModel) {
         live.loadSports()
         saved = true
     }, modifier = Modifier.focusRing(ButtonShape)) { Text(if (saved) "Saved" else "Save sports settings") }
+    // What the key did: how many games the listings found, or why none.
+    if (saved && key.isNotBlank()) live.sportsMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
 }
 
 /** WireGuard VPN: paste / import your provider's config, choose TV Hub only or the whole device. */

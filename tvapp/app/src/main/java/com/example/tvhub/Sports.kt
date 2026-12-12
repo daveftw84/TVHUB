@@ -91,11 +91,12 @@ object Sports {
 
     // --- TheSportsDB TV listings (needs your key: thesportsdb.com > Patreon) ---
 
-    private fun get(url: String): String {
+    private fun get(url: String, key: String? = null): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 15_000
         c.readTimeout = 20_000
         c.setRequestProperty("User-Agent", "TVHub")
+        if (key != null) c.setRequestProperty("X-API-KEY", key)   // v2 takes the key as a header
         if (c.responseCode !in 200..299) throw IOException("TheSportsDB returned HTTP ${c.responseCode}")
         return c.inputStream.bufferedReader().use { it.readText() }
     }
@@ -104,8 +105,19 @@ object Sports {
     fun fromListings(key: String, country: String, date: String, live: LiveViewModel): List<SportsEvent> {
         val url = "https://www.thesportsdb.com/api/v1/json/$key/eventstv.php?d=$date&a=" +
             URLEncoder.encode(country.replace(' ', '_'), "UTF-8")
-        val o = JSONObject(get(url))
-        val arr = o.optJSONArray("tvevents") ?: o.optJSONArray("events") ?: return emptyList()
+        fun arrayIn(o: JSONObject): org.json.JSONArray? = o.optJSONArray("tvevents") ?: o.optJSONArray("events") ?: o.optJSONArray("filter")
+            ?: o.keys().asSequence().mapNotNull { o.optJSONArray(it) }.firstOrNull()
+        // v1 (key in the address) first; newer keys only answer on v2 (key in a header), which lists every country.
+        var arr = runCatching { arrayIn(JSONObject(get(url))) }.getOrNull()
+        if (arr == null || arr.length() == 0) {
+            val all = arrayIn(JSONObject(get("https://www.thesportsdb.com/api/v2/json/filter/tv/day/$date", key))) ?: return emptyList()
+            val want = country.replace('_', ' ').trim()
+            arr = org.json.JSONArray()
+            for (i in 0 until all.length()) all.optJSONObject(i)?.let { e ->
+                val c = e.optString("strCountry")
+                if (c.isEmpty() || want.isEmpty() || c.equals(want, true)) arr.put(e)
+            }
+        }
         val lineup = live.channels.distinctBy { it.key }
         val byName = lineup.groupBy { normalizeChannelName(it.name) }
         fun matchChannel(broadcaster: String): List<Channel> {
@@ -134,6 +146,19 @@ object Sports {
             val others = g.map { it.channel }.filter { b -> b.isNotEmpty() && matchChannel(b).isEmpty() }.distinct()
             SportsEvent(r.title, r.sport, r.league, r.start, r.start + 3 * 3_600_000L, mine, others, r.image, fromListings = true)
         }.sortedBy { it.start }
+    }
+
+    /**
+     * Your channels that TheSportsDB's TV listings say carry this game (both teams in the listing's name, starting within
+     * 3 hours of the game). Empty without a key.
+     */
+    fun listedChannels(live: LiveViewModel, m: Espn.Match): List<Channel> {
+        val teams = listOfNotNull(m.home, m.away).map { t -> listOf(t.name, t.nick, t.short).filter { it.length >= 3 }.map { it.lowercase() } }
+        if (teams.size < 2) return emptyList()
+        return live.sportsEvents.filter { e ->
+            e.fromListings && kotlin.math.abs(e.start - m.start) < 3 * 3_600_000L &&
+                teams.all { names -> names.any { e.title.lowercase().contains(it) } }
+        }.flatMap { it.channels }.distinctBy { it.key }
     }
 
     private fun parseUtc(s: String): Long? = try {
