@@ -203,7 +203,8 @@ fun NetflixHome(vm: PlexViewModel) {
             }
         }
         // One Recently Added row for everything (the same title in 4K and HD shows once), then your libraries.
-        val recent = byLib.flatMap { it.second }.distinctBy { it.displayTitle.lowercase() + it.year }.take(40)
+        // One card per show (new episodes of the same show used to appear side by side).
+        val recent = byLib.flatMap { it.second }.distinctBy { it.showKey ?: (it.showTitle ?: it.displayTitle).lowercase() + it.year }.take(40)
         if (recent.isNotEmpty()) item {
             NfRow("Recently Added") {
                 items(recent) { it2 ->
@@ -215,7 +216,8 @@ fun NetflixHome(vm: PlexViewModel) {
         // ✨ Claude's picks for you.
         vm.hubAi.forEach { row ->
             val cards = keep(row.cards)
-            if (cards.isNotEmpty()) item(key = "ai:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { Habits.picked(row.title, t.title); openTitle(t) } } } }
+            // A mixed row on the Movies or TV Shows page keeps only its own kind: too few left and it's skipped.
+            if (cards.size >= 4) item(key = "ai:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { Habits.picked(row.title, t.title); openTitle(t) } } } }
         }
         // The season's rows and today's rotating picks (new every visit).
         vm.hubDynamic.forEach { (title, all) ->

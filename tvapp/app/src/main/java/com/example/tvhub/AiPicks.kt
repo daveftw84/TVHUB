@@ -25,7 +25,14 @@ object AiPicks {
     val CACHE: com.anthropic.models.messages.CacheControlEphemeral = com.anthropic.models.messages.CacheControlEphemeral.builder().build()
 
     data class Candidate(val id: Int, val title: String, val year: Int, val type: String)
-    data class Row(val title: String, val reason: String, val ids: List<Int>)
+    /** [names]: more titles Claude knows fit (looked up in the whole library, not only the candidates). [kind]: movie, show or mixed. */
+    data class Row(val title: String, val reason: String, val ids: List<Int>, val names: List<String> = emptyList(), val kind: String = "mixed")
+
+    /** Added to every request: rows aren't limited to the sample of titles sent. */
+    private const val NAMES = " The CANDIDATES are only a sample of the library: in names, also list up to 30 more real titles (exact original " +
+        "title, add the year in brackets only when several share the name) that you know fit the row; the app keeps the ones the viewer has. " +
+        "For themes about episodes (holiday, Halloween, Thanksgiving), name the series known for such episodes. Set kind to movie or show when " +
+        "every title is that kind, else mixed; prefer rows of a single kind."
 
     /** This TV's Anthropic key, or the PC hub's pairing token when Claude goes through TV Hub for Windows. */
     val apiKey: String get() = if (PcHub.forAi) PcHub.token else Opt.str("anthropic_key", "").trim()
@@ -58,8 +65,10 @@ object AiPicks {
                         "title" to mapOf("type" to "string"),
                         "reason" to mapOf("type" to "string"),
                         "ids" to mapOf("type" to "array", "items" to mapOf("type" to "integer")),
+                        "names" to mapOf("type" to "array", "items" to mapOf("type" to "string")),
+                        "kind" to mapOf("type" to "string", "enum" to listOf("movie", "show", "mixed")),
                     ),
-                    "required" to listOf("title", "reason", "ids"),
+                    "required" to listOf("title", "reason", "ids", "names", "kind"),
                     "additionalProperties" to false,
                 ),
             ),
@@ -103,7 +112,7 @@ object AiPicks {
                 .effort(AiModels.effort(AiModels.Task.PICKS))
                 .format(JsonOutputFormat.builder().schema(schema).build())
                 .build())
-            .system(system)
+            .system(system + NAMES)
             .addUserMessage("$intro\n\nCANDIDATES (id|type|title)\n$list")
             .build()
         val msg = try {
@@ -122,7 +131,8 @@ object AiPicks {
         return (0 until rows.length()).mapNotNull { i ->
             val o = rows.optJSONObject(i) ?: return@mapNotNull null
             val ids = o.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty().filter { it in valid }.distinct()
-            if (ids.size < minIds) null else Row(o.optString("title"), o.optString("reason"), ids)
+            val names = o.optJSONArray("names")?.let { a -> (0 until a.length()).map { a.optString(it).trim() } }.orEmpty().filter { it.isNotEmpty() }.distinct()
+            if (ids.size + names.size < minIds) null else Row(o.optString("title"), o.optString("reason"), ids, names, o.optString("kind", "mixed"))
         }
     }
 }

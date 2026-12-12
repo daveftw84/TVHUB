@@ -522,9 +522,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 return keys.mapNotNull { byKey[it] }.map { m -> HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m) }
             }
             // Reuse today's picks.
-            val saved = prefs.getString("ai_rows", null)
+            val saved = prefs.getString("ai_rows_v2", null)
             // Fresh rows after 12 hours, or sooner once you've watched 5 more things (so they follow what you're into now).
-            val builtAt = prefs.getLong("ai_rows_at", 0)
+            val builtAt = prefs.getLong("ai_rows_v2_at", 0)
             val habitsChanged = io { Habits.playsSince(builtAt) }.getOrNull() ?: 0
             if (!force && saved != null && System.currentTimeMillis() - builtAt < 12 * 3_600_000L && habitsChanged < 5) {
                 runCatching {
@@ -573,12 +573,16 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 val trendRow = if (trendingOnPlex.size >= 3) listOf(AiRow(Ui.tr("Trending online now"),
                     trendingOnPlex.first().second.buzz.ifEmpty { Ui.tr("What people are talking about today, on your Plex") },
                     cardsFor(trendingOnPlex.map { it.first.ratingKey ?: "" }))) else emptyList()
-                val out = (trendRow + rows.map { row -> AiRow(row.title, row.reason, cardsFor(row.ids.mapNotNull { pool.getOrNull(it)?.ratingKey })) }).filter { it.cards.size >= 3 }
+                val picked = rows.map { row ->
+                    val keys = (row.ids.mapNotNull { pool.getOrNull(it)?.ratingKey } + namedKeys(row.names, row.kind)).distinct().take(40)
+                    AiRow(row.title, row.reason, cardsFor(keys))
+                }
+                val out = (trendRow + picked).filter { it.cards.size >= 4 }
                 hubAi = out
                 aiStatus = if (out.isEmpty()) "Claude didn't find good picks this time." else null
                 val a = org.json.JSONArray()
                 out.forEach { row -> a.put(org.json.JSONObject().put("t", row.title).put("r", row.reason).put("k", org.json.JSONArray(row.cards.mapNotNull { it.item?.ratingKey }))) }
-                prefs.edit().putString("ai_rows", a.toString()).putLong("ai_rows_at", System.currentTimeMillis()).apply()
+                prefs.edit().putString("ai_rows_v2", a.toString()).putLong("ai_rows_v2_at", System.currentTimeMillis()).apply()
             }.onFailure { aiStatus = it.message }
         }
     }
@@ -640,7 +644,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             val candidates = pool.mapIndexed { i, m -> AiPicks.Candidate(i, m.title, m.year, if (m.type == "show") "show" else "movie") }
             io { AiPicks.ask(question, profile, candidates) }
                 .onSuccess { r ->
-                    val keys = r?.ids?.mapNotNull { pool.getOrNull(it)?.ratingKey }.orEmpty()
+                    val keys = (r?.ids?.mapNotNull { pool.getOrNull(it)?.ratingKey }.orEmpty() +
+                        namedKeys(r?.names.orEmpty(), want ?: r?.kind ?: "mixed")).distinct().take(40)
                     val byKey = io { index.byKeys(keys) }.getOrNull().orEmpty().associateBy { it.ratingKey }
                     val cards = keys.mapNotNull { byKey[it] }.map { m -> HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m) }
                     askRow = if (r == null || cards.isEmpty()) AiRow(question, Ui.tr("Nothing on your Plex fits that. Try asking another way."), emptyList())
@@ -650,6 +655,24 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             askBusy = null
         }
     }
+
+    /**
+     * Titles Claude named from what it knows, found in the whole saved library (not only the sample it was sent):
+     * an exact title match, the right kind (movie or show) and the year when given.
+     */
+    private suspend fun namedKeys(names: List<String>, kind: String): List<String> = io {
+        fun norm(t: String) = t.lowercase().replace("&", "and").filter { it.isLetterOrDigit() }
+        names.mapNotNull { raw ->
+            val year = Regex("\\((\\d{4})\\)\\s*$").find(raw)?.groupValues?.get(1)?.toIntOrNull()
+            val title = raw.replace(Regex("\\s*\\(\\d{4}\\)\\s*$"), "").trim()
+            val want = norm(title).ifEmpty { return@mapNotNull null }
+            index.search(title, 12).filter { m ->
+                (kind == "mixed" || m.type == kind) && (m.type == "movie" || m.type == "show") &&
+                    (norm(m.title) == want || norm(m.displayTitle) == want) &&
+                    (year == null || m.year == 0 || kotlin.math.abs(m.year - year) <= 1)
+            }.firstOrNull()?.ratingKey
+        }
+    }.getOrNull().orEmpty()
 
     fun clearAsk() { askJob?.cancel(); askBusy = null; askRow = null }
 
