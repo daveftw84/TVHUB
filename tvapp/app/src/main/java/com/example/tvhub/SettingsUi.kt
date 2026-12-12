@@ -328,8 +328,12 @@ fun LibraryLookSettings() {
             Text(plexAi.aiInputs ?: Ui.tr("Nothing yet: it reads your history the next time it makes picks."), style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
             val trends = remember { Trends.cached() }
             val at = remember { Trends.scannedAt() }
-            Text(if (at == 0L) Ui.tr("Buzzing online: not scanned yet") else Ui.tr("Buzzing online (web and social media, scanned {0})",
+            var social by remember { mutableStateOf(Trends.social) }
+            Text(if (at == 0L) Ui.tr("Trending: not checked yet") else Ui.tr(if (social) "Trending (TMDB, web and social media, checked {0})" else "Trending (TMDB today, checked {0})",
                 android.text.format.DateUtils.getRelativeTimeSpanString(at).toString()), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 10.dp))
+            TextButton(onClick = { social = !social; Trends.social = social }, modifier = Modifier.focusRing()) {
+                Text((if (social) "✓ " else "") + Ui.tr("Also scan the web and social media with Claude (your Anthropic key)"))
+            }
             trends.take(12).forEach { t ->
                 Text("• " + t.title + (if (t.buzz.isNotEmpty()) " — " + t.buzz else ""), style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
             }

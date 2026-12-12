@@ -33,7 +33,8 @@ import org.json.JSONObject
  * TV Hub runs the conversation loop itself because every action happens on this device.
  */
 object Assistant {
-    data class Line(val fromUser: Boolean, val text: String)
+    /** [actions]: buttons under an answer ("▶ Tune in: ESPN"). */
+    data class Line(val fromUser: Boolean, val text: String, val actions: List<Pair<String, suspend () -> Unit>> = emptyList())
 
     val chat = mutableStateListOf<Line>()
     var busy by mutableStateOf(false)
@@ -155,9 +156,45 @@ object Assistant {
         "Never ask for or repeat API keys or passwords. Answer in the language the user writes in (Spanish when they write Spanish), " +
         "and when the app is in Spanish, name menus and settings by their Spanish names."
 
+    private val SPORTY = Regex("(?i)\\b(game|games|match|score|scores|playing|plays|channel|vs\\.?|versus|fight|race|kick ?off|tip ?off|partido|juego|canal|marcador)\\b")
+    private val STOP = setOf("what", "which", "channel", "the", "game", "games", "tonight", "today", "who", "playing", "plays", "score", "scores",
+        "when", "match", "and", "are", "for", "from", "with", "what's", "whats", "watch", "can", "put", "show", "next", "this", "that", "where",
+        "partido", "juego", "canal", "hoy", "que", "qué", "esta", "noche", "los", "las", "del")
+
+    /** A sports answer from ESPN, TheSportsDB listings and your channels, with buttons to tune in. Null when it isn't one. */
+    private suspend fun localSports(text: String): Line? {
+        if (!SPORTY.containsMatchIn(text)) return null
+        val words = text.lowercase().replace(Regex("[^\\p{L}\\p{N} ]"), " ").split(' ').filter { it.length > 2 && it !in STOP }
+        if (words.isEmpty()) return null
+        val games = withContext(Dispatchers.IO) { runCatching { Espn.todayCached() }.getOrNull() }.orEmpty().values.flatten().flatMap { it.second }
+        val hits = games.filter { m -> val t = (m.title + " " + m.league).lowercase(); words.any { w -> t.contains(w) } }
+            .sortedBy { when (it.state) { "in" -> 0; "pre" -> 1; else -> 2 } }.take(4)
+        if (hits.isEmpty()) return null
+        val buttons = ArrayList<Pair<String, suspend () -> Unit>>()
+        val lines = hits.map { m ->
+            val found = runCatching { actions?.invoke("find_live", JSONObject().put("query", m.title)) }.getOrNull().orEmpty()
+            val chans = runCatching { org.json.JSONArray(found) }.getOrNull()?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+                .filter { it.optString("what").isNotBlank() }.take(3)
+            chans.forEach { c ->
+                val key = c.optString("channel_key"); val name = c.optString("channel")
+                if (key.isNotEmpty() && buttons.size < 4) buttons += ("▶ " + Ui.tr("Tune in: {0}", name)) to suspend {
+                    actions?.invoke("play_channels", JSONObject().put("channel_keys", org.json.JSONArray(listOf(key)))); Unit
+                }
+            }
+            val score = listOfNotNull(m.away, m.home).takeIf { m.state != "pre" }?.joinToString(" – ") { t -> "${t.name} ${t.score ?: ""}".trim() }
+            listOfNotNull(m.title + " (" + m.league + ")", score, m.status,
+                if (chans.isNotEmpty()) Ui.tr("On: {0}", chans.joinToString(", ") { it.optString("channel") }) else Ui.tr("Not on your channels right now.")
+            ).joinToString("\n")
+        }
+        return Line(false, lines.joinToString("\n\n"), buttons)
+    }
+
     /** Sends [text] and runs Claude's tool calls until it answers. */
     suspend fun send(text: String) {
         if (busy || text.isBlank()) return
+        // Sports questions ("What channel is the Lakers game on?") are answered from the app's own data: ESPN's scoreboard,
+        // TheSportsDB's TV listings and your channels. No AI, no web search; works without any key.
+        localSports(text)?.let { ans -> chat += Line(true, text); chat += ans; return }
         if (AiPicks.apiKey.isEmpty()) { chat += Line(false, "Add your Anthropic API key in Settings > App Behavior > AI first."); return }
         busy = true
         chat += Line(true, text)

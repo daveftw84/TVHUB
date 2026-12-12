@@ -355,6 +355,15 @@ Gemini, Groq, OpenRouter, OpenAI, or any compatible address such as Ollama), the
 from the Actions secrets `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, each taking over on a rate limit or error.
 With a Claude key, Claude answers and the free ones are its backup. Web searches, screenshot game help, the assistant,
 Story Time and kids' questions stay on Claude. Ask answers are kept for a day and recaps for good.
+**Per-job routing.** Each job tries the free model that suits it: Ask and the AI list builder Groq Llama 3.3 70B › Gemini
+2.5 Flash-Lite › OpenRouter; AI rows Gemini 2.5 Flash › OpenRouter › Groq; recaps Gemini 2.5 Flash › Gemma 3 27B (OpenRouter)
+› Groq; translations Groq Llama 3.1 8B › Gemini Flash-Lite. Your own key always goes first; no Claude key is ever built in.
+**Checked against real catalogs.** AI list titles must resolve on TMDB (same kind, year within one) or Trakt, the rest are
+dropped; AI rows and Ask only pick from your Plex library. Recaps are four bullets and are told explicitly to stop at the last
+episode you watched. **Sports and trending use live data, not AI:** event live updates come from ESPN, Kalshi and
+TheSportsDB; trending is TMDB's trending-today chart (the Claude web and social media scan is opt-in in Settings › AI); and
+the assistant answers "what channel is the Lakers game on?" from today's ESPN games and your channels, with ▶ Tune in buttons,
+no AI key needed.
 **✨ New list with AI** (Movies / TV Shows, and the Add to list dialog) turns "90s nostalgic action movies" into a new Trakt
 list. **Hide watched in AI rows** (on by default; Movies / TV Shows and Settings › AI) leaves out what you've seen on Plex or
 Trakt; off, those cards say ✓ Watched. Hold OK on an episode in Continue Watching for **Catch me up (no spoilers)**.

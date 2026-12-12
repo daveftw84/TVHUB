@@ -3354,17 +3354,18 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                         "15-25 real, well-known movies or TV series that fit, best first, with their original title and release year. Only titles " +
                         "you are sure exist.")
                     .addUserMessage(request.trim()).build()
-                val o = JSONObject(Ai.text(params))
+                val o = JSONObject(Ai.text(params, route = FreeAi.Route.SEARCH))
                 val arr = o.optJSONArray("items") ?: org.json.JSONArray()
-                aiListStatus = Ui.tr("Finding {0} titles on Trakt…", "${arr.length()}")
+                aiListStatus = Ui.tr("Checking {0} titles…", "${arr.length()}")
+                // Every AI title must resolve to a real catalog entry (TMDB first, Trakt search without a TMDB key); the rest are dropped.
                 val ids = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.mapNotNull { e ->
                     val title = e.optString("title"); val year = e.optInt("year"); val show = e.optString("type") == "show"
-                    runCatching { TraktApi.searchTitles(key, title) }.getOrNull().orEmpty()
+                    tmdbResolve(title, year, show) ?: runCatching { TraktApi.searchTitles(key, title) }.getOrNull().orEmpty()
                         .filter { it.id.isShow == show }
                         .firstOrNull { (year == 0 || kotlin.math.abs(it.year - year) <= 1) && it.id.title.equals(title, true) }
                         ?.id
                 }.distinctBy { (if (it.isShow) "s" else "m") + (it.imdb ?: it.tmdb ?: it.title) }
-                if (ids.isEmpty()) throw IllegalStateException(Ui.tr("AI's titles weren't found on Trakt. Try other words."))
+                if (ids.isEmpty()) throw IllegalStateException(Ui.tr("None of AI's titles could be found. Try other words."))
                 val name = o.optString("name").ifBlank { request.trim() }.take(60)
                 val list = TraktApi.createList(key, token, name)
                 TraktApi.addManyToList(key, token, list.id, ids)
@@ -3375,6 +3376,25 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 { it.message ?: Ui.tr("Couldn't make the list.") })
             if (r.isSuccess) { ownTraktLists = null; loadHub(force = true) }
         }
+    }
+
+    /** Looks an AI-suggested title up on TMDB: same kind, release year within one, title match. Null when not found. */
+    private fun tmdbResolve(title: String, year: Int, show: Boolean): TraktId? {
+        if (!Tmdb.configured || title.isBlank()) return null
+        val q = java.net.URLEncoder.encode(title, "UTF-8")
+        val path = if (show) "/search/tv?query=$q" + (if (year > 0) "&first_air_date_year=$year" else "")
+                   else "/search/movie?query=$q" + (if (year > 0) "&year=$year" else "")
+        val res = runCatching { Tmdb.get(path, 7 * 86_400_000L).optJSONArray("results") }.getOrNull() ?: return null
+        fun norm(t: String) = t.lowercase().replace(Regex("[^a-z0-9]"), "")
+        for (i in 0 until minOf(res.length(), 5)) {
+            val r = res.optJSONObject(i) ?: continue
+            val names = listOf(r.optString(if (show) "name" else "title"), r.optString(if (show) "original_name" else "original_title"))
+            val y = r.optString(if (show) "first_air_date" else "release_date").take(4).toIntOrNull() ?: 0
+            if (names.none { norm(it) == norm(title) }) continue
+            if (year > 0 && y > 0 && kotlin.math.abs(y - year) > 1) continue
+            return TraktId(names.first().ifBlank { title }, null, r.optLong("id").toString(), null, show)
+        }
+        return null
     }
 
     fun traktSetWatchlist(id: TraktId, add: Boolean) = traktDo(id, if (add) "Added to your Trakt watchlist." else "Removed from your Trakt watchlist.") { k, t, i -> TraktApi.setWatchlist(k, t, i, add) }

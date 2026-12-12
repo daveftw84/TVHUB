@@ -118,7 +118,7 @@ object AiPicks {
             .addUserMessage("$intro\n\nCANDIDATES (id|type|title)\n$list")
             .build()
         val text = try {
-            Ai.text(params, cache, if (cache != null) 86_400_000L else 0L)
+            Ai.text(params, cache, if (cache != null) 86_400_000L else 0L, if (cache != null) FreeAi.Route.SEARCH else FreeAi.Route.ROWS)
         } catch (e: UnauthorizedException) {
             throw IllegalStateException("Your Anthropic API key wasn't accepted. Check it in Settings > AI.")
         } catch (e: RateLimitException) {

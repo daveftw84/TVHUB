@@ -187,34 +187,35 @@ object EventEpg {
      * for everything (fights, PPV, races): a few short lines like "Round 5: Tyson knocks out Paul".
      */
     fun liveUpdates(event: String): String {
+        // Straight from live data, no AI web search: ESPN's play-by-play, Kalshi odds, then TheSportsDB's live score and timeline.
         val hit = matchFor(event)
-        val recap = hit?.second?.let { runCatching { Espn.recap(it, 12) }.getOrDefault("") }.orEmpty()
-        val odds = hit?.second?.let { runCatching { Kalshi.odds(it) }.getOrNull() }
-        val head = listOfNotNull(hit?.second?.let { m -> listOfNotNull(m.title, m.status, odds?.let { "Kalshi: " + it.label() }).joinToString(" · ") })
-        if (AiPicks.apiKey.isEmpty()) return (head + recap.ifEmpty { "Add your AI key (Settings > Accounts > Services) for live updates from the web." }).joinToString("\n\n")
-        val history = ArrayList<MessageParam>()
-        history += MessageParam.ofUser(com.anthropic.models.messages.UserMessageParam.builder().content(
-            "Event on my TV right now: \"$event\". " + (if (recap.isNotBlank()) "ESPN data:\n$recap\n" else "") +
-                "Give me the latest: score or result so far, the biggest moments (newest first), and what's next.").build())
-        val out = StringBuilder()
-        return try {
-            for (round in 0 until 3) {
-                val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
-                    .forTask(AiModels.Task.EVENTS).maxTokens(6000L)
-                    .outputConfig(OutputConfig.builder().effort(AiModels.effort(AiModels.Task.EVENTS)).build())
-                    .system("Today is " + java.text.SimpleDateFormat("EEEE d MMMM yyyy, HH:mm z", java.util.Locale.US).format(java.util.Date()) + ". You give live updates on a sports event or show someone is watching on TV. Search the web for the latest news when the " +
-                        "data given isn't enough. Answer in 3 to 6 short lines, newest first, like a live ticker (\"Round 5: Tyson knocks out Paul\"). " +
-                        "If it hasn't started, say when it starts and the main storylines. No preamble. Answer in ${java.util.Locale.getDefault().getDisplayLanguage(java.util.Locale.ENGLISH)}.")
-                    .addTool(WebSearchTool20260209.builder().maxUses(2L).build())
-                    .messages(history)
-                    .build()
-                val msg = AiPicks.client().messages().create(params)
-                history += msg.toParam()
-                msg.content().forEach { b -> b.text().ifPresent { t -> out.append(t.text()) } }
-                if (msg.stopReason().orElse(null) != StopReason.PAUSE_TURN) break
-            }
-            (head + out.toString().trim()).joinToString("\n\n")
-        } catch (e: Exception) { (head + recap.ifEmpty { "Couldn't get updates: ${e.message}" }).joinToString("\n\n") }
+        val m = hit?.second
+        val recap = m?.let { runCatching { Espn.recap(it, 12) }.getOrDefault("") }.orEmpty()
+        val odds = m?.let { runCatching { Kalshi.odds(it) }.getOrNull() }
+        val head = listOfNotNull(m?.let { listOfNotNull(it.title, it.status, odds?.let { o -> "Kalshi: " + o.label() }).joinToString(" · ") })
+        val db = if (SportsDb.on && recap.isBlank()) runCatching { sportsDbLines(event, m) }.getOrDefault("") else ""
+        val body = recap.ifBlank { db }.ifBlank {
+            if (m == null) Ui.tr("No live data for this event yet. Scores show here once ESPN or TheSportsDB has it.")
+            else if (m.state == "pre") Ui.tr("Starts {0}.", java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault()).format(java.util.Date(m.start)))
+            else ""
+        }
+        return (head + body).filter { it.isNotBlank() }.joinToString("\n\n")
+    }
+
+    /** TheSportsDB: the live score for the event (matched by both team names), plus its newest moments. */
+    private fun sportsDbLines(event: String, m: Espn.Match?): String {
+        fun words(t: String) = t.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length >= 4 }
+        val name = event.lowercase()
+        val live = SportsDb.liveAll().firstOrNull { l ->
+            listOf(l.home, l.away).all { team -> words(team).any { it in name } }
+        }
+        val id = live?.eventId ?: m?.let { SportsDb.findEvent(it)?.id } ?: return ""
+        val out = ArrayList<String>()
+        live?.let { out += "${it.away} ${it.awayScore} – ${it.homeScore} ${it.home} · ${listOf(it.status, it.progress).filter(String::isNotBlank).joinToString(" ")}" }
+        SportsDb.timeline(id).takeLast(6).reversed().forEach { t ->
+            out += listOf(t.minute.let { if (it.isNotBlank()) "$it'" else "" }, t.kind, t.detail, t.player).filter { it.isNotBlank() }.joinToString(" ")
+        }
+        return out.joinToString("\n")
     }
 }
 

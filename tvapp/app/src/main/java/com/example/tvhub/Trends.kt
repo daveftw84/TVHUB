@@ -25,11 +25,41 @@ object Trends {
 
     fun cached(): List<Title> = parse(Opt.prefs()?.getString(KEY, null).orEmpty())
 
+    /** Also scan the web and social media with Claude (needs your Anthropic key). Off: TMDB's chart only. */
+    var social: Boolean
+        get() = Opt.prefs()?.getBoolean("trends_social", false) ?: false
+        set(v) { Opt.prefs()?.edit()?.putBoolean("trends_social", v)?.putLong(AT, 0)?.apply() }
+
+    /** TMDB /trending/all/day: today's most-watched movies and shows. */
+    private fun tmdbToday(): List<Title> {
+        if (!Tmdb.configured) return emptyList()
+        val out = ArrayList<Title>()
+        for (page in 1..2) {
+            val r = Tmdb.get("/trending/all/day?page=$page&language=" + Tmdb.lang(), 3 * 3_600_000L).optJSONArray("results") ?: break
+            for (i in 0 until r.length()) {
+                val o = r.optJSONObject(i) ?: continue
+                val show = o.optString("media_type") == "tv"
+                if (!show && o.optString("media_type") != "movie") continue
+                val title = o.optString(if (show) "original_name" else "original_title").takeIf { o.optString("original_language") == "en" }
+                    ?: o.optString(if (show) "name" else "title")
+                val year = o.optString(if (show) "first_air_date" else "release_date").take(4).toIntOrNull() ?: 0
+                if (title.isNotBlank()) out += Title(title, year, if (show) "show" else "movie", Ui.tr("Trending today"))
+            }
+        }
+        return out.take(30)
+    }
+
     /** Today's trending titles; reuses the last scan for 12 hours. Blocking. */
     fun get(force: Boolean = false): List<Title> {
         val p = Opt.prefs() ?: return emptyList()
         if (!force && System.currentTimeMillis() - p.getLong(AT, 0) < TTL) cached().let { if (it.isNotEmpty()) return it }
-        if (AiPicks.apiKey.isEmpty()) return cached()
+        // Default source: TMDB's trending-today chart (no AI). The Claude web and social media scan is opt-in (Settings > AI).
+        if (!social || AiPicks.apiKey.isEmpty()) {
+            val list = runCatching { tmdbToday() }.getOrDefault(emptyList())
+            if (list.isNotEmpty()) p.edit().putString(KEY, toJson(list)).putLong(AT, System.currentTimeMillis()).apply()
+            AiLog.note(AiModels.Task.TRENDS, if (list.isEmpty()) "TMDB trending: nothing (no TMDB key?)" else "TMDB trending today: " + list.take(5).joinToString(", ") { it.title })
+            return list.ifEmpty { cached() }
+        }
         val lang = java.util.Locale.getDefault()
         val country = lang.getDisplayCountry(java.util.Locale.ENGLISH).ifEmpty { "United States" }
         val history = ArrayList<MessageParam>()

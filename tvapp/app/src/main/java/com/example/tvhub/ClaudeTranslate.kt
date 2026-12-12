@@ -40,7 +40,7 @@ object ClaudeTranslate {
                 "If a line is already in ${name(to)} or is only sounds/music symbols, return it unchanged.")
             .addUserMessage(JSONArray(lines).toString())
             .build()
-        val text = runCatching { Ai.text(params) }.getOrNull() ?: return null
+        val text = runCatching { Ai.text(params, route = FreeAi.Route.TRANSLATE) }.getOrNull() ?: return null
         val a = runCatching { JSONObject(text).getJSONArray("t") }.getOrNull() ?: return null
         if (a.length() != lines.size) return null
         return (0 until a.length()).map { a.getString(it) }

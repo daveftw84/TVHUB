@@ -26,10 +26,10 @@ object Ai {
      * The reply's text. [cache] keeps answers on the device for [ttlMs] (a failed call falls back to the saved answer).
      * Blocking; call off the main thread.
      */
-    fun text(params: MessageCreateParams, cache: String? = null, ttlMs: Long = 0): String =
-        if (cache != null && ttlMs > 0) MetaDb.cached("ai:$cache", ttlMs) { fresh(params) } else fresh(params)
+    fun text(params: MessageCreateParams, cache: String? = null, ttlMs: Long = 0, route: FreeAi.Route = FreeAi.Route.QUICK): String =
+        if (cache != null && ttlMs > 0) MetaDb.cached("ai:$cache", ttlMs) { fresh(params, route) } else fresh(params, route)
 
-    private fun fresh(params: MessageCreateParams): String {
+    private fun fresh(params: MessageCreateParams, route: FreeAi.Route): String {
         if (claude) {
             try {
                 return AiPicks.client().messages().create(params).content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("")
@@ -39,7 +39,7 @@ object Ai {
                 if (!FreeAi.available || e.statusCode() < 500) throw e
             }
         }
-        return FreeAi.complete(params)
+        return FreeAi.complete(params, route)
     }
 }
 
@@ -54,7 +54,7 @@ object FreeAi {
     data class Provider(val id: String, val label: String, val url: String, val model: String)
 
     val PROVIDERS = listOf(
-        Provider("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "gemini-flash-lite-latest"),
+        Provider("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "gemini-2.5-flash-lite"),
         Provider("groq", "Groq", "https://api.groq.com/openai/v1/chat/completions", "llama-3.3-70b-versatile"),
         Provider("openrouter", "OpenRouter", "https://openrouter.ai/api/v1/chat/completions", "openrouter/free"),
         Provider("openai", "OpenAI", "https://api.openai.com/v1/chat/completions", "gpt-4o-mini"),
@@ -64,7 +64,21 @@ object FreeAi {
 
     private data class Hop(val name: String, val url: String, val key: String, val model: String)
 
-    private fun chain(): List<Hop> {
+    /**
+     * Which free model does which job. Your own key (any provider, or Claude) always goes first.
+     * SEARCH: Ask and the AI list builder, fast JSON (Groq first). ROWS: AI rows, a bigger model (Gemini Flash).
+     * RECAP: careful summaries (Gemini Flash, then Gemma). TRANSLATE: quick and cheap (Groq 8B first).
+     * QUICK: sorting and matching jobs.
+     */
+    enum class Route(val order: List<Pair<String, String>>) {
+        SEARCH(listOf("groq" to "llama-3.3-70b-versatile", "gemini" to "gemini-2.5-flash-lite", "openrouter" to "openrouter/free")),
+        ROWS(listOf("gemini" to "gemini-2.5-flash", "openrouter" to "openrouter/free", "groq" to "llama-3.3-70b-versatile")),
+        RECAP(listOf("gemini" to "gemini-2.5-flash", "openrouter" to "google/gemma-3-27b-it:free", "groq" to "llama-3.3-70b-versatile")),
+        TRANSLATE(listOf("groq" to "llama-3.1-8b-instant", "gemini" to "gemini-2.5-flash-lite", "openrouter" to "openrouter/free")),
+        QUICK(listOf("groq" to "llama-3.3-70b-versatile", "gemini" to "gemini-2.5-flash-lite", "openrouter" to "openrouter/free")),
+    }
+
+    private fun chain(route: Route = Route.QUICK): List<Hop> {
         val out = ArrayList<Hop>()
         val mine = PROVIDERS.firstOrNull { it.id == Opt.str(PROVIDER, "") }
         val myKey = Opt.str(KEY, "").trim()
@@ -74,8 +88,12 @@ object FreeAi {
             // A local server (Ollama) needs no key.
             if (url.isNotEmpty() && model.isNotEmpty() && (myKey.isNotEmpty() || mine.id == "custom")) out += Hop(Ui.tr("Your {0}", mine.label), url, myKey, model)
         }
-        fun builtIn(id: String, key: String) { if (key.isNotEmpty()) PROVIDERS.first { it.id == id }.let { out += Hop(it.label + " (" + Ui.tr("free, built in") + ")", it.url, key, it.model) } }
-        builtIn("gemini", BuiltInKeys.gemini); builtIn("groq", BuiltInKeys.groq); builtIn("openrouter", BuiltInKeys.openrouter)
+        val keys = mapOf("gemini" to BuiltInKeys.gemini, "groq" to BuiltInKeys.groq, "openrouter" to BuiltInKeys.openrouter)
+        for ((id, model) in route.order) {
+            val key = keys[id].orEmpty(); if (key.isEmpty()) continue
+            val p = PROVIDERS.first { it.id == id }
+            out += Hop(p.label + " " + model + " (" + Ui.tr("free, built in") + ")", p.url, key, model)
+        }
         return out
     }
 
@@ -83,7 +101,7 @@ object FreeAi {
     fun chainNames(): List<String> = chain().map { it.name }
 
     /** The same request Claude would get, sent to the first provider that answers. Blocking. */
-    fun complete(params: MessageCreateParams): String {
+    fun complete(params: MessageCreateParams, route: Route = Route.QUICK): String {
         val body = JSONObject(com.anthropic.core.jsonMapper().writeValueAsString(params._body()))
         val system = when (val s = body.opt("system")) {
             is String -> s
@@ -106,7 +124,7 @@ object FreeAi {
             }
         }
         val maxTokens = body.optLong("max_tokens", 4000L).coerceAtMost(8000L)
-        val hops = chain()
+        val hops = chain(route)
         if (hops.isEmpty()) throw IllegalStateException("Add an AI key in Settings › AI first.")
         var last: Exception? = null
         for (h in hops) {

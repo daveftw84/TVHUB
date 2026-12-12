@@ -189,7 +189,7 @@ object Ui {
                 "IMDb, TVDB, Claude) exactly. Keep it short enough for buttons when the English is short. Use 'tú'.")
             .addUserMessage(JSONArray(batch).toString())
             .build()
-        val text = Ai.text(params)
+        val text = Ai.text(params, route = FreeAi.Route.TRANSLATE)
         val a = JSONObject(text).getJSONArray("es")
         if (a.length() != batch.size) return emptyMap()
         return batch.indices.associate { batch[it] to a.getString(it) }
