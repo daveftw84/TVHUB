@@ -1204,13 +1204,15 @@ private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null
                 AsyncImage(model = poster, contentDescription = t.title, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize())
             }
+            if (!t.resume) CardBadges.of(t)?.let { CardLabel(it) }
+            if (CardBadges.isTop(t)) TopTenTag()
             // The score in the corner (your library's, else Trakt's).
             t.score().takeIf { it > 0 }?.let { r ->
                 Text("★ " + String.format(java.util.Locale.US, "%.1f", r), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
                     color = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
                         .clip(RoundedCornerShape(3.dp)).background(Color(0xCC000000)).padding(horizontal = 5.dp, vertical = 1.dp))
             }
-            if (t.item != null && !t.resume) {
+            if (t.item != null && !t.resume && !CardBadges.isTop(t)) {
                 Text(
                     "✓",
                     style = MaterialTheme.typography.labelSmall,

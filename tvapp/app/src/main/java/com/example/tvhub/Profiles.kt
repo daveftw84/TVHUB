@@ -211,8 +211,19 @@ fun ProfilePicker(onDone: () -> Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onDone,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { first.requestFocus() } }
-    Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF0B1230), Color.Black))).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    // Today's big picture (a game, a new episode, something new on Plex) fills the screen behind the profiles.
+    val art = remember { PickerArt.load(ctx) }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    if (art != null) {
+        coil.compose.AsyncImage(model = art.image, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color(0x33000000), 0.45f to Color(0x66000000), 1f to Color(0xF2000000))))
+    }
+    Column(Modifier.fillMaxSize().then(if (art == null) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF0B1230), Color.Black))) else Modifier).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = if (art == null) Arrangement.Center else Arrangement.Bottom) {
+        if (art != null) {
+            Text(art.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(art.line, style = MaterialTheme.typography.titleMedium, color = Color(0xFFDDDDDD), modifier = Modifier.padding(top = 4.dp, bottom = 28.dp))
+        }
         Text("Who's watching?", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
         Spacer(Modifier.height(32.dp))
         val list = Profiles.all.distinctBy { it.id }
@@ -230,6 +241,8 @@ fun ProfilePicker(onDone: () -> Unit) {
                 }
             }
         }
+        if (art != null) Spacer(Modifier.height(24.dp))
+    }
     }
     }
     pinFor?.let { p -> PinDialog(p, onCancel = { pinFor = null }) { (ctx as? Activity)?.let { Profiles.switchTo(it, p) } } }

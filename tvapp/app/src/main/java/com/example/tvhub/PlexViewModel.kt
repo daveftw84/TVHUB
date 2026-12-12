@@ -944,7 +944,33 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     // --- Kid mode: movies and shows rated for the kids' age ---
     var kidsMovies by mutableStateOf<List<PlexItem>>(emptyList())
         private set
-    var kidsShows by mutableStateOf<List<PlexItem>>(emptyList())
+    /** Kids: rows of real episodes for the season and themes (Christmas, birthdays, snow days…). Title -> episodes. */
+    var kidsEpisodeRows by mutableStateOf<List<Pair<String, List<HubTitle>>>>(emptyList())
+        private set
+
+    private fun loadKidsEpisodeRows(shows: List<PlexItem>) {
+        val allowed = shows.flatMap { listOfNotNull(it.ratingKey, it.title) }.toSet()
+        if (allowed.isEmpty()) return
+        viewModelScope.launch {
+            val m = java.util.Calendar.getInstance().get(java.util.Calendar.MONTH)
+            val themes = buildList {
+                if (m == 11 || m == 10) add(Ui.tr("🎄 Christmas episodes") to listOf("christmas", "xmas", "santa", "holiday", "reindeer", "snowman", "navidad"))
+                if (m == 9) add(Ui.tr("🎃 Halloween episodes") to listOf("halloween", "pumpkin", "spooky", "trick or treat", "costume"))
+                if (m in 0..1 || m == 11) add(Ui.tr("❄️ Snow days") to listOf("snow", "winter", "sled", "frozen"))
+                if (m in 5..7) add(Ui.tr("🏖 Summer fun") to listOf("beach", "summer", "pool", "camping", "vacation"))
+                add(Ui.tr("🎂 Birthday episodes") to listOf("birthday"))
+                add(Ui.tr("😂 Episodes full of pranks") to listOf("prank", "april fool", "trick", "joke"))
+                add(Ui.tr("🐶 Pet episodes") to listOf("puppy", "puppies", "kitten", "doggy", "pets"))
+            }
+            val out = ArrayList<Pair<String, List<HubTitle>>>()
+            for ((title, words) in themes) {
+                val eps = io { episodesNamed(words, allowed, 40) }.getOrNull().orEmpty()
+                if (eps.size >= 4) { out += title to eps; kidsEpisodeRows = out.toList() }
+            }
+        }
+    }
+
+        var kidsShows by mutableStateOf<List<PlexItem>>(emptyList())
         private set
     fun loadKids() {
         val s = server ?: return
@@ -968,6 +994,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             if (LangMode.on) { movies.sortBy { if (LangMode.hasModeAudio(this@PlexViewModel, it)) 0 else 1 }; shows.sortBy { if (LangMode.hasModeAudio(this@PlexViewModel, it)) 0 else 1 } }
             KidsGuard.boosted().takeIf { it.isNotEmpty() }?.let { up -> movies.sortBy { if (it.ratingKey in up) 0 else 1 }; shows.sortBy { if (it.ratingKey in up) 0 else 1 } }
             kidsMovies = movies; kidsShows = shows
+            loadKidsEpisodeRows(shows)
             // With the AI key, Claude double-checks titles it hasn't seen (mis-rated grown-up shows slip past ratings).
             val unseen = (movies + shows).filter { Kids.aiVerdict(it.ratingKey) == null }.take(150)
             if (unseen.isNotEmpty() && AiPicks.apiKey.isNotEmpty()) {
@@ -1110,6 +1137,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 val items = io { PlexApi.page(s, clientId, "/library/sections/${lib.id}/recentlyAdded", 0, 24).items }.getOrNull().orEmpty()
                 if (items.isNotEmpty()) { out += lib to items; recentByLibrary = out.toList() }
             }
+            CardBadges.fromRecent(out.flatMap { it.second.take(15) })
+            // Today's picture for "Who's watching?".
+            launch(Dispatchers.IO) { runCatching { PickerArt.refresh(getApplication(), this@PlexViewModel) } }
         }
     }
 
@@ -1285,7 +1315,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             val movies = get("movies")
             val shows = get("shows")
             val mixed = (0 until maxOf(movies.size, shows.size)).flatMap { i -> listOfNotNull(movies.getOrNull(i), shows.getOrNull(i)) }.take(10)
-            if (mixed.isNotEmpty()) hubTrending = mixed
+            if (mixed.isNotEmpty()) { hubTrending = mixed; CardBadges.top10 = mixed.mapNotNull { it.item?.ratingKey }.take(10).toSet() }
         }
     }
 
@@ -2817,19 +2847,27 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------ Pictures
 
     /** Episodes with Christmas words in their name across your TV libraries, mixed so one show doesn't fill the row. */
-    private fun holidayEpisodes(): List<HubTitle> {
+    private fun holidayEpisodes(): List<HubTitle> =
+        episodesNamed(listOf("christmas", "xmas", "santa", "holiday", "grinch", "navidad", "noel", "hanukkah", "scrooge", "mistletoe", "reindeer"))
+
+    /**
+     * Episodes whose name has one of [words], across your TV libraries (kids: only their allowed shows), shows taking turns.
+     * Each card plays that exact episode.
+     */
+    private fun episodesNamed(words: List<String>, onlyShows: Set<String>? = null, max: Int = 80): List<HubTitle> {
         val s = server ?: return emptyList()
-        val words = listOf("christmas", "xmas", "santa", "holiday", "grinch", "navidad", "noel", "hanukkah", "scrooge", "mistletoe", "reindeer")
         val found = LinkedHashMap<String, PlexItem>()
-        libraries.filter { it.type == "show" && !isSportsLibrary(it) }.forEach { lib ->
+        val libs = libraries.filter { it.type == "show" && !isSportsLibrary(it) }
+        (if (Profiles.kids) libs.filter { Kids.libraryAllowed(it, libraries.filter { l -> l.type == "movie" || l.type == "show" }) } else libs).forEach { lib ->
             words.forEach { w ->
                 runCatching { PlexApi.filtered(s, clientId, "/library/sections/${lib.id}/all?type=4&title=" + java.net.URLEncoder.encode(w, "UTF-8"), 120) }
                     .getOrNull().orEmpty().forEach { e -> e.ratingKey?.let { found.putIfAbsent(it, e) } }
             }
         }
-        val byShow = found.values.filter { !Profiles.kids || Kids.ratingOk(it.contentRating) }.groupBy { it.showTitle ?: "" }.values.map { it.toMutableList() }
+        val byShow = found.values.filter { (!Profiles.kids || Kids.ratingOk(it.contentRating)) && (onlyShows == null || it.showKey in onlyShows || it.showTitle in onlyShows) }
+            .groupBy { it.showTitle ?: "" }.values.map { it.toMutableList() }
         val mixed = ArrayList<PlexItem>()
-        while (mixed.size < 80 && byShow.any { it.isNotEmpty() }) byShow.forEach { l -> if (l.isNotEmpty()) mixed += l.removeAt(0) }
+        while (mixed.size < max && byShow.any { it.isNotEmpty() }) byShow.forEach { l -> if (l.isNotEmpty()) mixed += l.removeAt(0) }
         return mixed.map { e ->
             HubTitle((e.showTitle?.let { "$it · " } ?: "") + e.title, if (e.season > 0) "S${e.season} E${e.index}" else "",
                 poster(e), e, overview = e.summary, resume = true)

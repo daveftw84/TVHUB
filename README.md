@@ -332,6 +332,18 @@ rows are personal straight away: **Top picks for you** (titles several picks poi
 **Because you picked …** for each pick (TMDB recommendations, else Trakt's related titles) and **Because you like** the
 picks' two main genres. Signed in to Trakt, the picks are rated 9/10 there; AI picks read them too. Change them with **❤ Your picks**.
 
+**Kids Home** has many more themed shelves from your Plex, in a new order each day: Heroes vs. villains, All the animals,
+Prehistoric playground, Aliens, robots & strange worlds, Secrets & mysteries, Turn up the music!, Besties & buddies, Laugh out
+loud, Adventure calls!, Fun for the whole family, Animation, plus **20 minutes or less**, **Movie night: 90 minutes or less**,
+**Your Top 10** (what they watch most) and, in season, **Christmas fun**. Episode rows play the exact episode: Christmas,
+Halloween, snow days, summer, birthdays, pranks and pets (only shows the kid is allowed). New titles say "Recently added".
+
+**Who's watching?** shows a full-screen picture behind the profiles: your team's next game (TheSportsDB), a new episode of
+a show you follow, or something new on your Plex (never adults-only art, since kids pick here too).
+
+**Card labels:** posters say **Recently Added**, **New Episodes** or **New Season**, and today's top 10 on your server get a
+red TOP 10 tag.
+
 **Sports.** An **All sports** pill lists every sport's games for the day in one list. More leagues: Conference League,
 Championship, Carabao Cup, Eredivisie, Primeira Liga, Scottish Premiership, Saudi Pro League, Brasileirão, Argentina,
 Libertadores, Club World Cup, World Cup qualifying, friendlies, FCS college football, G League, college hockey, rugby

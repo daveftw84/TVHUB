@@ -62,6 +62,9 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   AI rows are marked ✨ / "AI pick". December: a "Christmas episodes" row in TV Shows plays the holiday episodes themselves.
 - "Pick 3 you like": setup wizard step and ❤ in Movies/TV Shows (per profile). TMDB poster grid (or Plex titles without a key);
   makes "Top picks for you" (also on Home), "Because you picked …" and "Because you like <genres>" rows; rated 9 on Trakt.
+- Kids Home: many themed shelves (daily order), 20 minutes or less, 90-minute movies, Your Top 10, Christmas fun, and episode
+  rows that play the exact episode (Christmas, Halloween, snow, summer, birthdays, pranks, pets). Profile picker shows today's
+  art (next game, new episode, new on Plex). Posters: Recently Added / New Episodes / New Season labels and a TOP 10 tag.
 - Sports: "All sports" pill lists every sport's games for the day. With a TheSportsDB key the Sports page shows
   "TheSportsDB ✓ N live · N TV listings" (or the error); Settings > Sports > "Test TheSportsDB key". Frozen game feeds
   (picture stuck) switch to the next feed in about 10 seconds; one-feed games use other copies of the channel as backups.

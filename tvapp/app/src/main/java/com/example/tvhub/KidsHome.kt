@@ -29,15 +29,30 @@ import androidx.compose.ui.focus.onFocusChanged
 val KidColors = listOf(Color(0xFFFF6B6B), Color(0xFFFFB347), Color(0xFF4ECDC4), Color(0xFF6C5CE7), Color(0xFF00B894), Color(0xFFFD79A8))
 
 /** Themed shelves made from the kids' Plex shows and movies (title and summary words), shown when 3+ titles fit. */
+/** A themed shelf: titles whose name or summary matches [re], or with one of [genres] (Plex's genre tags). */
+private class Shelf(val name: String, val re: Regex?, val genres: Set<String> = emptySet())
+
+private fun rx(s: String) = Regex(s, RegexOption.IGNORE_CASE)
+
 private val KidShelves = listOf(
-    "🦸 Superheroes" to Regex("super ?hero|spider|batman|superman|avenger|marvel|justice|hero|power ranger|pj masks", RegexOption.IGNORE_CASE),
-    "🐾 Animal friends" to Regex("animal|dog|puppy|cat\\b|kitten|bear|lion|tiger|panda|bunny|rabbit|pig|peppa|bluey|paw|zoo|jungle|wild|dino", RegexOption.IGNORE_CASE),
-    "🚗 Things that go" to Regex("\\bcars?\\b|truck|train|thomas|plane|rocket|race|racing|blaze|robot|transform|vehicle|tractor", RegexOption.IGNORE_CASE),
-    "👑 Princesses & magic" to Regex("princess|frozen|fairy|magic|wizard|witch|unicorn|mermaid|castle|kingdom|dragon|enchant", RegexOption.IGNORE_CASE),
-    "🎓 Learn & explore" to Regex("learn|abc|alphabet|number|count|science|school|explore|curious|sesame|numberblock|alphablock|word|reading|nature|planet|space", RegexOption.IGNORE_CASE),
-    "😂 Silly & funny" to Regex("funny|silly|laugh|joke|prank|minion|sponge|looney|goofy|wacky|comedy", RegexOption.IGNORE_CASE),
-    "🌊 Big adventures" to Regex("adventure|quest|journey|island|ocean|sea|pirate|treasure|explorer|moana|nemo", RegexOption.IGNORE_CASE),
+    Shelf("🦸 Heroes vs. villains", rx("super ?hero|spider|batman|superman|avenger|marvel|justice|hero|villain|power ranger|pj masks|ninja|turtles|miraculous|incredibles")),
+    Shelf("🐾 All the animals", rx("animal|dog|puppy|cat\\b|kitten|bear|lion|tiger|panda|bunny|rabbit|pig|peppa|bluey|paw|zoo|jungle|wild|grizzly|madagascar")),
+    Shelf("🦖 Prehistoric playground", rx("dino|jurassic|t-?rex|prehistoric|ice age|land before time|fossil|caveman|croods")),
+    Shelf("👽 Aliens, robots & strange worlds", rx("alien|robot|space|planet|galaxy|outer|ufo|transform|cyber|mech|lilo|wall-?e|strange world|monster")),
+    Shelf("🕵️ Secrets & mysteries", rx("mystery|mysteries|detective|secret|scooby|clue|spy|case of|haunted|unfortunate")),
+    Shelf("🚗 Things that go", rx("\\bcars?\\b|truck|train|thomas|plane|rocket|race|racing|blaze|vehicle|tractor|speed")),
+    Shelf("👑 Princesses & magic", rx("princess|frozen|fairy|magic|wizard|witch|unicorn|mermaid|castle|kingdom|dragon|enchant")),
+    Shelf("🎵 Turn up the music!", rx("sing|music|song|dance|band|trolls|pop star|rock|karaoke|musical"), setOf("Music", "Musical")),
+    Shelf("🤝 Besties & buddies", rx("friend|buddy|buddies|pals|besties|together|team|club")),
+    Shelf("🎓 Learn & explore", rx("learn|abc|alphabet|number|count|science|school|explore|curious|sesame|numberblock|alphablock|word|reading|nature"), setOf("Educational", "Documentary")),
+    Shelf("😂 Laugh out loud", rx("funny|silly|laugh|joke|prank|minion|sponge|looney|goofy|wacky"), setOf("Comedy")),
+    Shelf("🌊 Adventure calls!", rx("adventure|quest|journey|island|ocean|sea|pirate|treasure|explorer|moana|nemo"), setOf("Adventure")),
+    Shelf("👨‍👩‍👧 Fun for the whole family", null, setOf("Family")),
+    Shelf("✏️ Animation", null, setOf("Animation", "Anime")),
 )
+
+/** Christmas words: the "Christmas fun" shelf, November and December. */
+private val HolidayRx = rx("christmas|xmas|santa|grinch|holiday|elf\\b|snowman|reindeer|scrooge|nutcracker|polar express|klaus|navidad")
 
 private fun greeting(): Pair<String, String> {
     val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
@@ -66,9 +81,27 @@ fun KidsHome(
     val chans = remember(live.channels) { live.channels.distinctBy { it.key }.sortedByDescending { it.name.contains("kid", true) }.take(40) }
     val everything = remember(plex.kidsShows, plex.kidsMovies) { plex.kidsShows + plex.kidsMovies }
     val shelves = remember(everything) {
-        KidShelves.map { (name, re) -> name to everything.filter { re.containsMatchIn(it.title) || re.containsMatchIn(it.summary.orEmpty()) }.take(40) }
-            .filter { it.second.size >= 3 }
+        val month = java.util.Calendar.getInstance().get(java.util.Calendar.MONTH)
+        val themed = KidShelves.map { sh ->
+            Ui.tr(sh.name) to everything.filter { m ->
+                (sh.re != null && (sh.re.containsMatchIn(m.title) || sh.re.containsMatchIn(m.summary.orEmpty()))) || m.genres.any { it in sh.genres }
+            }.take(40)
+        }.filter { it.second.size >= 3 }
+            // A different order each day, so Home feels new.
+            .shuffled(java.util.Random(java.time.LocalDate.now().toEpochDay()))
+        val short = everything.filter { it.duration in 1..25 * 60_000L }.shuffled(java.util.Random(java.time.LocalDate.now().toEpochDay())).take(40)
+        val movies90 = plex.kidsMovies.filter { it.duration in 60 * 60_000L..96 * 60_000L }.take(40)
+        val holiday = if (month >= 10) everything.filter { HolidayRx.containsMatchIn(it.title) || HolidayRx.containsMatchIn(it.summary.orEmpty()) }.take(40) else emptyList()
+        listOfNotNull(
+            (Ui.tr("🎄 Christmas fun") to holiday).takeIf { holiday.size >= 3 },
+            (Ui.tr("⏱ 20 minutes or less") to short).takeIf { short.size >= 3 },
+            (Ui.tr("🍿 Movie night: 90 minutes or less") to movies90).takeIf { movies90.size >= 3 },
+        ) + themed
     }
+    // Their own Top 10: what this kid watches most.
+    val top10 = remember(everything) { everything.filter { it.viewCount + it.viewedLeafCount > 0 }.sortedByDescending { it.viewCount + it.viewedLeafCount }.take(10) }
+    // Newest on the server: they get a "New" label.
+    val fresh = remember(plex.kidsShows, plex.kidsMovies) { (plex.kidsShows.take(12) + plex.kidsMovies.take(12)).mapNotNull { it.ratingKey }.toSet() }
     val favChannel = MyChannels.all.firstOrNull { it.id == "fav_" + AutoChannels.profileId() }
     // Favourite characters: the shows they watch most, each a big round button that opens everything with that character.
     val characters = remember(plex.kidsShows) { plex.kidsShows.sortedByDescending { it.viewedLeafCount + it.viewCount }.take(10) }
@@ -191,7 +224,25 @@ fun KidsHome(
             if ("plex" in Kids.allowed) {
                 val f = Kids.focus.takeIf { it.isNotEmpty() }?.let { "$it " } ?: ""
                 item { KidRow("🍿 ${f}Cartoons & Shows", pad) { if (plex.kidsShows.isEmpty()) item { KidEmpty("No ${f}shows for this age on Plex yet.") }; items(plex.kidsShows.take(60)) { m -> KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) } } } }
-                shelves.forEach { (name, list) -> item { KidRow(name, pad) { items(list) { m -> KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) } } } } }
+                if (top10.size >= 3) item {
+                    KidRow(Ui.tr("🏆 Your Top 10"), pad) {
+                        items(top10.size) { i -> val m = top10[i]
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text("${i + 1}", color = Color.White, fontWeight = FontWeight.Black, fontSize = if (tv) 90.sp else 64.sp, modifier = Modifier.padding(end = 2.dp))
+                                KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) }
+                            }
+                        }
+                    }
+                }
+                // Rows of real episodes (Christmas, birthdays, pranks…): OK plays that episode.
+                plex.kidsEpisodeRows.forEach { (name, eps) -> item {
+                    KidRow(name, pad) { items(eps) { t -> t.item?.let { e ->
+                        KidPoster(plex.landscape(e, 480) ?: t.poster, t.title, tv, wide = true, badge = t.subtitle.ifEmpty { null }) { plex.resume(e); onGoTab("LIBRARY") }
+                    } } }
+                } }
+                shelves.forEach { (name, list) -> item { KidRow(name, pad) { items(list) { m ->
+                    KidPoster(plex.poster(m), m.displayTitle, tv, badge = if (m.ratingKey in fresh) Ui.tr("Recently added") else null) { onOpenPlex(m) }
+                } } } }
                 item { KidRow("🎬 ${f}Movies", pad) { if (plex.kidsMovies.isEmpty()) item { KidEmpty("No ${f}movies for this age on Plex yet.") }; items(plex.kidsMovies.take(60)) { m -> KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) } } } }
             }
             if (books.isNotEmpty()) item {
@@ -320,13 +371,16 @@ private fun KidEmpty(text: String) {
 }
 
 @Composable
-private fun KidPoster(img: String?, title: String, tv: Boolean, onClick: () -> Unit) {
-    val w = if (tv) 160.dp else 118.dp
+private fun KidPoster(img: String?, title: String, tv: Boolean, wide: Boolean = false, badge: String? = null, onClick: () -> Unit) {
+    val w = if (wide) (if (tv) 300.dp else 220.dp) else if (tv) 160.dp else 118.dp
     Column(Modifier.width(w)) {
-        Box(Modifier.width(w).aspectRatio(2f / 3f).focusRing(RoundedCornerShape(22.dp), 1.12f).clip(RoundedCornerShape(22.dp))
+        Box(Modifier.width(w).aspectRatio(if (wide) 16f / 9f else 2f / 3f).focusRing(RoundedCornerShape(22.dp), 1.12f).clip(RoundedCornerShape(22.dp))
             .background(Color(0x33FFFFFF)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
             Text(title, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(6.dp))
             if (img != null) AsyncImage(model = img, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (wide) Text("▶", color = Color.White, fontSize = 28.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x88000000)).padding(horizontal = 14.dp, vertical = 4.dp))
+            badge?.let { Text(it, color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp, maxLines = 1,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFFE53950)).padding(horizontal = 8.dp, vertical = 2.dp)) }
         }
         Text(title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
     }
