@@ -112,7 +112,14 @@ object EventEpg {
         val w = words(event)
         if (w.isEmpty()) return null
         val start = startOf(event)
-        fun hit(t: Espn.Team?) = t != null && listOf(t.nick, t.short, t.name.substringAfterLast(' '), t.name).any { it.length > 2 && it.lowercase() in w || (it.length > 3 && event.contains(it, true)) }
+        // Names count in any case; 2-4 letter codes ("LAL", "BOS") only as capital whole words, so short words never collide.
+        fun hit(t: Espn.Team?) = t != null && (listOf(t.nick, t.name.substringAfterLast(' '), t.name).any { it.length > 3 && (it.lowercase() in w || event.contains(it, true)) } ||
+            (t.short.length in 2..4 && Regex("(^|[^A-Za-z])" + Regex.escape(t.short.uppercase()) + "([^A-Za-z]|$)").containsMatchIn(event)))
+        // A league named in the event ("NBA 02: …") limits the search to that league.
+        val leagueHint = mapOf("NFL" to "football/nfl", "NBA" to "basketball/nba", "WNBA" to "basketball/wnba", "MLB" to "baseball/mlb",
+            "NHL" to "hockey/nhl", "MLS" to "soccer/usa.1", "NCAAF" to "football/college", "NCAAB" to "basketball/mens-college")
+            .entries.firstOrNull { Regex("\\b${it.key}\\b").containsMatchIn(event.uppercase()) }?.value
+        val games = if (leagueHint == null) games else games.filter { (l, _) -> l.path.startsWith(leagueHint) }.ifEmpty { games }
         return games.firstOrNull { (_, m) -> hit(m.away) && hit(m.home) }
             ?: games.firstOrNull { (_, m) -> (hit(m.away) || hit(m.home)) && start != null && kotlin.math.abs(m.start - start) < 3 * HOUR }
             ?: games.firstOrNull { (_, m) -> m.away == null && m.home == null && words(m.title).let { t -> t.size >= 2 && t.count { it in w } >= 2 } }
@@ -140,20 +147,28 @@ object EventEpg {
         val id = ch.tvgId ?: ch.name
         val hit = matchFor(event)
         val m = hit?.second
-        val start = m?.start ?: startOf(event)
+        // Not an ESPN game (boxing, wrestling, MMA cards, motorsport): AI's reading of the name, asked in the background.
+        val ai = if (m == null) EventAi.cached(event).also { if (it == null) EventAi.ask(event) } else null
+        val combat = m == null && Combat.matches(event)
+        val art = if (combat) Combat.cachedArt(ai?.title ?: event) else null
+        val start = m?.start ?: startOf(event) ?: ai?.start
         val list = if (start == null) {
             val day = now / (6 * HOUR) * (6 * HOUR)
             listOf(Programme(id, event, "From the channel's name (your provider updates it each day).", day - 6 * HOUR, day + 18 * HOUR, categories = listOf("Sports")))
         } else {
             val end = when {
                 m?.state == "post" -> finalAt.getOrPut(m.id) { minOf(now, start + length(hit?.first)) }.coerceAtLeast(start + 60_000L)   // ESPN says it's over
-                else -> endOf(event)?.takeIf { it > start } ?: (start + length(hit?.first))
+                else -> endOf(event)?.takeIf { it > start } ?: ai?.end?.takeIf { it > start }
+                    ?: (start + if (combat) 4 * HOUR else length(hit?.first))
             }
             val desc = listOfNotNull(m?.league, m?.status?.takeIf { it.isNotBlank() },
                 m?.let { g -> listOfNotNull(g.away?.score?.let { "${g.away.short.ifEmpty { g.away.name }} $it" }, g.home?.score?.let { "${g.home.short.ifEmpty { g.home.name }} $it" }).joinToString(" – ").ifEmpty { null } },
-                m?.note?.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { "From the channel's name." }
-            val icon = m?.home?.logo ?: m?.away?.logo
-            val title = m?.title ?: event
+                m?.note?.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty {
+                    listOfNotNull(ai?.sport?.takeIf { it.isNotBlank() }, art?.overview?.takeIf { it.isNotBlank() }?.take(300),
+                        if (ai != null && startOf(event) == null) Ui.tr("Times estimated by AI from the channel's name.") else null)
+                        .joinToString(" · ").ifEmpty { "From the channel's name." } }
+            val icon = m?.home?.logo ?: m?.away?.logo ?: art?.poster ?: art?.backdrop
+            val title = m?.title ?: ai?.title ?: event
             listOf(
                 Programme(id, "Up next: $title", "Starts at the time in the channel's name.", start - 12 * HOUR, start, icon = icon, categories = listOf("Sports")),
                 Programme(id, title, desc, start, end, icon = icon, categories = listOf("Sports")),

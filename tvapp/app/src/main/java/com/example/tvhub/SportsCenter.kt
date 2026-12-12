@@ -190,10 +190,11 @@ object SportsCenter {
         val a = m.away?.nick?.ifEmpty { null } ?: m.away?.name ?: return null
         val h = m.home?.nick?.ifEmpty { null } ?: m.home?.name ?: return null
         val day = java.text.SimpleDateFormat("MMMM d yyyy", java.util.Locale.US).format(java.util.Date(m.start))
-        val vids = YouTube.search("$a vs $h highlights $day").first
+        // YouTube Data API (medium-length videos only) with a key, else the keyless search. Saved for a day.
+        val vids = TubeClips.search("$a vs $h full game highlights $day", 10, "medium")
         // Both teams in the title, so it's this game and not a preview or a single team's clip.
         fun named(v: TubeVideo) = listOf(a, h).all { v.title.contains(it.substringAfterLast(' '), true) }
-        return vids.firstOrNull { !it.isShort && !it.isLive && it.durationSec in 180..1500 && named(it) }
+        return vids.firstOrNull { !it.isShort && !it.isLive && (it.durationSec == 0L || it.durationSec in 180..1500) && named(it) }
     }
 
     private val sportTitles = mapOf(

@@ -35,15 +35,16 @@ object TubeClips {
         return (reviews + bts).distinctBy { YouTube.videoId(it.video.url) ?: it.video.url }.take(14)
     }
 
-    private fun search(q: String, max: Int): List<TubeVideo> =
-        if (configured) runCatching { api(q, max) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: keyless(q)
+    /** YouTube search: the Data API with a key (optionally only medium-length videos, 4-20 min), else keyless. */
+    fun search(q: String, max: Int, duration: String? = null): List<TubeVideo> =
+        if (configured) runCatching { api(q, max, duration) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: keyless(q)
         else keyless(q)
 
     private fun keyless(q: String): List<TubeVideo> = runCatching { YouTube.search(q).first }.getOrDefault(emptyList())
 
-    private fun api(q: String, max: Int): List<TubeVideo> {
+    private fun api(q: String, max: Int, duration: String? = null): List<TubeVideo> {
         val url = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&safeSearch=moderate" +
-            "&maxResults=$max&relevanceLanguage=" + (LangMode.storyLang ?: "en") + "&q=" + URLEncoder.encode(q, "UTF-8") + "&key=" + key
+            "&maxResults=$max" + (duration?.let { "&videoDuration=$it" } ?: "") + "&relevanceLanguage=" + (LangMode.storyLang ?: "en") + "&q=" + URLEncoder.encode(q, "UTF-8") + "&key=" + key
         val items = JSONObject(Net.cachedText(url, 86_400_000L, "YouTube")).optJSONArray("items") ?: return emptyList()
         return (0 until items.length()).mapNotNull { items.optJSONObject(it) }.mapNotNull { o ->
             val id = o.optJSONObject("id")?.optString("videoId").orEmpty().ifEmpty { return@mapNotNull null }

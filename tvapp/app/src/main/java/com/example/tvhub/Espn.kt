@@ -298,10 +298,10 @@ object Espn {
     }
 
     // ---- Followed teams (Home > Sports > Followed Sport Teams) ----
-    data class TeamInfo(val league: String, val path: String, val id: String, val name: String, val logo: String?) {
-        fun encode() = listOf(league, path, id, name, logo.orEmpty()).joinToString("|")
+    data class TeamInfo(val league: String, val path: String, val id: String, val name: String, val logo: String?, val color: String? = null) {
+        fun encode() = listOf(league, path, id, name, logo.orEmpty(), color.orEmpty()).joinToString("|")
         companion object {
-            fun decode(s: String): TeamInfo? = s.split("|").takeIf { it.size >= 4 }?.let { TeamInfo(it[0], it[1], it[2], it[3], it.getOrNull(4)?.ifEmpty { null }) }
+            fun decode(s: String): TeamInfo? = s.split("|").takeIf { it.size >= 4 }?.let { TeamInfo(it[0], it[1], it[2], it[3], it.getOrNull(4)?.ifEmpty { null }, it.getOrNull(5)?.ifEmpty { null }) }
         }
     }
 
@@ -311,7 +311,7 @@ object Espn {
         val arr = o.optJSONArray("sports")?.optJSONObject(0)?.optJSONArray("leagues")?.optJSONObject(0)?.optJSONArray("teams") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optJSONObject("team") }.map { t ->
             TeamInfo(league.name, league.path, t.optString("id"), t.optString("displayName"),
-                t.optJSONArray("logos")?.optJSONObject(0)?.optString("href"))
+                t.optJSONArray("logos")?.optJSONObject(0)?.optString("href"), t.optString("color").ifEmpty { null })
         }.sortedBy { it.name }
     }
 

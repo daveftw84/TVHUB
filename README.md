@@ -372,6 +372,20 @@ clips (each video must name the title; no trailers, Shorts or live streams). It 
 (Settings › Services › YouTube Data API) or one built in from the Actions secret `YOUTUBE_API_KEY`, and TV Hub's own keyless
 YouTube search without either. Answers are saved for a day (each API search costs 100 of a key's 10,000 daily units). Kids
 profiles don't see the row. OK plays the clip in the YouTube player.
+**Sports, 4.83.** ⭐ **My teams** (Sports top bar, Home's Followed Sport Teams, Settings › Sports › Manage favorite teams)
+is one logo grid per league with each team's colour; picks drive the Sports, Home and alerts. **✨ Storylines**: AI groups
+today's games into shelves ("Upset Watch", "Prime-Time Rivalries") from ESPN's list only, so it never invents a score or a
+time (saved 6 hours). **Live stats** in a live MLB or NHL game's sheet come from the leagues' free services (count, runners,
+pitcher vs batter, line score; shots, power play, clock, goals). **📝 Catch me up on this game** writes three bullets from
+ESPN's plays (hidden with scores hidden). Highlights search the YouTube Data API for medium-length "full game highlights".
+The assistant answers "What close games are on right now?" and "When do the Dodgers play next?" without AI.
+**Event & PPV channels.** Channels in a category named for events or PPV get a guide even when ESPN doesn't have the event:
+stream tags ("1080p", "60FPS", "4K", "Home feed") are stripped and shown as tags, placeholders ("No Event Scheduled") are
+hidden, league names in the channel ("NBA 02") narrow the match, and short team codes only count as capital whole words. For
+boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estimates the window (marked as estimated). WWE,
+AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
+synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
+from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
 **✨ New list with AI** (Movies / TV Shows, and the Add to list dialog) turns "90s nostalgic action movies" into a new Trakt
 list. **Hide watched in AI rows** (on by default; Movies / TV Shows and Settings › AI) leaves out what you've seen on Plex or
 Trakt; off, those cards say ✓ Watched. Hold OK on an episode in Continue Watching for **Catch me up (no spoilers)**.

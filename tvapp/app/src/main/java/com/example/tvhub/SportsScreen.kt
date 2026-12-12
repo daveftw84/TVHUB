@@ -184,6 +184,13 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
     val favs = remember { AppPrefs(favCtx).sportsFavorites.filter { it.isNotBlank() } }
     SportMix.pending?.let { k -> SportMixScreen(k, live) { SportMix.pending = null }; return }
     var table by remember { mutableStateOf<Espn.League?>(null) }
+    var pickTeams by remember { mutableStateOf(false) }
+    // AI shelves of today's notable games (saved 6 hours); games come only from ESPN's list.
+    val shelves by produceState(emptyList<Storylines.Shelf>(), vm.overview.size) {
+        if (Ai.any && vm.overview.isNotEmpty()) value = withContext(Dispatchers.IO) {
+            runCatching { Storylines.get(vm.overview.values.flatten().flatMap { it.second }) }.getOrDefault(emptyList())
+        }
+    }
     // From your Plex: sports films, documentaries and classic games for this sport (and your teams).
     val plexRow by produceState(emptyList<PlexItem>(), plex, vm.sport, vm.liveMode) {
         value = if (plex == null) emptyList() else runCatching { SportsCenter.plexPicks(plex, if (vm.liveMode) null else vm.sport.name, favs) }.getOrDefault(emptyList())
@@ -210,6 +217,8 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
             PillChip(if (SportsCenter.spoilerFree) "🙈  Scores hidden" else "👁  Scores shown", SportsCenter.spoilerFree) {
                 Opt.set(SportsCenter.SPOILER_FREE, !SportsCenter.spoilerFree)
             }
+            Spacer(Modifier.width(8.dp))
+            PillChip("⭐  " + Ui.tr("My teams"), false) { pickTeams = true }
             Spacer(Modifier.width(8.dp))
             Text("⟳", style = MaterialTheme.typography.titleLarge, modifier = Modifier.focusRing(CircleShape).clip(CircleShape)
                 .clickable { vm.load(true) }.padding(8.dp))
@@ -274,6 +283,20 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                 }
             }
             if (vm.dayOffset == 0 && followed.isNotEmpty()) item(key = "yourteams") { YourTeamsRow(followed) { onSearch(it) } }
+            if (vm.dayOffset == 0) shelves.forEach { sh ->
+                item(key = "shelf:" + sh.title) {
+                    Column {
+                        Text("✨ " + sh.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                            items(sh.games, key = { sh.title + it.id }) { m ->
+                                Box(Modifier.width(320.dp).focusRing(RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { sheet = m }) { MatchHero(m, null) }
+                            }
+                        }
+                    }
+                }
+            }
+            if (vm.dayOffset == 0) item(key = "liveevents") { LiveEventsRow(live, onWatch) }
+            if (vm.dayOffset == 0) item(key = "combat") { CombatRow(live, onWatch) }
             if (vm.dayOffset == 0) {
                 // Live games ESPN's scoreboard doesn't already show.
                 val espnTeams = vm.overview.values.flatten().flatMap { it.second }.filter { it.live }
@@ -351,6 +374,7 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
     }
     sheet?.let { m -> MatchSheet(m, vm, live, onWatch, onSearch, onCatchup, onHighlights) { sheet = null } }
     table?.let { l -> StandingsDialog(l) { table = null } }
+    if (pickTeams) TeamPickerSheet(live) { pickTeams = false }
 }
 
 @Composable
@@ -492,6 +516,27 @@ private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, 
                         Text(Ui.tr("Leaders"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
                         m.leaders.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                     }
+                }
+            }
+            // MLB / NHL: the leagues' own live stats (count, runners, shots, power play), not when scores are hidden.
+            if (m.live && !SportsCenter.spoilerFree && (m.path.startsWith("baseball/mlb") || m.path.startsWith("hockey/nhl"))) item {
+                val stats by produceState(emptyList<String>(), m.id) {
+                    while (true) { value = withContext(Dispatchers.IO) { LeagueStats.lines(m) }; kotlinx.coroutines.delay(30_000) }
+                }
+                if (stats.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    Text(Ui.tr("Live stats"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    stats.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+            // "Catch me up": three bullets on how the game got here (AI, from ESPN's plays). Hidden with spoilers off.
+            if ((m.live || m.ended) && !SportsCenter.spoilerFree && Ai.any) item {
+                var catchUp by remember(m.id) { mutableStateOf<String?>(null) }
+                SheetGroup {
+                    SheetItem("📝", Ui.tr("Catch me up on this game")) {
+                        catchUp = Ui.tr("Reading the plays…")
+                        scope.launch { catchUp = withContext(Dispatchers.IO) { runCatching { GameCatchUp.make(m) }.getOrElse { it.message ?: "" } } }
+                    }
+                    catchUp?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) }
                 }
             }
             centre?.let { c -> item { MatchCentre(c) } }

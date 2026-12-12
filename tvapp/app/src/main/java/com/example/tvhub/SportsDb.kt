@@ -16,7 +16,8 @@ import java.util.concurrent.ConcurrentHashMap
 object SportsDb {
     private const val BASE = "https://www.thesportsdb.com/api/v2/json"
 
-    val key: String get() = Opt.prefs()?.getString("sportsdb_key", "")?.trim().orEmpty()
+    /** Your key from Settings › Sports, else the one built in (Actions secret THESPORTSDB_API_KEY). */
+    val key: String get() = Opt.prefs()?.getString("sportsdb_key", "")?.trim().orEmpty().ifEmpty { BuiltInKeys.sportsdb }
     val on: Boolean get() = key.isNotEmpty()
 
     /** The last problem TheSportsDB reported ("Invalid Premium API key"...), for Settings. Null when calls work. */
@@ -180,6 +181,13 @@ object SportsDb {
         teamIds[n] = t
         return t
     }
+
+    /** Events by name (fight cards, wrestling shows): poster, backdrop (fanart, thumb or banner) and description. */
+    fun searchEvents(name: String): List<Triple<String?, String?, String>> =
+        list("/search/event/${seg(name)}", "search", 24 * 3_600_000L).map { e ->
+            Triple(e.s("strPoster").ifEmpty { null }, (e.s("strFanart").ifEmpty { e.s("strThumb") }.ifEmpty { e.s("strBanner") }).ifEmpty { null },
+                e.s("strDescriptionEN"))
+        }
 
     fun nextGames(teamId: String): List<Event> = list("/schedule/next/team/$teamId", "schedule", 30 * 60_000L).mapNotNull(::event)
     fun lastGames(teamId: String): List<Event> = list("/schedule/previous/team/$teamId", "schedule", 30 * 60_000L).mapNotNull(::event)

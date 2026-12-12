@@ -890,7 +890,7 @@ private fun FollowedTeams(onSearchLive: (String) -> Unit) {
             }
         }
     }
-    if (adding) FollowTeamSheet { adding = false }
+    if (adding) TeamPickerSheet(null) { adding = false }
 }
 
 @Composable

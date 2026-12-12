@@ -443,6 +443,9 @@ private fun SportsSection(live: LiveViewModel) {
         singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().focusRing())
     OutlinedTextField(value = country, onValueChange = { country = it; saved = false }, label = { Text("Country for listings") },
         singleLine = true, modifier = Modifier.fillMaxWidth().focusRing())
+    var picking by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { picking = true }, modifier = Modifier.padding(top = 6.dp).focusRing(ButtonShape)) { Text("⭐  " + Ui.tr("Manage favorite teams")) }
+    if (picking) TeamPickerSheet(live) { picking = false; teams = live.sportsFavorites.joinToString(", ") }
     OutlinedTextField(value = teams, onValueChange = { teams = it; saved = false }, label = { Text("Your teams and leagues (comma separated)") },
         singleLine = true, modifier = Modifier.fillMaxWidth().focusRing())
     Button(onClick = {

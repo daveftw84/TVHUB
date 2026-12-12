@@ -26,9 +26,33 @@ object EventName {
         return Parts(clean, null)
     }
 
-    /** The event text, or null when there's none (or it says offline). */
-    fun event(name: String): String? = split(name).event?.takeIf { !offline.matches(it) }
+    // Stream tags providers add ("(1080p)", "[HD]", "60FPS", "4K", "UHD", "Home Feed"), stripped from the event text.
+    private val qualityRx = Regex("(?i)[\\[(]?\\b(4K|UHD|FHD|HD|SD|1080[pi]?|720p|2160p|60\\s?FPS|50\\s?FPS|HEVC|H\\.?265|backup|home feed|away feed)\\b[\\])]?")
+    // "No Event Scheduled", "Offline", "Off air"... inside a short name.
+    private val placeholder = Regex("(?i)\\b(no events?( scheduled| today)?|not scheduled|offline|off air|stand ?by|coming soon|tba|tbd)\\b")
+
+    private fun tidy(e: String) = e.replace(qualityRx, " ").replace(Regex("\\s{2,}"), " ").trim(' ', '-', '|', '·')
+
+    /** The event text without stream tags, or null when there's none (or it's a placeholder like "No Event Scheduled"). */
+    fun event(name: String): String? = split(name).event?.let(::tidy)?.takeIf { !isPlaceholder(it) }
+
+    // A placeholder only when nothing real is left once the placeholder words go ("UFC 312 Prelims TBA" is a real event).
+    private fun isPlaceholder(e: String) = offline.matches(e) || (placeholder.containsMatchIn(e) &&
+        e.replace(placeholder, "").replace(Regex("(?i)\\b(event|events|ppv|channel|stream|live|today|scheduled)\\b|[^\\p{L}]"), "").length < 3)
 
     /** True when the channel says it has no event today. */
-    fun isOffline(name: String): Boolean = split(name).event?.let { offline.matches(it) } == true
+    fun isOffline(name: String): Boolean = split(name).event?.let { isPlaceholder(tidy(it)) } == true
+
+    /** Stream tags in the name, cleaned up: "4K", "FHD", "60FPS", "Home", "Away", "Backup". */
+    fun quality(name: String): List<String> = qualityRx.findAll(name).map { m ->
+        val t = m.groupValues[1].uppercase().replace(" ", "")
+        when {
+            t.startsWith("1080") -> "FHD"; t == "2160P" || t == "UHD" -> "4K"; t == "720P" -> "HD"
+            t.startsWith("HOME") -> "Home"; t.startsWith("AWAY") -> "Away"; t == "BACKUP" -> "Backup"; else -> t
+        }
+    }.distinct().toList()
+
+    /** A channel from a playlist category named for events ("Events", "PPV Events", "Live Events"), or named like one ("PPV 04: …"). */
+    fun isEventChannel(ch: Channel): Boolean = ch.group.contains("event", true) || ch.group.contains("ppv", true) ||
+        Regex("(?i)^\\s*(\\w{2,4}\\s*[|:]\\s*)?(ppv|event)s?\\s*\\d").containsMatchIn(ch.name)
 }

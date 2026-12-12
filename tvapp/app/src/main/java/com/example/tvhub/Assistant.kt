@@ -156,19 +156,28 @@ object Assistant {
         "Never ask for or repeat API keys or passwords. Answer in the language the user writes in (Spanish when they write Spanish), " +
         "and when the app is in Spanish, name menus and settings by their Spanish names."
 
-    private val SPORTY = Regex("(?i)\\b(game|games|match|score|scores|playing|plays|channel|vs\\.?|versus|fight|race|kick ?off|tip ?off|partido|juego|canal|marcador)\\b")
+    private val SPORTY = Regex("(?i)\\b(game|games|match|score|scores|playing|play|plays|channel|vs\\.?|versus|fight|race|kick ?off|tip ?off|partido|juego|canal|marcador)\\b")
+    private val CLOSE = Regex("(?i)\\b(close|tight|exciting|best|good|competitive|reñidos?|emocionantes?)\\b")
+    private val NEXT = Regex("(?i)\\b(next|upcoming|próximo|proximo)\\b")
     private val STOP = setOf("what", "which", "channel", "the", "game", "games", "tonight", "today", "who", "playing", "plays", "score", "scores",
         "when", "match", "and", "are", "for", "from", "with", "what's", "whats", "watch", "can", "put", "show", "next", "this", "that", "where",
-        "partido", "juego", "canal", "hoy", "que", "qué", "esta", "noche", "los", "las", "del")
+        "partido", "juego", "canal", "hoy", "que", "qué", "esta", "noche", "los", "las", "del", "play", "does", "they", "any", "there")
 
     /** A sports answer from ESPN, TheSportsDB listings and your channels, with buttons to tune in. Null when it isn't one. */
     private suspend fun localSports(text: String): Line? {
         if (!SPORTY.containsMatchIn(text)) return null
         val words = text.lowercase().replace(Regex("[^\\p{L}\\p{N} ]"), " ").split(' ').filter { it.length > 2 && it !in STOP }
-        if (words.isEmpty()) return null
         val games = withContext(Dispatchers.IO) { runCatching { Espn.todayCached() }.getOrNull() }.orEmpty().values.flatten().flatMap { it.second }
-        val hits = games.filter { m -> val t = (m.title + " " + m.league).lowercase(); words.any { w -> t.contains(w) } }
-            .sortedBy { when (it.state) { "in" -> 0; "pre" -> 1; else -> 2 } }.take(4)
+        // "What close games are on right now?": live games ranked by how exciting they are.
+        val closeAsk = CLOSE.containsMatchIn(text) && Regex("(?i)\\b(now|on|right now|live|ahora)\\b").containsMatchIn(text)
+        val named = words.filterNot { CLOSE.matches(it) || NEXT.matches(it) || it in setOf("now", "live", "right", "ahora") }
+        val hits = if (closeAsk && named.isEmpty()) games.filter { it.live }.sortedByDescending { SportsCenter.excitement(it, emptyList()) }.take(4)
+            else if (named.isEmpty()) return null
+            else games.filter { m -> val t = (m.title + " " + m.league).lowercase(); named.any { w -> t.contains(w) } }
+                .sortedBy { when (it.state) { "in" -> 0; "pre" -> 1; else -> 2 } }.take(4)
+        if (hits.isEmpty() && closeAsk && named.isEmpty()) return Line(false, Ui.tr("No games are live right now."))
+        // "When do the Dodgers play next?": not today, so the team's own schedule (your teams on ESPN, else TheSportsDB).
+        if (hits.isEmpty() && NEXT.containsMatchIn(text)) return withContext(Dispatchers.IO) { nextGame(named) }
         if (hits.isEmpty()) return null
         val buttons = ArrayList<Pair<String, suspend () -> Unit>>()
         val lines = hits.map { m ->
@@ -187,6 +196,19 @@ object Assistant {
             ).joinToString("\n")
         }
         return Line(false, lines.joinToString("\n\n"), buttons)
+    }
+
+    private fun nextGame(words: List<String>): Line? {
+        val fmt = java.text.SimpleDateFormat("EEE d MMM, h:mm a", java.util.Locale.getDefault())
+        FavTeams.all().firstOrNull { t -> words.any { t.name.lowercase().contains(it) } }?.let { t ->
+            val g = runCatching { Espn.nextGame(t) }.getOrNull() ?: return Line(false, Ui.tr("{0} has no upcoming game listed.", t.name))
+            return Line(false, listOfNotNull(g.title + " (" + t.league + ")", if (g.live) "🔴 " + g.status else fmt.format(java.util.Date(g.start)),
+                g.channels.takeIf { it.isNotEmpty() }?.let { "📺 " + it.joinToString() }).joinToString("\n"))
+        }
+        if (!SportsDb.on) return null
+        val team = runCatching { SportsDb.searchTeam(words.joinToString(" ")) ?: words.firstNotNullOfOrNull { SportsDb.searchTeam(it) } }.getOrNull() ?: return null
+        val e = runCatching { SportsDb.nextGames(team.id) }.getOrNull()?.firstOrNull() ?: return Line(false, Ui.tr("{0} has no upcoming game listed.", team.name))
+        return Line(false, e.title + " (" + e.league + ")\n" + fmt.format(java.util.Date(e.start)))
     }
 
     /** Sends [text] and runs Claude's tool calls until it answers. */
