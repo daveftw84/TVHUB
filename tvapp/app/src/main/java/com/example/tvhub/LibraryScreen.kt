@@ -1545,6 +1545,9 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
     var locked by remember { mutableStateOf(false) }      // screen lock: touches ignored
     var rotationLocked by remember { mutableStateOf(false) }
     var tick by remember { mutableStateOf(0) }            // redraws the clock
+    // The clock and the ⋯ button show and hide with the player's own controls (they used to stay on screen for good).
+    var controlsShown by remember { mutableStateOf(true) }
+    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); tick++ } }
     LaunchedEffect(togetherOn) { if (togetherOn) Together.keepInSync(player) }
 
@@ -1657,7 +1660,16 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
         MultiView(enabled = !Pip.active) { m ->
             AndroidView(
                 modifier = m,
-                factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true }.applyOptions() },
+                factory = { ctx -> PlayerView(ctx).apply {
+                    this.player = player; useController = true
+                    controllerShowTimeoutMs = 4_000
+                    setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
+                        controlsShown = v == android.view.View.VISIBLE
+                        // When the controls hide, the remote goes back to the video, so the next press shows them again.
+                        if (!controlsShown) requestFocus()
+                    })
+                    playerViewRef = this
+                }.applyOptions() },
                 update = {
                     it.useController = !Pip.active && !locked && !shrunk   // no controls in the small window, when locked or shrunk
                     it.resizeMode = when (resize) {
@@ -1766,7 +1778,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                     }
                 }
             }
-            if (!locked) {
+            if (!locked && (controlsShown || showTools)) {
                 // The time now and when this ends.
                 val clockTick = tick; if (clockTick < 0) return@Row
                 val left = (duration() - player.currentPosition).coerceAtLeast(0)
@@ -1774,7 +1786,11 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                 Text("${fmt.format(java.util.Date())} · ends ${fmt.format(java.util.Date(System.currentTimeMillis() + left))}",
                     color = Color.White, style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x88000000)).padding(horizontal = 10.dp, vertical = 6.dp))
-                Chip(if (showTools) "Close" else "⋯", showTools) { showTools = !showTools }
+                Chip(if (showTools) "Close" else "⋯", showTools) {
+                    showTools = !showTools
+                    // Closing the tools hands the remote back to the video, and the controls time out as usual.
+                    if (!showTools) playerViewRef?.let { it.requestFocus(); it.showController() }
+                }
             }
         }
         if (locked) {

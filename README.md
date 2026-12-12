@@ -140,6 +140,7 @@ The same APK runs on phones and tablets with touch layouts, and it does things a
 - Home is a landing page: what's going on now, in a few rows (Continue Watching, New Episodes, On Live TV Now,
   Sports Now, YouTube, Games, Music). Home rows › "Show every row" brings back every row.
 - Movies and TV Shows are separate sections, each with its own billboard, Continue Watching, Top 10 and rows.
+- In the Plex player, the clock, end time and ⋯ button hide with the controls after a few seconds.
 - The app ships as a release build (not a debug build), which makes scrolling and screens much smoother.
 - Home's On Live TV Now only shows events that are on right now; a live game gets a scoreboard card (both logos,
   score, LIVE). Rows picked for you (AI and custom rows) show the title under each picture. Plex titles drop
