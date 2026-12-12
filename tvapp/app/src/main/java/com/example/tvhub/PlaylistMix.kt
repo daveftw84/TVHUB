@@ -182,7 +182,7 @@ object PlaylistMix {
      * "VIP 3" style groups can be understood). Turns smart categories on. Returns how many groups it sorted.
      */
     fun aiSort(list: List<Channel>): Int {
-        if (AiPicks.apiKey.isEmpty()) throw Exception("Add your AI key in Settings > Accounts > Services first.")
+        if (!Ai.any) throw Exception("Add your AI key in Settings > Accounts > Services first.")
         val groups = list.groupBy { it.origGroup ?: it.group }
         val result = HashMap(map(AI))
         for (chunk in groups.keys.toList().chunked(150)) {
@@ -194,8 +194,7 @@ object PlaylistMix {
                     "Return one category per line, same order, in the array c. Events & PPV is for event-only feeds (PPV, ESPN+, DAZN, league passes, numbered event channels).")
                 .addUserMessage(JSONArray(lines).toString())
                 .build()
-            val msg = AiPicks.client().messages().create(params)
-            val text = msg.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("")
+            val text = Ai.text(params)
             val a = JSONObject(text).getJSONArray("c")
             if (a.length() == chunk.size) chunk.forEachIndexed { i, g -> result[g] = a.getString(i) }
         }

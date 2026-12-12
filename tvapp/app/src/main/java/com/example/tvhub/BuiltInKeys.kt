@@ -11,6 +11,10 @@ import android.content.Context
 object BuiltInKeys {
     var tmdb = ""; private set
     var mdblist = ""; private set
+    /** Free AI keys (Gemini, Groq, OpenRouter): text AI works with no setup; see FreeAi. */
+    var gemini = ""; private set
+    var groq = ""; private set
+    var openrouter = ""; private set
     private var loaded = false
 
     fun load(ctx: Context) {
@@ -19,5 +23,8 @@ object BuiltInKeys {
         fun asset(n: String) = runCatching { ctx.assets.open(n).bufferedReader().use { it.readText() }.trim() }.getOrDefault("")
         tmdb = asset("tmdb_key.txt")
         mdblist = asset("mdblist_key.txt")
+        gemini = asset("gemini_key.txt")
+        groq = asset("groq_key.txt")
+        openrouter = asset("openrouter_key.txt")
     }
 }

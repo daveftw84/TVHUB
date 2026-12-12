@@ -76,7 +76,7 @@ object AutoChannels {
 
     /** Claude's channel ideas from your library names and a sample of titles (blocking). */
     private fun aiIdeas(plex: PlexViewModel, libs: List<PlexLibrary>): List<Idea> {
-        if (AiPicks.apiKey.isEmpty()) return emptyList()
+        if (!Ai.any) return emptyList()
         val sample = libs.joinToString("\n") { l -> "Library \"${l.title}\" (${l.type}): " +
             plex.listing("/library/sections/${l.id}/all", 3000).shuffled().take(60).joinToString("; ") { it.title } }
         return runCatching {
@@ -86,7 +86,7 @@ object AutoChannels {
                     "(a sport or promotion, a subject they study, a franchise, an era, a genre they have lots of). Name each like a real channel, starting " +
                     "with one emoji. keywords: 3-12 lowercase words or short phrases found in the matching titles or library names.")
                 .addUserMessage(sample.take(30000)).build()
-            val o = JSONObject(AiPicks.client().messages().create(params).content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString(""))
+            val o = JSONObject(Ai.text(params))
             val a = o.getJSONArray("ideas")
             (0 until a.length()).map { a.getJSONObject(it) }.mapNotNull { x ->
                 val kw = x.getJSONArray("keywords").let { k -> (0 until k.length()).map { Regex.escape(k.getString(it).trim()) } }.filter { it.length > 3 }

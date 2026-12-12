@@ -559,9 +559,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     sd to tm.ifEmpty { sd.imdb?.let { im -> runCatching { TraktApi.related(key, if (sd.show) "shows" else "movies", im, 30) }.getOrNull() }.orEmpty() }
                 }
             }.awaitAll().let { all ->
-                val seen = watchedJob.await()
+                val seen = watchedJob.await().also { if (it.isNotEmpty()) traktSeen = it }
                 fun watched(t: TraktApi.Title): Boolean { val p = if (t.id.isShow) "tv" else "m"; return t.id.tmdb?.let { "${p}t$it" in seen } == true || t.id.imdb?.let { "${p}i$it" in seen } == true }
-                all.map { (sd, l) -> sd to l.filterNot(::watched) }
+                all.map { (sd, l) -> sd to (if (hideWatchedAi) l.filterNot(::watched) else l) }
             }
             fun idOf(t: TraktApi.Title) = (if (t.id.isShow) "tv" else "m") + (t.id.tmdb ?: t.id.imdb ?: t.id.title.lowercase())
             val seedIds = seeds.map { (if (it.show) "tv" else "m") + (it.tmdb ?: it.imdb ?: it.title.lowercase()) }.toSet()
@@ -571,7 +571,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             recs.forEach { (_, l) -> l.forEach { t -> val k = idOf(t); count[k] = (count[k] ?: 0) + 1; firstSeen.putIfAbsent(k, t) } }
             val blended = firstSeen.entries.filter { it.key !in seedIds }.sortedByDescending { count[it.key] ?: 0 }.map { it.value }
             val out = ArrayList<AiRow>()
-            fun unwatched(l: List<HubTitle>) = l.filter { (it.item?.viewCount ?: 0) == 0 && (it.item?.viewedLeafCount ?: 0) < ((it.item?.leafCount ?: 0).coerceAtLeast(1)) }
+            fun unwatched(l: List<HubTitle>) = if (!hideWatchedAi) l else l.filter { (it.item?.viewCount ?: 0) == 0 && (it.item?.viewedLeafCount ?: 0) < ((it.item?.leafCount ?: 0).coerceAtLeast(1)) }
             unwatched(cards(blended, max = 40)).takeIf { it.size >= 4 }?.let {
                 out += AiRow(Ui.tr("Top picks for you"), Ui.tr("From the titles you picked: {0}", seeds.joinToString(", ") { s -> s.title }), it)
                 tasteRows = out.toList()
@@ -641,6 +641,30 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     private var cmCount by mutableStateOf(0)
+    /**
+     * "Hide watched in AI rows" (on by default): titles you've seen on Plex or Trakt leave AI and personal rows. Off, they
+     * stay with a "✓ Watched" label.
+     */
+    var hideWatchedAi by mutableStateOf(Opt.prefs()?.getBoolean("ai_hide_watched", true) ?: true)
+        private set
+    fun toggleHideWatchedAi() { hideWatchedAi = !hideWatchedAi; Opt.set("ai_hide_watched", hideWatchedAi) }
+    /** What you've watched on Trakt ("mt…"/"mi…" movies, "tvt…"/"tvi…" shows), filled when personal rows load. */
+    @Volatile private var traktSeen: Set<String> = emptySet()
+
+    fun isWatched(t: HubTitle): Boolean {
+        val i = t.item
+        if (i != null) {
+            if (i.type == "movie" && i.viewCount > 0) return true
+            if (i.type == "show" && i.leafCount > 0 && i.viewedLeafCount >= i.leafCount) return true
+        }
+        val id = t.traktId ?: return false
+        if (id.isShow && i != null) return false   // a show partly watched on Plex isn't "watched"
+        val p = if (id.isShow) "tv" else "m"
+        return id.tmdb?.let { "${p}t$it" in traktSeen } == true || id.imdb?.let { "${p}i$it" in traktSeen } == true
+    }
+    fun aiCards(l: List<HubTitle>): List<HubTitle> = if (hideWatchedAi) l.filterNot(::isWatched) else l
+    fun watchedBadge(t: HubTitle): String? = if (!hideWatchedAi && isWatched(t)) "✓ " + Ui.tr("Watched") else null
+
     /** Personal rows show only titles on your Plex (the pill in Movies / TV Shows). */
     var plexOnly by mutableStateOf(Opt.prefs()?.getBoolean("plex_only_mine", false) ?: false)
     fun togglePlexOnly() { plexOnly = !plexOnly; Opt.set("plex_only_mine", plexOnly) }
@@ -818,7 +842,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     private var askJob: Job? = null
 
     fun ask(question: String) {
-        if (question.isBlank() || AiPicks.apiKey.isEmpty()) return
+        if (question.isBlank() || !Ai.any) return
         askJob?.cancel()
         askBusy = question
         askJob = viewModelScope.launch {
@@ -1086,7 +1110,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             loadKidsEpisodeRows(shows)
             // With the AI key, Claude double-checks titles it hasn't seen (mis-rated grown-up shows slip past ratings).
             val unseen = (movies + shows).filter { Kids.aiVerdict(it.ratingKey) == null }.take(150)
-            if (unseen.isNotEmpty() && AiPicks.apiKey.isNotEmpty()) {
+            if (unseen.isNotEmpty() && Ai.any) {
                 val verdicts = io { KidsScreen.check(unseen) }.getOrNull().orEmpty()
                 if (verdicts.isNotEmpty()) {
                     Kids.setAiVerdicts(verdicts)
@@ -3248,6 +3272,65 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             }
             notice = if (r.isSuccess) done else "Trakt: ${r.exceptionOrNull()?.message}"
             if (r.isSuccess) { watchlistKeys = null; collectionKeys = null; after() }
+        }
+    }
+
+    /** The AI playlist builder's progress, or the result ("Made "Halloween binge" with 18 titles."). */
+    var aiListStatus by mutableStateOf<String?>(null)
+        private set
+    var aiListBusy by mutableStateOf(false)
+        private set
+    var showAiList by mutableStateOf(false)
+
+    /**
+     * "Generate with AI": the AI names 15-25 real titles for [request] ("90s nostalgic action movies"), each is looked up on
+     * Trakt (title and year must match), and they're saved as a new private Trakt list, which shows on Home.
+     */
+    fun aiPlaylist(request: String) {
+        val ctx = getApplication<Application>()
+        if (request.isBlank() || aiListBusy) return
+        aiListBusy = true; aiListStatus = Ui.tr("Asking AI…")
+        viewModelScope.launch {
+            val r = io {
+                val token = TraktAccount.token(ctx) ?: throw IllegalStateException(Ui.tr("Sign in to Trakt first."))
+                val key = traktKey()
+                val schema = com.anthropic.models.messages.JsonOutputFormat.Schema.builder()
+                    .putAdditionalProperty("type", com.anthropic.core.JsonValue.from("object"))
+                    .putAdditionalProperty("properties", com.anthropic.core.JsonValue.from(mapOf(
+                        "name" to mapOf("type" to "string"),
+                        "items" to mapOf("type" to "array", "items" to mapOf("type" to "object", "properties" to mapOf(
+                            "title" to mapOf("type" to "string"), "year" to mapOf("type" to "integer"),
+                            "type" to mapOf("type" to "string", "enum" to listOf("movie", "show"))),
+                            "required" to listOf("title", "year", "type"), "additionalProperties" to false)))))
+                    .putAdditionalProperty("required", com.anthropic.core.JsonValue.from(listOf("name", "items")))
+                    .putAdditionalProperty("additionalProperties", com.anthropic.core.JsonValue.from(false)).build()
+                val params = com.anthropic.models.messages.MessageCreateParams.builder().forTask(AiModels.Task.PICKS).maxTokens(3000L)
+                    .outputConfig(com.anthropic.models.messages.OutputConfig.builder()
+                        .format(com.anthropic.models.messages.JsonOutputFormat.builder().schema(schema).build()).build())
+                    .system("You build a watch list for one viewer from their request. Give a short list name (in the request's language) and " +
+                        "15-25 real, well-known movies or TV series that fit, best first, with their original title and release year. Only titles " +
+                        "you are sure exist.")
+                    .addUserMessage(request.trim()).build()
+                val o = JSONObject(Ai.text(params))
+                val arr = o.optJSONArray("items") ?: org.json.JSONArray()
+                aiListStatus = Ui.tr("Finding {0} titles on Trakt…", "${arr.length()}")
+                val ids = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.mapNotNull { e ->
+                    val title = e.optString("title"); val year = e.optInt("year"); val show = e.optString("type") == "show"
+                    runCatching { TraktApi.searchTitles(key, title) }.getOrNull().orEmpty()
+                        .filter { it.id.isShow == show }
+                        .firstOrNull { (year == 0 || kotlin.math.abs(it.year - year) <= 1) && it.id.title.equals(title, true) }
+                        ?.id
+                }.distinctBy { (if (it.isShow) "s" else "m") + (it.imdb ?: it.tmdb ?: it.title) }
+                if (ids.isEmpty()) throw IllegalStateException(Ui.tr("AI's titles weren't found on Trakt. Try other words."))
+                val name = o.optString("name").ifBlank { request.trim() }.take(60)
+                val list = TraktApi.createList(key, token, name)
+                TraktApi.addManyToList(key, token, list.id, ids)
+                name to ids.size
+            }
+            aiListBusy = false
+            aiListStatus = r.fold({ (n, c) -> Ui.tr("Made \"{0}\" with {1} titles. It's on Home and in your Trakt lists.", n, "$c") },
+                { it.message ?: Ui.tr("Couldn't make the list.") })
+            if (r.isSuccess) { ownTraktLists = null; loadHub(force = true) }
         }
     }
 

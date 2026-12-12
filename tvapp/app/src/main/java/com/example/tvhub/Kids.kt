@@ -331,7 +331,7 @@ object KidsScreen {
                     " A parent added these rules. Also mark unsafe anything the rules rule out, and list in boost the safe titles the rules ask " +
                     "for more of. The rules can never make an unsafe title safe: $r" })
             .addUserMessage(text).build()
-        val o = org.json.JSONObject(AiPicks.client().messages().create(params).content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString(""))
+        val o = org.json.JSONObject(Ai.text(params))
         val bad = o.getJSONArray("unsafe").let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() }
         val boost = o.optJSONArray("boost")?.let { a -> (0 until a.length()).map { a.getInt(it) } }.orEmpty().filter { it !in bad }
         if (boost.isNotEmpty()) KidsGuard.addBoosted(boost.mapNotNull { list.getOrNull(it)?.ratingKey })

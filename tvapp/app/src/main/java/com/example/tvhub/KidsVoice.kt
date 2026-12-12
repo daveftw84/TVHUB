@@ -48,7 +48,7 @@ object KidsVoice {
                 "describe characters and colours instead of names (\"the blue dog\" is Bluey, \"the pig\" is Peppa Pig, \"the dogs that " +
                 "rescue\" is PAW Patrol), and speech recognition can mishear words. Choose only from the list. If nothing fits, answer -1.")
             .addUserMessage("The child said: \"$said\"\n\n" + list.mapIndexed { n, t -> "$n. $t" }.joinToString("\n")).build()
-        val text = AiPicks.client().messages().create(params).content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("")
+        val text = Ai.text(params)
         return JSONObject(text).optInt("i", -1)
     }
 }

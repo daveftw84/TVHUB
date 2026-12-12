@@ -1087,7 +1087,7 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
                 // 📝 Previously on: a spoiler-free catch-up of the episodes before the next one (Claude, with the AI key).
                 val recapShow = full.showKey ?: full.ratingKey.takeIf { full.type == "show" }
                 if (isSeries && target != null && target.type == "episode" && (target.season > 1 || target.index > 1) && recapShow != null &&
-                    !Profiles.kids && AiPicks.apiKey.isNotEmpty()) RoundAction("📝", "Previously on") {
+                    !Profiles.kids && Ai.any) RoundAction("📝", "Previously on") {
                     recap = Ui.tr("Catching you up…")
                     actScope.launch { recap = runCatching { Recap.make(vm, recapShow, target) }.getOrElse { Ui.tr("Couldn't make the recap: {0}").replace("{0}", it.message ?: "error") } }
                 }

@@ -310,6 +310,28 @@ fun TraktTitleSheet(vm: PlexViewModel, e: TraktEntry, item: PlexItem?, onClose: 
     )
 }
 
+/** "✨ Generate with AI": describe a list ("90s nostalgic action movies") and AI fills a new Trakt list with it. */
+@Composable
+fun AiPlaylistBox(vm: PlexViewModel) {
+    var ask by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("✨ " + Ui.tr("Make a whole list with AI"), style = MaterialTheme.typography.labelLarge)
+        OutlinedTextField(ask, { ask = it }, singleLine = true, placeholder = { Text(Ui.tr("e.g. 90s nostalgic action movies, Halloween binge")) },
+            modifier = Modifier.fillMaxWidth().focusRing(RoundedCornerShape(8.dp)))
+        Button(enabled = ask.isNotBlank() && !vm.aiListBusy, onClick = { vm.aiPlaylist(ask) }, modifier = Modifier.focusRing(ButtonShape)) {
+            Text(if (vm.aiListBusy) Ui.tr("Making…") else Ui.tr("Generate with AI"))
+        }
+        vm.aiListStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF9FD3FF)) }
+    }
+}
+
+@Composable
+fun AiPlaylistDialog(vm: PlexViewModel, onClose: () -> Unit) {
+    AlertDialog(onDismissRequest = onClose, title = { Text(Ui.tr("New list with AI")) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) { AiPlaylistBox(vm) } },
+        confirmButton = { TextButton(onClick = onClose, modifier = Modifier.focusRing(ButtonShape)) { Text("Close") } })
+}
+
 /** Pick one of your Trakt lists (or make a new one) to add a title to. */
 @Composable
 fun AddToTraktListDialog(vm: PlexViewModel, id: TraktId, onClose: () -> Unit) {
@@ -336,6 +358,10 @@ fun AddToTraktListDialog(vm: PlexViewModel, id: TraktId, onClose: () -> Unit) {
                     Spacer(Modifier.width(6.dp))
                     Button(enabled = newName.isNotBlank(), onClick = { vm.traktCreateListAndAdd(id, newName.trim()); onClose() },
                         modifier = Modifier.focusRing(ButtonShape)) { Text("Make") }
+                }
+                if (Ai.any) {
+                    Spacer(Modifier.height(14.dp))
+                    AiPlaylistBox(vm)
                 }
             }
         },

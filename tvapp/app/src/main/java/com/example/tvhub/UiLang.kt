@@ -137,7 +137,7 @@ object Ui {
     }
 
     /** Menus ship translated (built in at build time), so AI is only used here if a parent turns it on for text added since. */
-    private val aiOn: Boolean get() = AiPicks.apiKey.isNotEmpty() && Opt.bool("ui_ai", false)
+    private val aiOn: Boolean get() = Ai.any && Opt.bool("ui_ai", false)
 
     /** With AI on: translate every text of the app now (one time), so the whole interface is Spanish at once. */
     private fun translateAll() {
@@ -189,8 +189,7 @@ object Ui {
                 "IMDb, TVDB, Claude) exactly. Keep it short enough for buttons when the English is short. Use 'tú'.")
             .addUserMessage(JSONArray(batch).toString())
             .build()
-        val msg = AiPicks.client().messages().create(params)
-        val text = msg.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("")
+        val text = Ai.text(params)
         val a = JSONObject(text).getJSONArray("es")
         if (a.length() != batch.size) return emptyMap()
         return batch.indices.associate { batch[it] to a.getString(it) }

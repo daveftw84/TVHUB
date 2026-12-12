@@ -59,7 +59,7 @@ object LiveThemes {
 
     /** Claude's themes for today from a sample of the guide (cached 3 hours). Blocking. */
     private fun aiThemes(lines: List<String>): List<Theme> {
-        if (AiPicks.apiKey.isEmpty()) return emptyList()
+        if (!Ai.any) return emptyList()
         runCatching { JSONObject(Opt.str(AI_CACHE, "{}")) }.getOrNull()?.takeIf { System.currentTimeMillis() - it.optLong("at") < 3 * 3_600_000L }?.let { return parse(it) }
         return runCatching {
             val date = java.text.SimpleDateFormat("EEEE d MMMM yyyy", java.util.Locale.US).format(java.util.Date())
@@ -70,7 +70,7 @@ object LiveThemes {
                     "Only themes most viewers would care about and that at least 4 channels share; no marathons of one show. Name each like a TV category starting with one emoji (\"🗳 2026 Election Results\"). keywords: 3-12 " +
                     "lowercase words or phrases that appear in those programme titles. Skip themes that are only one channel.")
                 .addUserMessage(lines.joinToString("\n").take(40000)).build()
-            val o = JSONObject(AiPicks.client().messages().create(params).content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString(""))
+            val o = JSONObject(Ai.text(params))
             Opt.set(AI_CACHE, o.put("at", System.currentTimeMillis()).toString())
             parse(o)
         }.getOrDefault(emptyList())

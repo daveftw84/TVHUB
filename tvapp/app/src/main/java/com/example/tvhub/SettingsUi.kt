@@ -243,7 +243,7 @@ fun LibraryLookSettings() {
         ChoiceRow("Library home", "lib_home_style", "netflix", listOf("netflix" to "Netflix style (billboard and rows)", "list" to "Simple list of libraries"))
     }
     val lctx = androidx.compose.ui.platform.LocalContext.current
-    SettingsHeader("AI (Claude)")
+    SettingsHeader("AI")
     SettingsCard {
         val plexAi: PlexViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
         var key by remember { mutableStateOf(Opt.str("anthropic_key", "")) }
@@ -260,10 +260,38 @@ fun LibraryLookSettings() {
                 visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                 label = { Text("Anthropic API key") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = key.isNotBlank(), onClick = { plexAi.loadAiPicks(emptyList(), force = true) }, modifier = Modifier.focusRing()) { Text("✨ Make new picks now") }
+                TextButton(enabled = Ai.any, onClick = { plexAi.loadAiPicks(emptyList(), force = true) }, modifier = Modifier.focusRing()) { Text("✨ Refresh AI rows now") }
                 TextButton(onClick = { key = ""; Opt.set("anthropic_key", "") }, modifier = Modifier.focusRing()) { Text("Remove key") }
             }
             plexAi.aiStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+        SettingsDivider()
+        // No Anthropic key? Free AI: the keys built into the app, or your own key for another provider (tried first).
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) {
+            Text("Free AI and other providers", style = MaterialTheme.typography.labelMedium)
+            Text("Without an Anthropic key, text jobs (AI rows, Ask, recaps, playlists, translations, sorting) use free AI: your own key " +
+                "below first, then the free Gemini, Groq and OpenRouter keys built into the app, each taking over when the one before is busy. " +
+                "Web searches (trending today, live scores), game help from screenshots, the assistant, Story Time and kids' questions stay on Claude.",
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+            val names = remember(Opt.version) { FreeAi.chainNames() }
+            Text(if (Ai.claude) Ui.tr("Now answering: Claude") + (if (names.isNotEmpty()) " · " + Ui.tr("backup: {0}", names.joinToString(" › ")) else "")
+                else if (names.isNotEmpty()) Ui.tr("Now answering: {0}", names.joinToString(" › ")) else Ui.tr("No AI set up yet."),
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFF9FD3FF), modifier = Modifier.padding(top = 4.dp))
+            FreeAi.lastUsed?.let { Text(Ui.tr("Last answer from {0}", it), style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA)) }
+        }
+        ChoiceRow("Your own AI provider", FreeAi.PROVIDER, "", listOf("" to "None") + FreeAi.PROVIDERS.map { it.id to it.label })
+        if (Opt.str(FreeAi.PROVIDER, "").isNotEmpty()) Column(Modifier.padding(horizontal = 22.dp, vertical = 4.dp)) {
+            val prov = FreeAi.PROVIDERS.firstOrNull { it.id == Opt.str(FreeAi.PROVIDER, "") }
+            var pk by remember { mutableStateOf(Opt.str(FreeAi.KEY, "")) }
+            var pm by remember { mutableStateOf(Opt.str(FreeAi.MODEL, "")) }
+            var pu by remember { mutableStateOf(Opt.str(FreeAi.URL, "")) }
+            if (prov?.id == "custom") androidx.compose.material3.OutlinedTextField(pu, { pu = it; Opt.set(FreeAi.URL, it.trim()) }, singleLine = true,
+                label = { Text("Address, e.g. http://192.168.1.20:11434/v1") }, modifier = Modifier.fillMaxWidth())
+            androidx.compose.material3.OutlinedTextField(pk, { pk = it; Opt.set(FreeAi.KEY, it.trim()) }, singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                label = { Text(if (prov?.id == "custom") "API key (blank for Ollama)" else "API key") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+            androidx.compose.material3.OutlinedTextField(pm, { pm = it; Opt.set(FreeAi.MODEL, it.trim()) }, singleLine = true,
+                label = { Text(Ui.tr("Model (blank: {0})", prov?.model?.ifEmpty { "-" } ?: "-")) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
         }
         SettingsDivider()
         SwitchRow("Learn from what I watch", Habits.LEARN, true, "Keeps a log on this TV of what you finish, drop and binge, and when you watch, so AI picks follow your taste. Never leaves the TV except as a short summary for AI picks.")
@@ -283,6 +311,9 @@ fun LibraryLookSettings() {
             Text(if (Taste.picked) Taste.seeds().joinToString(", ") { it.title } else Ui.tr("None yet."), style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
             Row {
                 TextButton(onClick = { picking = true }, modifier = Modifier.focusRing()) { Text("Pick 3 again") }
+                TextButton(onClick = { plexAi.toggleHideWatchedAi() }, modifier = Modifier.focusRing()) {
+                    Text((if (plexAi.hideWatchedAi) "✓ " else "") + Ui.tr("Hide watched in AI rows"))
+                }
                 if (Taste.picked) TextButton(onClick = { plexAi.resetTaste(); picking = true }, modifier = Modifier.focusRing()) { Text("Reset taste and start over") }
             }
         }

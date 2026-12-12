@@ -344,6 +344,16 @@ aired marked **NEW EPISODE** and moved up, new episodes of other shows you follo
 rows too, and the big picture's **+ My List** turns into **✓ In My List** (press again to remove). Playback on Plex, Live TV and
 streams scrobbles to Trakt as before.
 
+**Free AI.** With no Anthropic key, text AI jobs (AI rows, Ask, recaps, the AI list builder, translations, playlist and
+kids sorting) use free AI through the OpenAI-style chat API: your own key first (Settings › AI › Your own AI provider: Google
+Gemini, Groq, OpenRouter, OpenAI, or any compatible address such as Ollama), then free Gemini, Groq and OpenRouter keys built in
+from the Actions secrets `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, each taking over on a rate limit or error.
+With a Claude key, Claude answers and the free ones are its backup. Web searches, screenshot game help, the assistant,
+Story Time and kids' questions stay on Claude. Ask answers are kept for a day and recaps for good.
+**✨ New list with AI** (Movies / TV Shows, and the Add to list dialog) turns "90s nostalgic action movies" into a new Trakt
+list. **Hide watched in AI rows** (on by default; Movies / TV Shows and Settings › AI) leaves out what you've seen on Plex or
+Trakt; off, those cards say ✓ Watched. Hold OK on an episode in Continue Watching for **Catch me up (no spoilers)**.
+
 **Built-in keys.** The release build can carry app-wide TMDB and MDBList keys and the Trakt Client Secret, written at build
 time from the repository's Actions secrets `TMDB_API_KEY`, `MDBLIST_API_KEY` and `TRAKT_CLIENT_SECRET` (never committed).
 A key typed in Settings always wins. MDBList answers are kept on the device for a day (your own lists for an hour), and your

@@ -15,7 +15,7 @@ import java.io.File
 object ClaudeTranslate {
     const val ENGINE = "translate_engine"   // auto (Claude for subtitle files when a key is set, on-device for live lines), device, claude
     val engines = listOf("auto" to "Automatic", "device" to "On the device (ML Kit / LibreTranslate)", "claude" to "Claude (your AI key)")
-    val available: Boolean get() = AiPicks.apiKey.isNotEmpty()
+    val available: Boolean get() = Ai.any
     val forFiles: Boolean get() = available && Opt.str(ENGINE, "auto") != "device"
     val forLines: Boolean get() = available && Opt.str(ENGINE, "auto") == "claude"
 
@@ -40,8 +40,7 @@ object ClaudeTranslate {
                 "If a line is already in ${name(to)} or is only sounds/music symbols, return it unchanged.")
             .addUserMessage(JSONArray(lines).toString())
             .build()
-        val msg = runCatching { AiPicks.client().messages().create(params) }.getOrNull() ?: return null
-        val text = msg.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("")
+        val text = runCatching { Ai.text(params) }.getOrNull() ?: return null
         val a = runCatching { JSONObject(text).getJSONArray("t") }.getOrNull() ?: return null
         if (a.length() != lines.size) return null
         return (0 until a.length()).map { a.getString(it) }

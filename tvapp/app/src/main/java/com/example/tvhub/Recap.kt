@@ -27,7 +27,7 @@ object Recap {
                 "mention or hint at anything after the last summary, and don't add facts from your own knowledge of the show. Write in " +
                 "the language of the summaries. Plain text only.")
             .addUserMessage("$show, about to watch S${next.season}E${next.index}.\n\n$text").build()
-        val out = AiPicks.client().messages().create(params).content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("").trim()
+        val out = Ai.text(params).trim()
         if (out.isNotEmpty()) MetaDb.put(cacheKey, out)
         out
     }

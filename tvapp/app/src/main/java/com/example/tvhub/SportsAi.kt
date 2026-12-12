@@ -43,7 +43,7 @@ object SportsAi {
         // TheSportsDB's TV listings (with your key) come first: they name the broadcaster.
         val listed = Sports.listedChannels(live, m).map { Pick(it, "TV listings (TheSportsDB)") }
         val rules = (listed + knownChannels(live, m).map { Pick(it, "Listed network or matching name") }).distinctBy { it.channel.key }
-        if (AiPicks.apiKey.isEmpty()) return rules
+        if (!Ai.any) return rules
         val cands = candidates(live, m)
         if (cands.isEmpty()) return rules
         val fmt = java.text.SimpleDateFormat("EEE MMM d, h:mm a z", java.util.Locale.US)
@@ -64,8 +64,7 @@ object SportsAi {
                     "Never pick a different sport's or league's channel, kids or entertainment channels with similar words, or 'Disney+'/'Peacock'-style " +
                     "streaming names. Best first; at most 8. 'why' is 3-8 words. Return an empty list when none fit.")
                 .addUserMessage(prompt).build()
-            val msg = AiPicks.client().messages().create(params)
-            val text = msg.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("")
+            val text = Ai.text(params)
             val a = JSONObject(text).getJSONArray("picks")
             (0 until a.length()).map { a.getJSONObject(it) }.mapNotNull { o -> cands.getOrNull(o.optInt("i", -1))?.let { Pick(it, o.optString("why")) } }
         }.getOrNull() ?: return rules

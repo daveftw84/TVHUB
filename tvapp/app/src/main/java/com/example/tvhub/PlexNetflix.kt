@@ -50,6 +50,7 @@ fun NetflixHome(vm: PlexViewModel) {
     if (vm.showChannels) { MyChannelsScreen(vm) { vm.showChannels = false }; return }
     if (vm.showMyStuff) { MyStuffScreen(vm) { vm.showMyStuff = false }; return }
     if (vm.showTaste) { TasteScreen(vm) { vm.showTaste = false }; return }
+    if (vm.showAiList) AiPlaylistDialog(vm) { vm.showAiList = false }
     val tv = rememberIsTv()
     LaunchedEffect(vm.server, TraktAccount.signedIn) {
         if (vm.hubContinue.isEmpty() && vm.hubSections.isEmpty()) vm.loadHub()
@@ -178,7 +179,7 @@ fun NetflixHome(vm: PlexViewModel) {
             }
         }
         // Ask for something (like the big apps' voice prompts): your request becomes a row from your Plex.
-        if (AiPicks.apiKey.isNotEmpty() && !Profiles.kids) {
+        if (Ai.any && !Profiles.kids) {
             item(key = "ask") { AskBar(sec) { vm.ask(it) } }
             vm.askBusy?.let { q -> item(key = "askbusy") {
                 Text("✨ " + Ui.tr("Finding \"{0}\" on your Plex…").replace("{0}", q), color = Color(0xFFBBBBBB), modifier = Modifier.padding(start = 40.dp, top = 4.dp, bottom = 8.dp))
@@ -191,7 +192,7 @@ fun NetflixHome(vm: PlexViewModel) {
         // Rows from the titles you picked ("Pick 3 you like"), or an invite to pick some.
         if (!Profiles.kids) {
             vm.personalRows.forEach { row ->
-                val cards = keep(row.cards).let { l -> if (vm.plexOnly) l.filter { it.item != null } else l }
+                val cards = vm.aiCards(keep(row.cards)).let { l -> if (vm.plexOnly) l.filter { it.item != null } else l }
                 if (cards.size >= 4) item(key = "mine:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
             }
             if (!Taste.picked) item(key = "tastecta") {
@@ -229,10 +230,15 @@ fun NetflixHome(vm: PlexViewModel) {
             }
         }
         // ✨ Claude's picks for you.
+        if (vm.hubAi.isNotEmpty() || vm.personalRows.isNotEmpty()) item(key = "aiwatched") {
+            Row(Modifier.padding(horizontal = if (rememberIsTv()) 48.dp else 16.dp)) {
+                Pill(if (vm.hideWatchedAi) "✓ " + Ui.tr("Hide watched in AI rows") else Ui.tr("Hide watched in AI rows")) { vm.toggleHideWatchedAi() }
+            }
+        }
         vm.hubAi.forEach { row ->
-            val cards = keep(row.cards)
+            val cards = vm.aiCards(keep(row.cards))
             // A mixed row on the Movies or TV Shows page keeps only its own kind: too few left and it's skipped.
-            if (cards.size >= 4) item(key = "ai:" + row.title) { NfRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { Habits.picked(row.title, t.title); openTitle(t) } } } }
+            if (cards.size >= 4) item(key = "ai:" + row.title) { NfRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason) { items(cards) { t -> NfPoster(t, cardW, badge = vm.watchedBadge(t), caption = true) { Habits.picked(row.title, t.title); openTitle(t) } } } }
         }
         // The season's rows and today's rotating picks (new every visit).
         vm.hubDynamic.forEach { (title, all) ->
@@ -305,6 +311,7 @@ private fun CategoryPills(vm: PlexViewModel, libs: List<PlexLibrary>) {
         if (libs.size == 1) item { Pill(if (vm.section == "show") "All shows" else if (vm.section == "movie") "All movies" else libs[0].title) { vm.openLibrary(libs[0]) } }
         item { Pill("My Stuff") { vm.showMyStuff = true } }
         if (!Profiles.kids && Taste.picked) item { Pill("❤ " + Ui.tr("Your picks")) { vm.showTaste = true } }
+        if (!Profiles.kids && TraktAccount.signedIn && Ai.any) item { Pill("✨ " + Ui.tr("New list with AI")) { vm.showAiList = true } }
         if (!Profiles.kids && (Taste.picked || vm.listRows.isNotEmpty()))
             item { Pill(if (vm.plexOnly) "✓ " + Ui.tr("Only on my Plex") else Ui.tr("Only on my Plex")) { vm.togglePlexOnly() } }
         // Genres sit up here as a menu (like the big streaming apps), not as a row of tiles further down.

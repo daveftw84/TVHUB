@@ -129,7 +129,7 @@ object KidsGuard {
      * Channels the name rules already find come first. Results are saved, so each name is asked about once.
      */
     suspend fun sortChannels(ctx: Context, all: List<Channel>) {
-        if (sorting || AiPicks.apiKey.isEmpty() || all.isEmpty()) return
+        if (sorting || !Ai.any || all.isEmpty()) return
         sorting = true
         try {
             withContext(Dispatchers.IO) {
@@ -160,7 +160,7 @@ object KidsGuard {
                 "Central, MTV, FX), and anything you're not sure about." +
                 (if (rules.isNotEmpty()) " A parent added these rules; leave out channels they rule out: $rules" else ""))
             .addUserMessage(batch.mapIndexed { n, c -> "$n. ${c.name} | ${c.group}" }.joinToString("\n")).build()
-        val text = AiPicks.client().messages().create(params).content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("")
+        val text = Ai.text(params)
         val a = JSONObject(text).getJSONArray("kids")
         return (0 until a.length()).map { a.getJSONObject(it) }.associate { it.getInt("i") to it.getString("age") }
     }

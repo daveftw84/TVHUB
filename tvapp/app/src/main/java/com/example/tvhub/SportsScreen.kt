@@ -497,7 +497,7 @@ private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, 
             centre?.let { c -> item { MatchCentre(c) } }
             item {
                 SheetGroup {
-                    Text(if (AiPicks.apiKey.isNotEmpty()) "Your channels showing it (picked by AI)" else "Your channels showing it",
+                    Text(if (Ai.any) "Your channels showing it (picked by AI)" else "Your channels showing it",
                         style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
                     when (val list = picks) {
                         null -> Text("Finding the right channels…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 56.dp, bottom = 8.dp))

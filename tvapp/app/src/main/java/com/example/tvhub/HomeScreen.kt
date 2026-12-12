@@ -88,6 +88,14 @@ fun HomeScreen(
     }
     // Hold OK (or long-press) on Continue Watching: remove it, drop the show, or open it.
     var cwMenu by remember { mutableStateOf<HubTitle?>(null) }
+    // "Catch me up": the spoiler-free recap of the episodes before this one (cached per episode).
+    var recap by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val recapScope = androidx.compose.runtime.rememberCoroutineScope()
+    recap?.let { (title, text) ->
+        AlertDialog(onDismissRequest = { recap = null }, title = { Text("📝 " + title) },
+            text = { Text(text, modifier = Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = { recap = null }, modifier = Modifier.focusRing(ButtonShape)) { Text("Close") } })
+    }
     cwMenu?.let { t ->
         AlertDialog(
             onDismissRequest = { cwMenu = null },
@@ -100,6 +108,16 @@ fun HomeScreen(
                         OutlinedButton(onClick = { cwMenu = null; go() }, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).focusRing(ButtonShape)) { Text(label) }
                     }
                     t.item?.let { item -> CwOpt("▶  Play") { onPlayPlex(item) }; CwOpt("ⓘ  Open page") { onOpenPlex(item) } }
+                    t.item?.takeIf { it.type == "episode" && it.showKey != null && (it.season > 1 || it.index > 1) && Ai.any && !Profiles.kids }?.let { ep ->
+                        CwOpt("📝  " + Ui.tr("Catch me up (no spoilers)")) {
+                            val name = ep.showTitle ?: t.title
+                            recap = name to Ui.tr("Catching you up…")
+                            recapScope.launch {
+                                val out = runCatching { Recap.make(plex, ep.showKey!!, ep) }.getOrElse { Ui.tr("Couldn't make the recap: {0}", it.message ?: "error") }
+                                recap = name to out
+                            }
+                        }
+                    }
                     CwOpt("✕  Remove from Continue Watching") { plex.clearContinueWatching(t) }
                     t.traktId?.let { id -> if (id.isShow && TraktAccount.signedIn) CwOpt("⊘  Drop show (stop showing it)") { plex.traktDrop(id) } }
                 }
@@ -362,7 +380,8 @@ fun HomeScreen(
             item(key = "taste:" + row.title) { HubRow(row.title, row.reason, row.cards.size, all = row.cards) { items(row.cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
         }
         if (vod && show(HomeCategory.AI_PICKS)) plex.hubAi.forEach { row ->
-            item(key = "ai:" + row.title) { HubRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason, row.cards.size, all = row.cards) { items(row.cards) { t -> PosterCard(t, posterW) { Habits.picked(row.title, t.title); onTitle(t) } } } }
+            val cards = plex.aiCards(row.cards)
+            if (cards.isNotEmpty()) item(key = "ai:" + row.title) { HubRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason, cards.size, all = cards) { items(cards) { t -> PosterCard(t, posterW, badge = plex.watchedBadge(t)) { Habits.picked(row.title, t.title); onTitle(t) } } } }
         }
         // The season's rows (Holiday in December...) and today's rotating picks: new every visit.
         if (vod && show(HomeCategory.TRENDING_ROWS)) plex.hubDynamic.forEach { (title, cards) ->
@@ -535,7 +554,7 @@ fun HomeScreen(
         val upNext = plex.hubUpNext
         if (!full && vod && (show(HomeCategory.CONTINUE_MOVIES) || show(HomeCategory.CONTINUE_SHOWS)) && upNext.isNotEmpty()) item(key = "cont") {
             HubRow("Continue Watching & New Episodes", "from ${plex.hubContinueFrom}", upNext.size, all = upNext) {
-                items(upNext) { t -> PosterCard(t, posterW, onLongClick = { if (t in plex.hubContinue) cwMenu = t }, badge = plex.upNextBadge(t)) { onTitle(t) } }
+                items(upNext) { t -> PosterCard(t, posterW, onLongClick = { if (t in plex.hubContinue || t.item?.type == "episode") cwMenu = t }, badge = plex.upNextBadge(t)) { onTitle(t) } }
             }
         }
         // My List (your Trakt watchlist) and your own Trakt lists.

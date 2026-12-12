@@ -460,7 +460,17 @@
   }
  },
  {
-  "section": "AI (Claude)",
+  "section": "AI",
+  "title": "Your own AI provider",
+  "kind": "choice",
+  "key": "ai_provider",
+  "default": "",
+  "choices": {
+   "": "None"
+  }
+ },
+ {
+  "section": "AI",
   "title": "Learn from what I watch",
   "kind": "switch",
   "key": "habits_learn",

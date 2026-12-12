@@ -41,7 +41,7 @@ object AiPicks {
     fun newClient(k: String): AnthropicClient =
         if (PcHub.forAi) AnthropicOkHttpClient.builder().apiKey(k).baseUrl(PcHub.base + "/claude").build()
         else AnthropicOkHttpClient.builder().apiKey(k).build()
-    val on: Boolean get() = apiKey.isNotEmpty() && Opt.bool("ai_picks", true)
+    val on: Boolean get() = Ai.any && Opt.bool("ai_picks", true)
 
     private var client: AnthropicClient? = null
     private var clientKey = ""
@@ -101,9 +101,11 @@ object AiPicks {
             "numeric ids) that best fit the request, best first, using what you know about each title (genre, ratings, year, mood) and " +
             "their habits for ties. Title the row as a short answer to the request and give a one-sentence reason. If nothing fits, return " +
             "no rows. Write in the viewer's language.",
-        "REQUEST\n$question\n\nVIEWER\n$profile", candidates, minIds = 1).firstOrNull()
+        "REQUEST\n$question\n\nVIEWER\n$profile", candidates, minIds = 1,
+        // The same request within a day reuses the answer (saves a call; a shared free key lasts longer).
+        cache = "ask:" + Profiles.activeId + ":" + question.trim().lowercase()).firstOrNull()
 
-    private fun run(system: String, intro: String, candidates: List<Candidate>, minIds: Int = 3): List<Row> {
+    private fun run(system: String, intro: String, candidates: List<Candidate>, minIds: Int = 3, cache: String? = null): List<Row> {
         val list = candidates.joinToString("\n") { "${it.id}|${it.type}|${it.title}${if (it.year > 0) " (${it.year})" else ""}" }
         val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
             .forTask(AiModels.Task.PICKS)
@@ -115,8 +117,8 @@ object AiPicks {
             .system(system + NAMES)
             .addUserMessage("$intro\n\nCANDIDATES (id|type|title)\n$list")
             .build()
-        val msg = try {
-            client().messages().create(params)
+        val text = try {
+            Ai.text(params, cache, if (cache != null) 86_400_000L else 0L)
         } catch (e: UnauthorizedException) {
             throw IllegalStateException("Your Anthropic API key wasn't accepted. Check it in Settings > AI.")
         } catch (e: RateLimitException) {
@@ -124,9 +126,7 @@ object AiPicks {
         } catch (e: AnthropicServiceException) {
             throw IllegalStateException("Claude couldn't make picks right now (${e.statusCode()}).")
         }
-        if (msg.stopReason().orElse(null) == StopReason.REFUSAL) return emptyList()
-        val text = msg.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("")
-        val rows = JSONObject(text).optJSONArray("rows") ?: return emptyList()
+        val rows = runCatching { JSONObject(text) }.getOrNull()?.optJSONArray("rows") ?: return emptyList()
         val valid = candidates.map { it.id }.toSet()
         return (0 until rows.length()).mapNotNull { i ->
             val o = rows.optJSONObject(i) ?: return@mapNotNull null
