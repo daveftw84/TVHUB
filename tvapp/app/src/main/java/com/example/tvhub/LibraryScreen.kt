@@ -1216,6 +1216,26 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
                 }
             }
         }
+        if (vm.detailClips.isNotEmpty()) item {
+            Column(Modifier.padding(top = 8.dp)) {
+                Text(Ui.tr("Reviews & behind the scenes"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = if (tv) 48.dp else 16.dp))
+                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = if (tv) 40.dp else 12.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(vm.detailClips.size) { i ->
+                        val c = vm.detailClips[i]
+                        Column(Modifier.width(240.dp).focusRing(RoundedCornerShape(10.dp)).clickable { TubeClips.open = c.video }) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                                c.video.thumb?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                                CardLabel(c.kind)
+                            }
+                            Text(c.video.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                            Text(c.video.channel, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+                        }
+                    }
+                }
+            }
+        }
         vm.detailRelated.forEach { hub ->
             item {
                 Column(Modifier.padding(top = 8.dp)) {

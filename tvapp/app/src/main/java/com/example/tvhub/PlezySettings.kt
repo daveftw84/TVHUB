@@ -253,6 +253,17 @@ fun ServicesPage(onTrakt: () -> Unit) {
                 visualTransformation = PasswordVisualTransformation(), label = { Text("Fanart.tv API key") }, modifier = Modifier.fillMaxWidth())
         }
     }
+    SettingsHeader("YouTube Data API")
+    SettingsCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Reviews and behind-the-scenes clips on title pages. Optional: a key is built in, and without any key TV Hub " +
+                "uses its own YouTube search. Free key: console.cloud.google.com → enable YouTube Data API v3 → Credentials → API key.",
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+            var key by remember { mutableStateOf(Opt.str(TubeClips.KEY, "")) }
+            OutlinedTextField(value = key, onValueChange = { key = it; Opt.set(TubeClips.KEY, it.trim()) }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), label = { Text("YouTube Data API key") }, modifier = Modifier.fillMaxWidth())
+        }
+    }
     SettingsHeader("TMDB")
     SettingsCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

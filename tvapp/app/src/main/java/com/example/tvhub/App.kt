@@ -131,6 +131,8 @@ private fun AppContent() {
                 mutableStateOf(Tab.values().firstOrNull { it.name == start && it != Tab.SETTINGS && !hidden(it) } ?: Tab.HOME)
             }
             LaunchedEffect(tab) { Opt.set("last_tab", tab.name) }
+            // A review or behind-the-scenes clip picked on a title page plays in the YouTube player.
+            LaunchedEffect(TubeClips.open) { TubeClips.open?.let { v -> tube.play(v); tab = Tab.YOUTUBE; TubeClips.open = null } }
             // Movies and TV Shows are the same Plex browser, each showing only its own kind.
             LaunchedEffect(tab) {
                 when (tab) { Tab.MOVIES -> plex.section = "movie"; Tab.SHOWS -> plex.section = "show"; Tab.LIBRARY -> plex.section = null; else -> {} }

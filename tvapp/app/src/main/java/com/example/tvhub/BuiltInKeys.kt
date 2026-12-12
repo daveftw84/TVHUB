@@ -15,6 +15,8 @@ object BuiltInKeys {
     var gemini = ""; private set
     var groq = ""; private set
     var openrouter = ""; private set
+    /** YouTube Data API v3 key (Actions secret YOUTUBE_API_KEY): reviews and behind-the-scenes clips on title pages. */
+    var youtube = ""; private set
     private var loaded = false
 
     fun load(ctx: Context) {
@@ -26,5 +28,6 @@ object BuiltInKeys {
         gemini = asset("gemini_key.txt")
         groq = asset("groq_key.txt")
         openrouter = asset("openrouter_key.txt")
+        youtube = asset("youtube_key.txt")
     }
 }

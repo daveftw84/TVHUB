@@ -367,6 +367,11 @@ no AI key needed.
 **Trailers and artwork.** Previews use the official trailer key from TMDB (`/videos`, Trailer before Teaser, official
 first) before any YouTube search, so they start faster and are the studio's own. Live TV guide programmes take posters,
 backdrops and logos from TMDB, and Fanart.tv (with your key) fills any missing logo or background.
+**Reviews & behind the scenes.** Title pages have a row of YouTube reviews, behind-the-scenes, making-of and interview
+clips (each video must name the title; no trailers, Shorts or live streams). It uses the YouTube Data API v3 with your key
+(Settings › Services › YouTube Data API) or one built in from the Actions secret `YOUTUBE_API_KEY`, and TV Hub's own keyless
+YouTube search without either. Answers are saved for a day (each API search costs 100 of a key's 10,000 daily units). Kids
+profiles don't see the row. OK plays the clip in the YouTube player.
 **✨ New list with AI** (Movies / TV Shows, and the Add to list dialog) turns "90s nostalgic action movies" into a new Trakt
 list. **Hide watched in AI rows** (on by default; Movies / TV Shows and Settings › AI) leaves out what you've seen on Plex or
 Trakt; off, those cards say ✓ Watched. Hold OK on an episode in Continue Watching for **Catch me up (no spoilers)**.

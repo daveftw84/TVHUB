@@ -2587,8 +2587,25 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var onPlexWatchlist by mutableStateOf<Boolean?>(null)
         private set
+    /** Reviews and behind-the-scenes clips from YouTube for the open title page. */
+    var detailClips by mutableStateOf<List<TubeClips.Clip>>(emptyList())
+        private set
+
+    private fun loadDetailClips(item: PlexItem) {
+        detailClips = emptyList()
+        if (Profiles.kids) return
+        val rk = item.ratingKey
+        val show = item.type != "movie"
+        val title = (if (item.type == "episode" || item.type == "season") item.showTitle ?: item.title else item.title)
+        val year = if (item.type == "movie" || item.type == "show") item.year else 0
+        viewModelScope.launch {
+            val clips = io { TubeClips.forTitle(title, year, show) }.getOrNull().orEmpty()
+            if ((screen as? PlexScreen.Detail)?.item?.ratingKey == rk) detailClips = clips
+        }
+    }
 
     private fun loadDetailExtras(item: PlexItem) {
+        loadDetailClips(item)
         detailFull = null; detailExtras = emptyList(); detailRelated = emptyList(); actorRow = null; onPlexWatchlist = null
         val s = server ?: return
         val rk = item.ratingKey ?: return
