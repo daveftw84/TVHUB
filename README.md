@@ -247,7 +247,7 @@ panel.
   Duplicates only merge within one country, so US CNN and Fox News are never hidden behind a UK copy.
 - Dynamic categories (Olympics, breaking news, holidays...) only appear when at least 4 of your own country's channels
   share one, and sports channels never land in non-sports themes.
-- A default portal for new Xtream logins can be set in Settings › Live TV › Playlists; it's filled in on the TV and
+- A default portal for new Xtream logins can be set in Settings › Playlist updates and guide; it's filled in on the TV and
   phone forms and can always be changed.
 
 ## Library (Plex), Trakt and My Channels

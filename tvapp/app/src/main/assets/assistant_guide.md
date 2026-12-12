@@ -27,8 +27,8 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   (UFC, WWE, NFL...) are in Sports > Sports on your Plex, not in Movies/TV Shows. Live TV groups are country-aware:
   foreign channels (UK:, |DE|, [FR]) go to International > that country or Español; your own country's stay in
   Entertainment, Sports, News. Duplicates merge only within a country (US CNN isn't hidden behind UK CNN). Dynamic
-  categories need 4+ of your own country's channels. Default portal for new Xtream logins: Settings > Live TV >
-  Playlists. TheSportsDB key (Settings > Sports): listed channels come first in Where to watch; Settings shows what it found.
+  categories need 4+ of your own country's channels. Default portal for new Xtream logins: Settings > Playlist
+  updates and guide. TheSportsDB key (Settings > Sports): listed channels come first in Where to watch; Settings shows what it found.
 - Back retraces your steps: on a TV the first Back jumps to the top bar (kids: the side menu), then each Back goes to the section you
   were in before (Movies -> Live TV -> Home). On Home, press Back twice to leave TV Hub.
 - Scrolling on TV glides (a smooth spring) and keeps room around the focused item; Home rows keep the focused card
