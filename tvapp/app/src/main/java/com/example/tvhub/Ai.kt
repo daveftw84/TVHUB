@@ -84,7 +84,7 @@ object FreeAi {
 
     /** The same request Claude would get, sent to the first provider that answers. Blocking. */
     fun complete(params: MessageCreateParams): String {
-        val body = JSONObject(com.anthropic.core.ObjectMappers.jsonMapper().writeValueAsString(params._body()))
+        val body = JSONObject(com.anthropic.core.jsonMapper().writeValueAsString(params._body()))
         val system = when (val s = body.opt("system")) {
             is String -> s
             is JSONArray -> (0 until s.length()).joinToString("\n") { s.optJSONObject(it)?.optString("text").orEmpty() }
@@ -115,21 +115,17 @@ object FreeAi {
                 if (json) req.put("response_format", JSONObject().put("type", "json_object"))
                 val b = Request.Builder().url(h.url).post(req.toString().toRequestBody("application/json".toMediaType())).header("User-Agent", "TVHub")
                 if (h.key.isNotEmpty()) b.header("Authorization", "Bearer ${h.key}")
-                try {
-                    Net.client(90).newCall(b.build()).execute().use { r ->
-                        val text = r.body?.string().orEmpty()
-                        when {
-                            r.isSuccessful -> {
-                                val out = JSONObject(text).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
-                                lastUsed = h.name
-                                return clean(out)
-                            }
-                            // JSON mode not supported here: once more without it.
-                            r.code == 400 && json -> last = IllegalStateException("${h.name}: HTTP 400")
-                            else -> { last = IllegalStateException("${h.name}: HTTP ${r.code}"); break }
-                        }
-                    }
+                val (code, text) = try {
+                    Net.client(90).newCall(b.build()).execute().use { r -> r.code to r.body?.string().orEmpty() }
                 } catch (e: Exception) { last = e; break }
+                if (code in 200..299) {
+                    val out = runCatching { JSONObject(text).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content") }.getOrNull().orEmpty()
+                    lastUsed = h.name
+                    return clean(out)
+                }
+                last = IllegalStateException("${h.name}: HTTP $code")
+                // JSON mode not supported here: once more without it. Anything else: the next provider.
+                if (!(code == 400 && json)) break
             }
         }
         throw IllegalStateException("No AI provider answered (${last?.message}).")
