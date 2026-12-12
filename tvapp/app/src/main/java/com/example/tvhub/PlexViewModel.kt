@@ -523,7 +523,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Reuse today's picks.
             val saved = prefs.getString("ai_rows", null)
-            if (!force && saved != null && System.currentTimeMillis() - prefs.getLong("ai_rows_at", 0) < 12 * 3_600_000L) {
+            // Fresh rows after 12 hours, or sooner once you've watched 5 more things (so they follow what you're into now).
+            val builtAt = prefs.getLong("ai_rows_at", 0)
+            val habitsChanged = io { Habits.playsSince(builtAt) }.getOrNull() ?: 0
+            if (!force && saved != null && System.currentTimeMillis() - builtAt < 12 * 3_600_000L && habitsChanged < 5) {
                 runCatching {
                     val a = org.json.JSONArray(saved)
                     hubAi = (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
@@ -539,8 +542,21 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             val token = if (TraktAccount.signedIn) io { TraktAccount.token(ctx) }.getOrNull() else null
             val history = if (token != null) io { TraktApi.historyEntries(key, token, 60).map { it.title } }.getOrNull().orEmpty().distinct().take(40) else emptyList()
             val loved = if (token != null) io { (TraktApi.ratedHigh(key, token, "movies") + TraktApi.ratedHigh(key, token, "shows")).map { it.id.title } }.getOrNull().orEmpty().take(30) else emptyList()
+            // What people are watching and talking about online today (web and social media, twice a day), on your Plex.
+            val trends = io { Trends.get() }.getOrNull().orEmpty()
+            val trendingOnPlex = io {
+                trends.mapNotNull { t ->
+                    index.search(t.title, 8).firstOrNull { m ->
+                        m.type == t.type && (t.year == 0 || m.year == 0 || kotlin.math.abs(m.year - t.year) <= 1) &&
+                            (m.title.equals(t.title, true) || m.displayTitle.equals(t.title, true))
+                    }?.let { it to t }
+                }.distinctBy { it.first.ratingKey }
+            }.getOrNull().orEmpty()
+            val habits = io { Habits.summary() }.getOrNull().orEmpty()
             val cal = java.util.Calendar.getInstance()
             val profile = buildString {
+                if (habits.isNotEmpty()) appendLine("Viewing habits on this TV:\n$habits")
+                if (trends.isNotEmpty()) appendLine("Trending online right now: " + trends.take(15).joinToString("; ") { it.title + (if (it.buzz.isNotEmpty()) " (" + it.buzz + ")" else "") })
                 appendLine("Now: " + java.text.SimpleDateFormat("EEEE, MMMM d, h a", java.util.Locale.getDefault()).format(cal.time))
                 appendLine("Language: " + java.util.Locale.getDefault().displayLanguage)
                 if (history.isNotEmpty()) appendLine("Recently watched: " + history.joinToString("; "))
@@ -550,11 +566,14 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 if (history.isEmpty() && loved.isEmpty() && hubContinue.isEmpty()) appendLine("New viewer: no history yet; make broadly appealing, varied rows.")
             }
             // Titles on the server (unwatched first, a fresh mix each day), numbered for Claude.
-            val pool = io { index.sample(false, 450) + index.sample(true, 100) }.getOrNull().orEmpty().distinctBy { it.ratingKey }
+            val pool = (trendingOnPlex.map { it.first } + io { index.sample(false, 450) + index.sample(true, 100) }.getOrNull().orEmpty()).distinctBy { it.ratingKey }
             val candidates = pool.mapIndexed { i, m -> AiPicks.Candidate(i, m.title, m.year, if (m.type == "show") "show" else "movie") }
             val r = io { AiPicks.build(profile, candidates) }
             r.onSuccess { rows ->
-                val out = rows.map { row -> AiRow(row.title, row.reason, cardsFor(row.ids.mapNotNull { pool.getOrNull(it)?.ratingKey })) }.filter { it.cards.size >= 3 }
+                val trendRow = if (trendingOnPlex.size >= 3) listOf(AiRow(Ui.tr("Trending online now"),
+                    trendingOnPlex.first().second.buzz.ifEmpty { Ui.tr("What people are talking about today, on your Plex") },
+                    cardsFor(trendingOnPlex.map { it.first.ratingKey ?: "" }))) else emptyList()
+                val out = (trendRow + rows.map { row -> AiRow(row.title, row.reason, cardsFor(row.ids.mapNotNull { pool.getOrNull(it)?.ratingKey })) }).filter { it.cards.size >= 3 }
                 hubAi = out
                 aiStatus = if (out.isEmpty()) "Claude didn't find good picks this time." else null
                 val a = org.json.JSONArray()
@@ -2633,6 +2652,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 PlexApi.reportTimeline(s, clientId, item, state, timeMs, durationMs)
             } catch (_: Throwable) {
+            }
+            // Your viewing habits (on this device) teach AI picks what you finish and what you drop.
+            if (state == "stopped" && durationMs > 0) runCatching {
+                Habits.record(item.title, if (item.type == "episode") "episode" else "movie", item.genres, timeMs, durationMs, item.showTitle.orEmpty())
             }
             // Watched to the end: count it for "add what I watch often" to the Trakt collection.
             if (state == "stopped" && durationMs > 0 && timeMs * 100 / durationMs >= 85 && TraktAccount.signedIn) {

@@ -181,6 +181,16 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
     val plexRow by produceState(emptyList<PlexItem>(), plex, vm.sport, vm.liveMode) {
         value = if (plex == null) emptyList() else runCatching { SportsCenter.plexPicks(plex, if (vm.liveMode) null else vm.sport.name, favs) }.getOrDefault(emptyList())
     }
+    // TheSportsDB (with a key): your teams' next and last games, and live scores from sports ESPN doesn't cover.
+    val followed by produceState(emptyList<SportsDb.Followed>(), favs) {
+        if (SportsDb.on && favs.isNotEmpty()) value = withContext(Dispatchers.IO) { runCatching { SportsDb.followed(favs) }.getOrDefault(emptyList()) }
+    }
+    val worldLive by produceState(emptyList<SportsDb.Live>()) {
+        while (SportsDb.on) {
+            value = withContext(Dispatchers.IO) { runCatching { SportsDb.liveAll() }.getOrDefault(emptyList()) }
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Sports", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -242,6 +252,14 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                         }
                     }
                 }
+            }
+            if (vm.dayOffset == 0 && followed.isNotEmpty()) item(key = "yourteams") { YourTeamsRow(followed) { onSearch(it) } }
+            if (vm.dayOffset == 0) {
+                // Live games ESPN's scoreboard doesn't already show.
+                val espnTeams = vm.overview.values.flatten().flatMap { it.second }.filter { it.live }
+                    .flatMap { listOfNotNull(it.home?.name, it.away?.name) }.map { it.lowercase() }.toSet()
+                val extra = worldLive.filter { it.home.lowercase() !in espnTeams && it.away.lowercase() !in espnTeams }.take(30)
+                if (extra.isNotEmpty()) item(key = "worldlive") { WorldLiveRow(extra) { onSearch(it) } }
             }
             if (plexRow.isNotEmpty() && plex != null) item(key = "plex") {
                 Column {
@@ -429,8 +447,10 @@ private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, 
     val ctx = LocalContext.current
     var picks by remember { mutableStateOf<List<SportsAi.Pick>?>(null) }
     var odds by remember { mutableStateOf<Kalshi.Odds?>(null) }
+    var centre by remember { mutableStateOf<SportsDb.Centre?>(null) }
     LaunchedEffect(m.id) {
         if (Kalshi.on) launch { odds = withContext(Dispatchers.IO) { Kalshi.odds(m) } }
+        if (SportsDb.on) launch { centre = withContext(Dispatchers.IO) { runCatching { SportsDb.centre(m) }.getOrNull() } }
         picks = withContext(Dispatchers.IO) { runCatching { SportsAi.channels(live, m) }.getOrDefault(emptyList()) }
     }
     var reminder by remember { mutableStateOf(Reminders.isSet(ctx, m.id)) }
@@ -454,6 +474,7 @@ private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, 
                     }
                 }
             }
+            centre?.let { c -> item { MatchCentre(c) } }
             item {
                 SheetGroup {
                     Text(if (AiPicks.apiKey.isNotEmpty()) "Your channels showing it (picked by AI)" else "Your channels showing it",
@@ -489,7 +510,11 @@ private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, 
                     // Over: the highlights on YouTube.
                     if (m.ended && m.away != null && m.home != null) SheetItem("🎬", Ui.tr("Watch highlights")) {
                         scope.launch {
-                            val v = withContext(Dispatchers.IO) { runCatching { SportsCenter.highlights(m) }.getOrNull() }
+                            // The official clip TheSportsDB lists first, then a YouTube search.
+                            val official = centre?.video?.takeIf { it.startsWith("http") }?.let {
+                                TubeVideo(it, m.title + " · " + Ui.tr("Highlights"), "TheSportsDB", null, centre?.event?.thumb, 0, 0, null, false, false)
+                            }
+                            val v = official ?: withContext(Dispatchers.IO) { runCatching { SportsCenter.highlights(m) }.getOrNull() }
                             if (v != null) { onClose(); onHighlights(v) } else Toast.makeText(ctx, Ui.tr("No highlights found yet."), Toast.LENGTH_SHORT).show()
                         }
                     }
@@ -518,6 +543,130 @@ private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, 
                 Text(m.league, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 SheetGroup { SheetItem("🚫", "Hide league") { vm.hide(m.league); onClose() } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SdbRowTitle(t: String) =
+    Text(t, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+
+@Composable
+private fun TeamLogo(url: String?) = AsyncImage(model = url, contentDescription = null, modifier = Modifier.size(28.dp))
+
+/** Your teams: next game (or last result) with badges. Picking one searches your channels for it. */
+@Composable
+private fun YourTeamsRow(teams: List<SportsDb.Followed>, onPick: (String) -> Unit) {
+    val fmt = remember { SimpleDateFormat("EEE d MMM · h:mm a", Locale.getDefault()) }
+    Column {
+        SdbRowTitle("★ " + Ui.tr("Your teams"))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
+            items(teams, key = { "ft:" + it.team.id }) { f ->
+                Column(Modifier.width(240.dp).focusRing(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant).clickable { onPick(f.next?.title ?: f.team.name) }.padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TeamLogo(f.team.badge)
+                        Text(f.team.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
+                    }
+                    f.next?.let { n ->
+                        Text(Ui.tr("Next") + ": " + n.title, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        if (n.start > 0) Text(fmt.format(java.util.Date(n.start)), style = MaterialTheme.typography.labelSmall, color = Color(0xFF90CAF9))
+                    }
+                    f.last?.let { l ->
+                        val score = if (SportsCenter.spoilerFree) "🙈" else "${l.home} ${l.homeScore}–${l.awayScore} ${l.away}"
+                        Text(Ui.tr("Last") + ": " + score, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Live around the world: TheSportsDB live scores for leagues ESPN doesn't carry. */
+@Composable
+private fun WorldLiveRow(games: List<SportsDb.Live>, onPick: (String) -> Unit) {
+    Column {
+        SdbRowTitle("🌍 " + Ui.tr("Live around the world"))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
+            items(games, key = { "wl:" + it.eventId + it.home }) { g ->
+                Column(Modifier.width(220.dp).focusRing(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant).clickable { onPick(g.home + " " + g.away) }.padding(10.dp)) {
+                    Text(listOf(g.sport, g.league).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFE57373), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    listOf(Triple(g.home, g.homeBadge, g.homeScore), Triple(g.away, g.awayBadge, g.awayScore)).forEach { (n, b, sc) ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                            TeamLogo(b)
+                            Text(n, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(start = 6.dp))
+                            Text(if (SportsCenter.spoilerFree) "" else sc, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text(listOf(g.progress, g.status).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+    }
+}
+
+/** TheSportsDB match centre: key moments, stats bars and lineups. Scores and stats stay hidden with 🙈 on. */
+@Composable
+private fun MatchCentre(c: SportsDb.Centre) {
+    val hide = SportsCenter.spoilerFree
+    if (c.timeline.isEmpty() && c.stats.isEmpty() && c.lineup.isEmpty() && c.event.description.isEmpty()) return
+    var tab by remember { mutableStateOf(if (!hide && c.timeline.isNotEmpty()) 0 else if (!hide && c.stats.isNotEmpty()) 1 else 2) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(Ui.tr("Match centre"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)) {
+            if (!hide && c.timeline.isNotEmpty()) PillChip(Ui.tr("Key moments"), tab == 0) { tab = 0 }
+            if (!hide && c.stats.isNotEmpty()) PillChip(Ui.tr("Stats"), tab == 1) { tab = 1 }
+            if (c.lineup.isNotEmpty()) PillChip(Ui.tr("Lineups"), tab == 2) { tab = 2 }
+            if (c.event.description.isNotEmpty()) PillChip(Ui.tr("Preview"), tab == 3) { tab = 3 }
+        }
+        SheetGroup {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                when (tab) {
+                    0 -> c.timeline.takeLast(25).reversed().forEach { t ->
+                        val icon = when {
+                            t.kind.contains("goal", true) -> "⚽"
+                            t.detail.contains("red", true) -> "🟥"
+                            t.kind.contains("card", true) -> "🟨"
+                            t.kind.contains("subst", true) -> "🔁"
+                            else -> "•"
+                        }
+                        val who = listOf(t.player, t.assist.takeIf { it.isNotEmpty() }?.let { "(${it})" }).filterNotNull().filter { it.isNotEmpty() }.joinToString(" ")
+                        Text("${t.minute}'  $icon  $who" + (if (t.detail.isNotEmpty() && !t.kind.contains("subst", true)) "  ·  ${t.detail}" else ""),
+                            style = MaterialTheme.typography.bodySmall, textAlign = if (t.home) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.End,
+                            modifier = Modifier.fillMaxWidth())
+                    }
+                    1 -> c.stats.forEach { st ->
+                        val h = st.home.filter { it.isDigit() || it == '.' }.toFloatOrNull() ?: 0f
+                        val a = st.away.filter { it.isDigit() || it == '.' }.toFloatOrNull() ?: 0f
+                        val share = if (h + a > 0f) h / (h + a) else 0.5f
+                        Column {
+                            Row(Modifier.fillMaxWidth()) {
+                                Text(st.home, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                Text(st.name, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Text(st.away, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                            Row(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))) {
+                                Box(Modifier.weight(share.coerceIn(0.02f, 0.98f)).fillMaxHeight().background(Color(0xFF42A5F5)))
+                                Box(Modifier.weight((1f - share).coerceIn(0.02f, 0.98f)).fillMaxHeight().background(Color(0xFFEF5350)))
+                            }
+                        }
+                    }
+                    2 -> Row(Modifier.fillMaxWidth()) {
+                        listOf(true, false).forEach { home ->
+                            Column(Modifier.weight(1f)) {
+                                Text(if (home) c.event.home else c.event.away, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                c.lineup.filter { it.home == home }.sortedBy { it.sub }.forEach { p ->
+                                    Text((if (p.number.isNotEmpty()) p.number + "  " else "") + p.name + (if (p.position.isNotEmpty()) "  · " + p.position else "") + (if (p.sub) "  (" + Ui.tr("bench") + ")" else ""),
+                                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                    else -> Text(c.event.description.take(900), style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }

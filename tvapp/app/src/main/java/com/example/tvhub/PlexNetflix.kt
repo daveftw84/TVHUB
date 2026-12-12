@@ -53,6 +53,7 @@ fun NetflixHome(vm: PlexViewModel) {
         if (vm.hubContinue.isEmpty() && vm.hubSections.isEmpty()) vm.loadHub()
         vm.loadRecentByLibrary()
         if (vm.customRowItems.isEmpty()) vm.loadCustomRowItems()
+        if (vm.hubAi.isEmpty()) vm.loadAiPicks(emptyList())
     }
     var traktCard by remember { mutableStateOf<HubTitle?>(null) }
     // The Movies tab only shows movies, the TV Shows tab only shows shows.
@@ -201,7 +202,7 @@ fun NetflixHome(vm: PlexViewModel) {
         // ✨ Claude's picks for you.
         vm.hubAi.forEach { row ->
             val cards = keep(row.cards)
-            if (cards.isNotEmpty()) item(key = "ai:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
+            if (cards.isNotEmpty()) item(key = "ai:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { Habits.picked(row.title, t.title); openTitle(t) } } } }
         }
         // The season's rows and today's rotating picks (new every visit).
         vm.hubDynamic.forEach { (title, all) ->

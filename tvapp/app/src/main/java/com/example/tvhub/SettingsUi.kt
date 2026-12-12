@@ -248,8 +248,10 @@ fun LibraryLookSettings() {
         val plexAi: PlexViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
         var key by remember { mutableStateOf(Opt.str("anthropic_key", "")) }
         Column(Modifier.padding(horizontal = 22.dp, vertical = 12.dp)) {
-            Text("✨ AI Picks: Claude builds personal rows on Home from what you watch (Trakt history and ratings, Continue Watching, " +
-                "your Live TV shows, the time and season), choosing only titles on your Plex server, each with a reason.", style = MaterialTheme.typography.bodySmall)
+            Text("✨ AI Picks: Claude builds personal rows from what you watch (your viewing habits on this TV, Trakt history and ratings, " +
+                "Continue Watching, your Live TV shows, the time and season) and from what's trending online today (it searches the web and " +
+                "social media twice a day), choosing only titles on your Plex server, each with a reason. The rows rebuild every 12 hours, " +
+                "or sooner after you've watched 5 more things.", style = MaterialTheme.typography.bodySmall)
             Text("Uses your own Anthropic API key (console.anthropic.com > API keys; usage is billed to you, well under a cent per refresh). " +
                 "Only titles and viewing habits are sent, never sign-ins. Claude.ai chat subscriptions can't be used by other apps, so it's an API key. " +
                 "Paired with TV Hub for Windows, the PC's key is used and this TV needs none.",
@@ -262,6 +264,16 @@ fun LibraryLookSettings() {
                 TextButton(onClick = { key = ""; Opt.set("anthropic_key", "") }, modifier = Modifier.focusRing()) { Text("Remove key") }
             }
             plexAi.aiStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+        SettingsDivider()
+        SwitchRow("Learn from what I watch", Habits.LEARN, true, "Keeps a log on this TV of what you finish, drop and binge, and when you watch, so AI picks follow your taste. Never leaves the TV except as a short summary for AI picks.")
+        var learned by remember { mutableStateOf(Habits.summary()) }
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) {
+            if (learned.isNotEmpty()) {
+                Text("What it has learned so far", style = MaterialTheme.typography.labelMedium)
+                Text(learned, style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+            }
+            TextButton(onClick = { Habits.forget(); learned = "" }, modifier = Modifier.focusRing()) { Text("Forget my viewing habits") }
         }
     }
     PopupSettings()

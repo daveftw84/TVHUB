@@ -29,7 +29,9 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   foreign channels (UK:, |DE|, [FR]) go to International > that country or Español; your own country's stay in
   Entertainment, Sports, News. Duplicates merge only within a country (US CNN isn't hidden behind UK CNN). Dynamic
   categories need 4+ of your own country's channels. Default portal for new Xtream logins: Settings > Playlist
-  updates and guide. TheSportsDB key (Settings > Sports): listed channels come first in Where to watch; Settings shows what it found.
+  updates and guide. TheSportsDB premium key (Settings > Sports, v2 API): listed channels come first in Where to watch; a game's sheet has a
+  Match centre (key moments, stats, lineups, preview) and official highlights; Sports adds "Your teams" (next game, last
+  result) and "Live around the world" (live scores ESPN doesn't cover). Settings shows what it found or TheSportsDB's error.
 - Back retraces your steps: on a TV the first Back jumps to the top bar (kids: the side menu), then each Back goes to the section you
   were in before (Movies -> Live TV -> Home). On Home, press Back twice to leave TV Hub.
 - Scrolling on TV glides (a smooth spring) and keeps room around the focused item; Home rows keep the focused card
@@ -50,6 +52,8 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
 - Trakt: Settings > Trakt account shows a code and QR code (trakt.tv/activate). Gives recommendations, calendar,
   watchlist, history, lists, scrobbling, collection.
 - YouTube: sign in with Google in the YouTube section (subscriptions, history).
+- AI picks learn from an on-device habit log (Settings > AI > "Learn from what I watch", "Forget my viewing habits") and a
+  twice-daily web/social trend search ("Trending online now" row); rows rebuild after 12 hours or 5 more plays.
 - AI: Settings > App Behavior > AI, the user's Anthropic API key (this assistant, AI picks, translation helpers), or
   none when paired with TV Hub for Windows (the PC's key is used). Settings > App Behavior > AI models picks the model and
   effort per feature. Defaults: Sonnet 5.5 at low effort for this assistant, Game help, Event live updates, Kids

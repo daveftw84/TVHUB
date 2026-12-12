@@ -107,17 +107,15 @@ object Sports {
             URLEncoder.encode(country.replace(' ', '_'), "UTF-8")
         fun arrayIn(o: JSONObject): org.json.JSONArray? = o.optJSONArray("tvevents") ?: o.optJSONArray("events") ?: o.optJSONArray("filter")
             ?: o.keys().asSequence().mapNotNull { o.optJSONArray(it) }.firstOrNull()
-        // v1 (key in the address) first; newer keys only answer on v2 (key in a header), which lists every country.
-        var arr = runCatching { arrayIn(JSONObject(get(url))) }.getOrNull()
-        if (arr == null || arr.length() == 0) {
-            val all = arrayIn(JSONObject(get("https://www.thesportsdb.com/api/v2/json/filter/tv/day/$date", key))) ?: return emptyList()
-            val want = country.replace('_', ' ').trim()
-            arr = org.json.JSONArray()
-            for (i in 0 until all.length()) all.optJSONObject(i)?.let { e ->
+        // v2 (key in a header, every country) first; old v1 keys only answer on v1 (key in the address).
+        val want = country.replace('_', ' ').trim()
+        var arr: org.json.JSONArray? = org.json.JSONArray().also { out ->
+            SportsDb.tvDay(date).forEach { e ->
                 val c = e.optString("strCountry")
-                if (c.isEmpty() || want.isEmpty() || c.equals(want, true)) arr.put(e)
+                if (c.isEmpty() || want.isEmpty() || c.equals(want, true)) out.put(e)
             }
         }
+        if (arr == null || arr.length() == 0) arr = runCatching { arrayIn(JSONObject(get(url))) }.getOrNull() ?: return emptyList()
         val lineup = live.channels.distinctBy { it.key }
         val byName = lineup.groupBy { normalizeChannelName(it.name) }
         fun matchChannel(broadcaster: String): List<Channel> {

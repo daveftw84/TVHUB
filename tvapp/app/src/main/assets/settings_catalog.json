@@ -460,6 +460,14 @@
   }
  },
  {
+  "section": "AI (Claude)",
+  "title": "Learn from what I watch",
+  "kind": "switch",
+  "key": "habits_learn",
+  "default": "true",
+  "subtitle": "Keeps a log on this TV of what you finish, drop and binge, and when you watch, so AI picks follow your taste. Never leaves the TV except as a short summary for AI picks."
+ },
+ {
   "section": "Launcher",
   "title": "Rows on the TV's home screen",
   "kind": "switch",

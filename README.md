@@ -299,6 +299,16 @@ Live games first, sports ordered by what's on now, team colours, scores refreshi
 (hidden for kids), and **Where to watch**: Claude reads your playlist and guide and picks the right channels. Ask
 "how did they score?" and it answers from the play-by-play.
 
+With a TheSportsDB premium key (Settings › Sports; it uses TheSportsDB's v2 API), Sports also gets: a **Match centre** in each
+game's sheet (key moments, stats bars, lineups, the preview), the official highlights clip, a **Your teams** row with each followed
+team's next game and last result, and **Live around the world** with live scores from sports and leagues ESPN doesn't cover.
+Scores and stats stay hidden with 🙈 on.
+
+**AI picks learn.** TV Hub keeps a log on the TV of what you finish, drop and binge, and when you watch (Settings › AI ›
+"Learn from what I watch", with "Forget my viewing habits"). Twice a day Claude also searches the web and social media for
+what's trending, which adds a **Trending online now** row (titles on your Plex) and steers the other rows. Rows rebuild every 12
+hours, or after 5 more plays, and are named after what you actually watch.
+
 With a TheSportsDB key (Settings › Sports), the channels that TV listings say carry a game come first in its
 Where to watch, and Settings shows how many games the key found. Plex libraries named for sports (UFC, WWE, NFL,
 Racing...) show under "Sports on your Plex" in Sports instead of in Movies and TV Shows.

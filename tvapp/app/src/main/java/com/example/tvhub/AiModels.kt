@@ -24,7 +24,8 @@ object AiModels {
         KIDS_ASK("Kids questions", SONNET, "low", "Gentle, accurate answers for children"),
         KIDS_VOICE("Kids say a show", HAIKU, "low", "Turns \"the blue dog one\" into a show they're allowed"),
         STORY("Story Time", SONNET, "low", "Writes and draws the picture books"),
-        PICKS("AI picks", HAIKU, "medium", "Ranks your own titles into rows"),
+        PICKS("AI picks", HAIKU, "medium", "Ranks your own titles into rows from your habits"),
+        TRENDS("What's trending online", SONNET, "low", "Searches the web and social media twice a day"),
         AUTO_CHANNELS("Auto channels", HAIKU, "low", "Names channel ideas from your library"),
         THEMES("Live TV themes", HAIKU, "low", "Finds today's themes in the guide"),
         SPORTS("Sports channel matching", HAIKU, "medium", "Picks which channels carry a game"),
@@ -44,7 +45,7 @@ object AiModels {
         "medium" -> OutputConfig.Effort.MEDIUM; "high" -> OutputConfig.Effort.HIGH; else -> OutputConfig.Effort.LOW
     }
     /** Web search (and its newest tool version) isn't offered on Haiku: features that search need Sonnet or Opus. */
-    fun searches(t: Task) = t == Task.ASSISTANT || t == Task.GAME_HELP || t == Task.EVENTS
+    fun searches(t: Task) = t == Task.ASSISTANT || t == Task.GAME_HELP || t == Task.EVENTS || t == Task.TRENDS
     fun label(m: String) = when (m) { HAIKU -> "Haiku 5.5"; SONNET -> "Sonnet 5.5"; OPUS -> "Opus 5.5"; else -> m }
 }
 

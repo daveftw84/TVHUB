@@ -13,8 +13,8 @@ import com.anthropic.models.messages.StopReason
 import org.json.JSONObject
 
 /**
- * AI picks: Claude looks at what you watch (Trakt history and ratings, Plex Continue Watching, the shows you
- * watch on Live TV, the time and season) and builds personal rows from what's on your Plex server, each with a
+ * AI picks: Claude looks at what you watch (your viewing habits on this TV, Trakt history and ratings, Plex Continue
+ * Watching, the shows you watch on Live TV, what's trending online today, the time and season) and builds personal rows from what's on your Plex server, each with a
  * reason ("Because you binged Severance…"). Uses your own Anthropic API key (Settings > AI); off until you add one.
  * Only titles and viewing habits are sent, never sign-ins or addresses.
  */
@@ -81,11 +81,14 @@ object AiPicks {
                 .effort(AiModels.effort(AiModels.Task.PICKS))
                 .format(JsonOutputFormat.builder().schema(schema).build())
                 .build())
-            .system("You curate a Netflix-style home screen for one viewer. Using what they watch and like, make 6 rows of 10-20 titles each, " +
-                "picked only from the CANDIDATES list (use their numeric ids). Give each row a short, inviting, specific title the way Netflix " +
-                "does (\"Because you watched Severance\", \"Cozy Sunday mysteries\", \"Late-night sci-fi\") and a one-sentence reason. " +
-                "Mix familiar favourites with discoveries, fit the time of day and season, avoid repeating a title across rows, and prefer " +
-                "unwatched titles. Write titles and reasons in the viewer's language.")
+            .system("You curate a personal home screen for one viewer. Study their viewing habits (what they finish, what they drop, " +
+                "binges, the hours they watch, which rows they used last time) and make 6 rows of 10-20 titles each, picked only from the " +
+                "CANDIDATES list (use their numeric ids). Make each row feel made for them: name it after something they really watched or a " +
+                "taste they really show (\"Because you binged Severance\", \"More of the dark thrillers you finish\", \"Short comedies for " +
+                "your late nights\"), with a one-sentence honest reason. Lean into the genres they finish and away from what they drop; fit " +
+                "the time of day and season; give a row to titles trending online that suit their taste when there are some; mix favourites " +
+                "with discoveries; prefer unwatched titles; never repeat a title across rows. No hype, urgency or guilt in the wording. " +
+                "Write titles and reasons in the viewer's language.")
             .addUserMessage("VIEWER\n$profile\n\nCANDIDATES (id|type|title)\n$list")
             .build()
         val msg = try {
