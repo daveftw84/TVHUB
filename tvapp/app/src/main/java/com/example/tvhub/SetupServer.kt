@@ -152,7 +152,7 @@ class SetupServer(
                     }
                 }
             } else {
-                respond(out, "200 OK", FORM)
+                respond(out, "200 OK", FORM.replace("__PORTAL__", DefaultPortal.cached.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;")))
             }
         } catch (_: Exception) {
         }
@@ -192,7 +192,7 @@ input{width:100%;padding:10px;font-size:16px;box-sizing:border-box}
 <p class="pick"><label><input type="radio" name="type" value="xc" checked onclick="show()"> Xtream Codes</label>
 <label><input type="radio" name="type" value="m3u" onclick="show()"> M3U link</label></p>
 <div id="xc">
-<p><label>Server address<br><input name="server" placeholder="http://example.com:8080" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url"></label></p>
+<p><label>Server address<br><input name="server" value="__PORTAL__" placeholder="http://example.com:8080" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url"></label></p>
 <p><label>Username<br><input name="user" autocapitalize="off" autocorrect="off" spellcheck="false"></label></p>
 <p><label>Password<br><input name="pass" type="password" autocapitalize="off" autocorrect="off" spellcheck="false"></label></p>
 <p class="hint">The TV checks the login before saving. The guide comes from your provider automatically.</p>

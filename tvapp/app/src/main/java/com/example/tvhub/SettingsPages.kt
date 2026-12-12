@@ -154,8 +154,10 @@ fun PlaylistsManager(live: LiveViewModel, compact: Boolean = false) {
 
 @Composable
 private fun EditPlaylist(p: Playlist, onClose: () -> Unit, onSave: (Playlist) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var name by remember { mutableStateOf(p.name) }
-    var server by remember { mutableStateOf(p.server) }
+    // A new Xtream login starts with the default portal filled in (it can be changed).
+    var server by remember { mutableStateOf(p.server.ifEmpty { if (p.type == "xc") DefaultPortal.get(ctx) else "" }) }
     var user by remember { mutableStateOf(p.user) }
     var pass by remember { mutableStateOf(p.pass) }
     var url by remember { mutableStateOf(p.url) }
@@ -195,6 +197,7 @@ private fun PhoneSetup(live: LiveViewModel) {
     val ctx = LocalContext.current
     var address by remember { mutableStateOf<String?>(null) }
     val server = remember {
+        DefaultPortal.get(ctx)  // so the phone page starts with it filled in
         SetupServer { f ->
             Handler(Looper.getMainLooper()).post {
                 val p = when (f.type) {
@@ -326,9 +329,16 @@ fun PlaylistMods(live: LiveViewModel) {
 @Composable
 fun GeneralSettings(live: LiveViewModel) {
     SettingsHeader("Playlists")
+    // The portal new Xtream logins start with (yours by default, anyone can change it).
+    val pctx = androidx.compose.ui.platform.LocalContext.current
+    var portal by remember { mutableStateOf(DefaultPortal.get(pctx)) }
+    androidx.compose.material3.OutlinedTextField(value = portal, onValueChange = { portal = it; Opt.set(DefaultPortal.KEY, it.trim()) },
+        label = { Text("Default portal for new Xtream logins") }, singleLine = true,
+        supportingText = { Text("Filled in when you add an Xtream Codes playlist. You can still type another.") },
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).focusRing())
     SettingsCard {
         SwitchRow("✨ Dynamic categories", LiveThemes.KEY, true, "Olympics, election night, breaking news, Christmas... made from the guide",
-            note = "Live TV gets categories for what's happening today, from the guide: big events, breaking stories, holidays. With your AI key Claude reads the guide and adds today's themes. They disappear when it's over.") {
+            note = "Live TV gets categories for what's happening today, from the guide: big events, breaking stories, holidays, when at least 4 of your own country's channels share one. With your AI key Claude reads the guide and adds today's themes. They disappear when it's over.") {
             kotlin.concurrent.thread { runCatching { LiveThemes.rebuild(live) } }
         }
         SettingsDivider()
@@ -445,4 +455,17 @@ fun PlaylistMixSettings(live: LiveViewModel) {
     }
     Text("Rename, create, delete and arrange categories and channels in Settings › Live TV › Playlists Modifications › Groups Customizations.",
         style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA), modifier = Modifier.padding(8.dp))
+}
+
+/**
+ * The portal a new Xtream Codes login starts with: the one set in Settings (Live TV > Playlists), else the app's built-in
+ * default (assets/default_portal.txt). Empty when neither is set. Users can always type another.
+ */
+object DefaultPortal {
+    const val KEY = "default_portal"
+    /** The last value read, for places without a Context (the phone setup page). */
+    @Volatile var cached = ""
+    fun get(ctx: android.content.Context): String = Opt.str(KEY, "").trim().ifEmpty {
+        runCatching { ctx.assets.open("default_portal.txt").bufferedReader().use { it.readText() }.trim() }.getOrDefault("")
+    }.also { cached = it }
 }

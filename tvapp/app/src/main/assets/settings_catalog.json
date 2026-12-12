@@ -177,7 +177,7 @@
   "key": "live_themes",
   "default": "true",
   "subtitle": "Olympics, election night, breaking news, Christmas... made from the guide",
-  "note": "Live TV gets categories for what's happening today, from the guide: big events, breaking stories, holidays. With your AI key Claude reads the guide and adds today's themes. They disappear when it's over."
+  "note": "Live TV gets categories for what's happening today, from the guide: big events, breaking stories, holidays, when at least 4 of your own country's channels share one. With your AI key Claude reads the guide and adds today's themes. They disappear when it's over."
  },
  {
   "section": "Playlists",
