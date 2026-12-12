@@ -163,6 +163,7 @@ fun TvTopBar(
     overArt: Boolean,
     onFocused: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onMyStuff: (() -> Unit)? = null,
 ) {
     var moreOpen by remember { mutableStateOf(false) }
     Row(
@@ -183,6 +184,8 @@ fun TvTopBar(
         }
         Spacer(Modifier.width(12.dp))
         TopBarIcon(HubIcons.Search, "Search", onClick = onSearch)
+        // My Stuff: your watchlist, favourites, history and lists, one press away.
+        if (onMyStuff != null) TopBarIcon(androidx.compose.material.icons.Icons.Default.Favorite, "My Stuff", onClick = onMyStuff)
         Box {
             TopBarIcon(androidx.compose.material.icons.Icons.Default.Menu, "More", onClick = { moreOpen = true })
             androidx.compose.material3.DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {

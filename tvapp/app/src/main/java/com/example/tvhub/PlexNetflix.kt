@@ -48,6 +48,7 @@ fun NetflixHome(vm: PlexViewModel) {
     if (vm.showAddons) { StremioScreen(vm) { vm.showAddons = false }; return }
     if (vm.showAnime) { AnimeScreen(vm) { vm.showAnime = false }; return }
     if (vm.showChannels) { MyChannelsScreen(vm) { vm.showChannels = false }; return }
+    if (vm.showMyStuff) { MyStuffScreen(vm) { vm.showMyStuff = false }; return }
     val tv = rememberIsTv()
     LaunchedEffect(vm.server, TraktAccount.signedIn) {
         if (vm.hubContinue.isEmpty() && vm.hubSections.isEmpty()) vm.loadHub()
@@ -97,10 +98,11 @@ fun NetflixHome(vm: PlexViewModel) {
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
         (if (tv) PivotScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current)) {
     // Billboard. On a TV it stays at the top (compact) while the rows scroll below it.
-    val billboard: @Composable (Dp, Boolean) -> Unit = { boardH, compact ->
+    // layer: 0 everything, 1 only the picture and trailer (TV: behind the whole page), 2 only the words and buttons.
+    val billboard: @Composable (Dp, Boolean, Int) -> Unit = { boardH, compact, layer ->
             Box(Modifier.fillMaxWidth().height(boardH)) {
                 val hero = (if (tv) shownPreview else null) ?: featured.getOrNull(heroIndex.coerceAtMost((featured.size - 1).coerceAtLeast(0)))
-                Crossfade(targetState = hero, animationSpec = tween(700), label = "hero") { h ->
+                if (layer != 2) Crossfade(targetState = hero, animationSpec = tween(700), label = "hero") { h ->
                     Box(Modifier.fillMaxSize()) {
                         var fan by remember(h) { mutableStateOf<Fanart.Art?>(null) }
                         if (Fanart.anyConfigured && h != null) LaunchedEffect(h) { fan = Fanart.bestForItem(h) }
@@ -110,8 +112,8 @@ fun NetflixHome(vm: PlexViewModel) {
                     }
                 }
                 // Autoplay preview: the trailer from your Plex server, muted, after a moment on the title.
-                if (compact && hero != null && Previews.on) {
-                    var trailer by remember(hero.ratingKey) { mutableStateOf<String?>(null) }
+                if (layer != 2 && compact && hero != null && Previews.on) {
+                    var trailer by remember(hero.ratingKey) { mutableStateOf<Previews.Trailer?>(null) }
                     LaunchedEffect(hero.ratingKey) {
                         // Looks the trailer up while waiting, so it starts right at the 0.6 s mark.
                         val since = System.currentTimeMillis()
@@ -119,16 +121,18 @@ fun NetflixHome(vm: PlexViewModel) {
                         delay((600L - (System.currentTimeMillis() - since)).coerceAtLeast(0L))
                         trailer = url
                     }
-                    trailer?.let { u -> key(u) { PreviewVideo(u, Modifier.fillMaxSize()) } }
+                    trailer?.let { u -> key(u.url) { PreviewVideo(u, Modifier.fillMaxSize()) } }
                 }
-                // Fades into the page, like Netflix.
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent, Color(0xAA141414), NfBg))))
-                if (tv) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xEE141414), Color(0x88141414), Color.Transparent))))
+                // Fades into the page, like Netflix. Full screen on a TV: clear at the top, dark behind the rows.
+                if (layer == 1) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x55000000), 0.22f to Color.Transparent,
+                    0.5f to Color(0x66141414), 0.72f to Color(0xDD141414), 1f to NfBg)))
+                else if (layer == 0) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent, Color(0xAA141414), NfBg))))
+                if (tv && layer != 2) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xDD141414), 0.4f to Color(0x66141414), 0.7f to Color.Transparent)))
                 val pillsAlpha by androidx.compose.animation.core.animateFloatAsState(if (tv && TopBarAuto.hide) 0f else 1f, tween(250), label = "pills")
-                Column(Modifier.align(Alignment.TopStart).padding(start = if (tv) 40.dp else 16.dp, top = 12.dp).graphicsLayer { alpha = pillsAlpha }) {
+                if (layer != 1) Column(Modifier.align(Alignment.TopStart).padding(start = if (tv) 40.dp else 16.dp, top = 12.dp).graphicsLayer { alpha = pillsAlpha }) {
                     CategoryPills(vm, libs)
                 }
-                if (hero != null) Column(
+                if (hero != null && layer != 1) Column(
                     Modifier.align(if (tv) Alignment.BottomStart else Alignment.BottomCenter)
                         .padding(start = if (tv) 40.dp else 16.dp, end = 16.dp, bottom = 18.dp)
                         .widthIn(max = if (tv) 520.dp else 600.dp),
@@ -171,6 +175,17 @@ fun NetflixHome(vm: PlexViewModel) {
             NfRow("Continue Watching") {
                 items(cont) { t -> WideCard(vm, t, tv) { openTitle(t) } }
             }
+        }
+        // Ask for something (like the big apps' voice prompts): your request becomes a row from your Plex.
+        if (AiPicks.apiKey.isNotEmpty() && !Profiles.kids) {
+            item(key = "ask") { AskBar(sec) { vm.ask(it) } }
+            vm.askBusy?.let { q -> item(key = "askbusy") {
+                Text("✨ " + Ui.tr("Finding \"{0}\" on your Plex…").replace("{0}", q), color = Color(0xFFBBBBBB), modifier = Modifier.padding(start = 40.dp, top = 4.dp, bottom = 8.dp))
+            } }
+            vm.askRow?.let { r -> if (vm.askBusy == null) item(key = "askrow") {
+                if (r.cards.isEmpty()) Text(r.reason, color = Color(0xFFBBBBBB), modifier = Modifier.padding(start = 40.dp, top = 4.dp, bottom = 8.dp))
+                else NfRow("✨ " + r.title, r.reason) { items(r.cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } }
+            } }
         }
         vm.customRows.filter { !it.rotate || it == vm.rotatingPick }.forEach { row ->
             val cards = keep(vm.customRowItems[row].orEmpty())
@@ -239,8 +254,10 @@ fun NetflixHome(vm: PlexViewModel) {
     }
     if (tv) BoxWithConstraints(Modifier.fillMaxSize().background(NfBg)) {
         val boardH = maxHeight * 0.52f
+        // The artwork (and its trailer) fills the whole screen; the words and the rows sit on top of it.
+        billboard(maxHeight, true, 1)
         Column(Modifier.fillMaxSize()) {
-            billboard(boardH, true)
+            billboard(boardH, true, 2)
             // Rows keep their title in view (the focused card sits below it), and the top bar and pills hide while
             // you're in them, like the big streaming apps. Up to the billboard brings them back.
             val titleRoom = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
@@ -251,7 +268,7 @@ fun NetflixHome(vm: PlexViewModel) {
             }
         }
     } else LazyColumn(Modifier.fillMaxSize().background(NfBg), contentPadding = PaddingValues(bottom = 32.dp)) {
-        item { billboard(470.dp, false) }
+        item { billboard(470.dp, false, 0) }
         rows()
     }
     }
@@ -271,7 +288,7 @@ private fun CategoryPills(vm: PlexViewModel, libs: List<PlexLibrary>) {
         item { Text(when (vm.section) { "movie" -> "Movies"; "show" -> "TV Shows"; else -> "Library" }, color = Accent, fontWeight = FontWeight.Black, fontSize = 22.sp, modifier = Modifier.padding(end = 10.dp)) }
         if (libs.size > 1) items(libs) { lib -> Pill(lib.title) { vm.openLibrary(lib) } }
         if (libs.size == 1) item { Pill(if (vm.section == "show") "All shows" else if (vm.section == "movie") "All movies" else libs[0].title) { vm.openLibrary(libs[0]) } }
-        if (TraktAccount.signedIn) item { Pill("My List") { vm.openTrakt(); vm.selectTraktTab(TraktTab.WATCHLIST) } }
+        item { Pill("My Stuff") { vm.showMyStuff = true } }
         // Genres sit up here as a menu (like the big streaming apps), not as a row of tiles further down.
         item {
             var open by remember { mutableStateOf(false) }
@@ -333,6 +350,59 @@ private fun NfRow(title: String, note: String? = null, onSeeAll: (() -> Unit)? =
                 horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
     }
+}
+
+/** My Stuff: Continue Watching, your Trakt watchlist, favourites, recently watched and collection, and your lists, in one place. */
+@Composable
+fun MyStuffScreen(vm: PlexViewModel, onClose: () -> Unit) {
+    val tv = rememberIsTv()
+    androidx.activity.compose.BackHandler(onBack = onClose)
+    LaunchedEffect(TraktAccount.signedIn) { vm.loadMyStuff() }
+    var traktCard by remember { mutableStateOf<HubTitle?>(null) }
+    var addToList by remember { mutableStateOf<TraktId?>(null) }
+    val open: (HubTitle) -> Unit = { t ->
+        val item = t.item
+        when {
+            item == null -> traktCard = t
+            t.resume && item.playable -> vm.play(item)
+            else -> vm.open(item)
+        }
+    }
+    val cardW: Dp = if (tv) 118.dp else 108.dp
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
+        (if (tv) PivotScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current)) {
+    LazyColumn(Modifier.fillMaxSize().background(NfBg), contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = if (tv) 40.dp else 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(Ui.tr("My Stuff"), color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp, modifier = Modifier.weight(1f))
+                HeroButton("✕  " + Ui.tr("Close"), onClick = onClose)
+            }
+            // Shortcuts to everything else you keep.
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = if (tv) 40.dp else 16.dp, vertical = 6.dp)) {
+                if (TraktAccount.signedIn) {
+                    item { Pill(Ui.tr("My Lists")) { onClose(); vm.openTrakt(); vm.selectTraktTab(TraktTab.LISTS) } }
+                    item { Pill(Ui.tr("Top Rated by me")) { onClose(); vm.openTrakt(); vm.selectTraktTab(TraktTab.RATED) } }
+                }
+                item { Pill(Ui.tr("My Channels")) { onClose(); vm.showChannels = true } }
+            }
+        }
+        val cont = vm.hubContinue
+        if (cont.isNotEmpty()) item { NfRow("Continue Watching") { items(cont) { t -> WideCard(vm, t, tv) { open(t) } } } }
+        vm.myStuff.forEach { (name, cards) ->
+            item(key = "ms:$name") { NfRow(name, "${cards.size}") { items(cards) { t -> NfPoster(t, cardW, caption = true, badge = if (t.item == null) Ui.tr("NOT ON PLEX") else null) { open(t) } } } }
+        }
+        if (vm.myStuffLoading && vm.myStuff.isEmpty()) item { Text(Ui.tr("Loading…"), color = Color(0xFFBBBBBB), modifier = Modifier.padding(40.dp)) }
+        if (!TraktAccount.signedIn) item {
+            Text(Ui.tr("Sign in to Trakt (Settings › Accounts) to keep a watchlist, favourites and lists here, synced with your phone and other apps."),
+                color = Color(0xFFBBBBBB), modifier = Modifier.padding(horizontal = 40.dp, vertical = 16.dp))
+        }
+    }
+    }
+    traktCard?.let { t ->
+        val entry = TraktEntry(t.title, t.subtitle, t.traktId ?: TraktId(t.title, null, null, null, t.item?.type == "show"), t.poster, t.overview)
+        TraktTitleSheet(vm, entry, t.item, onClose = { traktCard = null }, onAddToList = { addToList = entry.id; traktCard = null })
+    }
+    addToList?.let { id -> AddToTraktListDialog(vm, id) { addToList = null } }
 }
 
 @Composable

@@ -523,7 +523,7 @@ private fun AppContent() {
                             val white = androidx.compose.ui.graphics.Color.White
                             fun itemOf(t: Tab) = SideItem(t.label, t.icon, white, tab == t) {
                                 // Picking Movies or TV Shows again (or from the other one) starts at its front page.
-                                if (t.plex && plex.playing == null) plex.goHome()
+                                if (t.plex && plex.playing == null) plex.goHome(); plex.showMyStuff = false
                                 tab = t; if (t == Tab.LIVE) phonePlayer = false; picked++ }
                             val more = listOf(SideItem("Ask", HubIcons.Search, white, Assistant.open) { Assistant.open = true }) +
                                 allowed.filter { it !in main && it != Tab.SETTINGS }.map(::itemOf) + extras +
@@ -532,7 +532,11 @@ private fun AppContent() {
                             TvTopBar(main.filter { it in allowed }.map(::itemOf), more,
                                 onSearch = { tab = Tab.HOME; Buttons.searchRequested = true },
                                 focus = menuFocus, overArt = underBar, onFocused = { menuFocused = it },
-                                modifier = Modifier.graphicsLayer { translationY = -size.height * barShift; alpha = 1f - barShift })
+                                modifier = Modifier.graphicsLayer { translationY = -size.height * barShift; alpha = 1f - barShift },
+                                onMyStuff = if (Profiles.kids || !(plex.hasAccount || SetupUi.showAll)) null else ({
+                                    if (!tab.plex) { val t = main.firstOrNull { it.plex && it in allowed }; if (t != null) tab = t }
+                                    plex.goHome(); plex.showMyStuff = true
+                                }))
                         }
                     } else {
                     // The screen gets the whole width (a little room on the left for TVs that crop the edges).
@@ -570,7 +574,7 @@ private fun AppContent() {
                     if (!fullScreenVideo && !setupShown) {
                         val main = listOf(Tab.HOME, Tab.SHOWS, Tab.MOVIES, Tab.LIVE).filter { !Opt.bool(Opt.navHidden(it.name), false) && !hidden(it) }
                         FloatingNavBar(
-                            main.map { t -> NavItem(t.label, t.icon, tab == t) { if (t.plex && plex.playing == null) plex.goHome(); tab = t; if (t == Tab.LIVE) phonePlayer = false } } +
+                            main.map { t -> NavItem(t.label, t.icon, tab == t) { if (t.plex && plex.playing == null) plex.goHome(); plex.showMyStuff = false; tab = t; if (t == Tab.LIVE) phonePlayer = false } } +
                                 NavItem("More", Icons.Default.Menu, tab !in main) { more = true },
                             Modifier.align(Alignment.BottomCenter),
                         )

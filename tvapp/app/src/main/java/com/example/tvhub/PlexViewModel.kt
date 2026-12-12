@@ -583,6 +583,76 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** My Stuff: everything you've saved in one place (Trakt watchlist, favourites, collection, recently watched). */
+    var showMyStuff by mutableStateOf(false)
+    var myStuff by mutableStateOf<List<Pair<String, List<HubTitle>>>>(emptyList())
+        private set
+    var myStuffLoading by mutableStateOf(false)
+        private set
+
+    fun loadMyStuff() {
+        if (myStuffLoading) return
+        myStuffLoading = true
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val key = traktKey()
+            val token = if (TraktAccount.signedIn) io { TraktAccount.token(ctx) }.getOrNull() else null
+            val out = ArrayList<Pair<String, List<HubTitle>>>()
+            suspend fun add(name: String, list: List<TraktApi.Title>) {
+                if (list.isEmpty()) return
+                val have = io { matchAll(list.map { it.id }) }.getOrNull() ?: list.map { null }
+                val cards = list.mapIndexed { i, t -> HubTitle(t.id.title, t.year.takeIf { it > 0 }?.toString().orEmpty(),
+                    have.getOrNull(i)?.let { poster(it) } ?: t.poster, have.getOrNull(i), 0f, t.overview, traktId = t.id, facts = t.facts) }
+                if (cards.isNotEmpty()) { out += name to cards; myStuff = out.toList() }
+            }
+            if (token != null) {
+                add("Watchlist", io { TraktApi.watchlistTitles(key, token, "movies") + TraktApi.watchlistTitles(key, token, "shows") }.getOrNull().orEmpty().take(60))
+                add("Favorites", io { TraktApi.favorites(key, token, "movies") + TraktApi.favorites(key, token, "shows") }.getOrNull().orEmpty().take(60))
+                val hist = io { TraktApi.historyEntries(key, token, 80) }.getOrNull().orEmpty().distinctBy { it.id.title }
+                add("Recently watched", hist.map { TraktApi.Title(it.id, it.year, it.overview, it.poster, it.facts) }.take(40))
+                add("Collection", io { TraktApi.collection(key, token, "movies") + TraktApi.collection(key, token, "shows") }.getOrNull().orEmpty().take(60))
+            }
+            myStuff = out.toList()
+            myStuffLoading = false
+        }
+    }
+    /** "Ask for something": a row answering the viewer's own request, from their Plex (Claude picks). */
+    var askRow by mutableStateOf<AiRow?>(null)
+        private set
+    var askBusy by mutableStateOf<String?>(null)
+        private set
+    private var askJob: Job? = null
+
+    fun ask(question: String) {
+        if (question.isBlank() || AiPicks.apiKey.isEmpty()) return
+        askJob?.cancel()
+        askBusy = question
+        askJob = viewModelScope.launch {
+            val want = section
+            val pool = io { (index.sample(false, 500) + index.sample(true, 200)).distinctBy { it.ratingKey } }.getOrNull().orEmpty()
+                .filter { want == null || (if (want == "show") it.type == "show" else it.type == "movie") }
+            val profile = buildString {
+                appendLine("Now: " + java.text.SimpleDateFormat("EEEE, MMMM d, h a", java.util.Locale.getDefault()).format(java.util.Date()))
+                appendLine("Language: " + java.util.Locale.getDefault().displayLanguage)
+                io { Habits.summary() }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { appendLine(it) }
+                Trends.cached().take(10).takeIf { it.isNotEmpty() }?.let { appendLine("Trending online: " + it.joinToString("; ") { t -> t.title }) }
+            }
+            val candidates = pool.mapIndexed { i, m -> AiPicks.Candidate(i, m.title, m.year, if (m.type == "show") "show" else "movie") }
+            io { AiPicks.ask(question, profile, candidates) }
+                .onSuccess { r ->
+                    val keys = r?.ids?.mapNotNull { pool.getOrNull(it)?.ratingKey }.orEmpty()
+                    val byKey = io { index.byKeys(keys) }.getOrNull().orEmpty().associateBy { it.ratingKey }
+                    val cards = keys.mapNotNull { byKey[it] }.map { m -> HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m) }
+                    askRow = if (r == null || cards.isEmpty()) AiRow(question, Ui.tr("Nothing on your Plex fits that. Try asking another way."), emptyList())
+                        else AiRow(r.title.ifEmpty { question }, r.reason, cards)
+                }
+                .onFailure { askRow = AiRow(question, it.message ?: "", emptyList()) }
+            askBusy = null
+        }
+    }
+
+    fun clearAsk() { askJob?.cancel(); askBusy = null; askRow = null }
+
     /** "New & Popular on Netflix / Hulu / Prime Video / Disney+": each service's shows from Trakt, on Plex or not. */
     var hubServices by mutableStateOf<List<Pair<String, List<HubTitle>>>>(emptyList())
         private set

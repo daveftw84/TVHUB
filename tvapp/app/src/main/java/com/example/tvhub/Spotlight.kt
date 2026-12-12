@@ -131,7 +131,7 @@ fun SpotlightBackdrop(plex: PlexViewModel, modifier: Modifier = Modifier) {
     LaunchedEffect(Spotlight.title) { delay(260); shown = Spotlight.title }
     Box(modifier.fillMaxSize().background(bg)) {
         Crossfade(shown, animationSpec = tween(700), label = "backdrop",
-            modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth().fillMaxHeight(0.74f)) { t ->
+            modifier = Modifier.fillMaxSize()) { t ->
             // The wide picture, or the poster when a title has none (new releases often don't yet).
             val wide = rememberSpotArt(plex, t).first
             var bad by remember(wide) { mutableStateOf(false) }
@@ -139,9 +139,21 @@ fun SpotlightBackdrop(plex: PlexViewModel, modifier: Modifier = Modifier) {
             if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, onError = { if (url == wide) bad = true },
                 modifier = Modifier.fillMaxSize())
         }
-        // Fades into the page on the left (behind the story) and at the bottom (behind the rows).
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to bg.copy(alpha = 0.9f), 0.35f to bg.copy(alpha = 0.6f), 0.65f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.72f to bg.copy(alpha = 0.92f), 1f to bg)))
+        // After a second on a Plex title, its trailer plays (muted) over the picture, like the big streaming apps.
+        val item = shown?.item
+        if (item != null && Previews.on) {
+            var trailer by remember(item.ratingKey) { mutableStateOf<Previews.Trailer?>(null) }
+            LaunchedEffect(item.ratingKey) {
+                val since = System.currentTimeMillis()
+                val t = withContext(Dispatchers.IO) { runCatching { Previews.trailer(plex, item) }.getOrNull() }
+                delay((900L - (System.currentTimeMillis() - since)).coerceAtLeast(0L))
+                trailer = t
+            }
+            trailer?.let { u -> androidx.compose.runtime.key(u.url) { PreviewVideo(u, Modifier.fillMaxSize()) } }
+        }
+        // The picture fills the screen; it fades on the left (behind the story) and at the bottom (behind the rows).
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to bg.copy(alpha = 0.85f), 0.38f to bg.copy(alpha = 0.45f), 0.7f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Transparent, 0.75f to bg.copy(alpha = 0.85f), 1f to bg)))
     }
 }
 

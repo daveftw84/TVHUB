@@ -72,7 +72,29 @@ object AiPicks {
      * Asks Claude for rows. [profile] is a plain description of the viewer's taste; [candidates] are titles on
      * their Plex server (Claude may only pick from these). Blocking; call off the main thread.
      */
-    fun build(profile: String, candidates: List<Candidate>): List<Row> {
+    fun build(profile: String, candidates: List<Candidate>): List<Row> = run(
+        "You curate a personal home screen for one viewer. Study their viewing habits (what they finish, what they drop, " +
+                "binges, the hours they watch, which rows they used last time) and make 6 rows of 10-20 titles each, picked only from the " +
+                "CANDIDATES list (use their numeric ids). Make each row feel made for them: name it after something they really watched or a " +
+                "taste they really show (\"Because you binged Severance\", \"More of the dark thrillers you finish\", \"Short comedies for " +
+                "your late nights\"), with a one-sentence honest reason. Lean into the genres they finish and away from what they drop; fit " +
+                "the time of day and season; give a row to titles trending online that suit their taste when there are some; mix favourites " +
+                "with discoveries; prefer unwatched titles; never repeat a title across rows. No hype, urgency or guilt in the wording. " +
+                "Write titles and reasons in the viewer's language.",
+        "VIEWER\n$profile", candidates)
+
+    /**
+     * One row that answers the viewer's own request ("Find me top-rated crime dramas this year"), picked from
+     * their Plex. Null when nothing fits. Blocking.
+     */
+    fun ask(question: String, profile: String, candidates: List<Candidate>): Row? = run(
+        "The viewer asked for something to watch. Answer with ONE row of 8-20 titles picked only from the CANDIDATES list (use their " +
+            "numeric ids) that best fit the request, best first, using what you know about each title (genre, ratings, year, mood) and " +
+            "their habits for ties. Title the row as a short answer to the request and give a one-sentence reason. If nothing fits, return " +
+            "no rows. Write in the viewer's language.",
+        "REQUEST\n$question\n\nVIEWER\n$profile", candidates, minIds = 1).firstOrNull()
+
+    private fun run(system: String, intro: String, candidates: List<Candidate>, minIds: Int = 3): List<Row> {
         val list = candidates.joinToString("\n") { "${it.id}|${it.type}|${it.title}${if (it.year > 0) " (${it.year})" else ""}" }
         val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
             .forTask(AiModels.Task.PICKS)
@@ -81,15 +103,8 @@ object AiPicks {
                 .effort(AiModels.effort(AiModels.Task.PICKS))
                 .format(JsonOutputFormat.builder().schema(schema).build())
                 .build())
-            .system("You curate a personal home screen for one viewer. Study their viewing habits (what they finish, what they drop, " +
-                "binges, the hours they watch, which rows they used last time) and make 6 rows of 10-20 titles each, picked only from the " +
-                "CANDIDATES list (use their numeric ids). Make each row feel made for them: name it after something they really watched or a " +
-                "taste they really show (\"Because you binged Severance\", \"More of the dark thrillers you finish\", \"Short comedies for " +
-                "your late nights\"), with a one-sentence honest reason. Lean into the genres they finish and away from what they drop; fit " +
-                "the time of day and season; give a row to titles trending online that suit their taste when there are some; mix favourites " +
-                "with discoveries; prefer unwatched titles; never repeat a title across rows. No hype, urgency or guilt in the wording. " +
-                "Write titles and reasons in the viewer's language.")
-            .addUserMessage("VIEWER\n$profile\n\nCANDIDATES (id|type|title)\n$list")
+            .system(system)
+            .addUserMessage("$intro\n\nCANDIDATES (id|type|title)\n$list")
             .build()
         val msg = try {
             client().messages().create(params)
@@ -107,7 +122,7 @@ object AiPicks {
         return (0 until rows.length()).mapNotNull { i ->
             val o = rows.optJSONObject(i) ?: return@mapNotNull null
             val ids = o.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty().filter { it in valid }.distinct()
-            if (ids.size < 3) null else Row(o.optString("title"), o.optString("reason"), ids)
+            if (ids.size < minIds) null else Row(o.optString("title"), o.optString("reason"), ids)
         }
     }
 }

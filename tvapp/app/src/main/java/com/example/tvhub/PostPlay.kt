@@ -130,33 +130,53 @@ private fun CardButton(label: String, primary: Boolean = false, modifier: Modifi
  */
 object Previews {
     var focused by mutableStateOf<PlexItem?>(null); private set
-    private val trailers = HashMap<String, String?>()
+    private val trailers = HashMap<String, Trailer?>()
     fun focus(i: PlexItem?) { if (i != null) focused = i }
     fun clear() { focused = null }
     val on: Boolean get() = Opt.bool(Binge.PREVIEWS, true)
 
-    /** The title's trailer on your Plex server (Plex extras), cached. Blocking. */
-    fun trailer(vm: PlexViewModel, i: PlexItem): String? {
+    /** A trailer to play: a plain address (your Plex server's extra), or a YouTube video's streams. */
+    data class Trailer(val url: String, val yt: org.schabi.newpipe.extractor.stream.StreamInfo? = null)
+
+    /**
+     * The title's trailer: your Plex server's own (Plex extras) first, then the official trailer on YouTube, since
+     * most servers (shared ones especially) have no extras. Cached. Blocking.
+     */
+    fun trailer(vm: PlexViewModel, i: PlexItem): Trailer? {
         val key = (if (i.type == "episode" || i.type == "season") i.showKey else i.ratingKey) ?: return null
         synchronized(trailers) { if (trailers.containsKey(key)) return trailers[key] }
         val s = vm.server ?: return null
         val extras = runCatching { PlexApi.extras(s, vm.clientId, key) }.getOrDefault(emptyList())
         val t = extras.firstOrNull { it.title.contains("trailer", true) } ?: extras.firstOrNull()
-        val url = t?.partKey?.let { if (it.startsWith("http")) it else PlexApi.streamUrl(s, it) }
-        synchronized(trailers) { trailers[key] = url }
-        return url
+        val plex = t?.partKey?.let { if (it.startsWith("http")) it else PlexApi.streamUrl(s, it) }?.let { Trailer(it) }
+        val out = plex ?: runCatching { youtube(if (i.type == "episode" || i.type == "season") i.showTitle ?: i.title else i.title, i.year, i.type) }.getOrNull()
+        synchronized(trailers) { trailers[key] = out }
+        return out
+    }
+
+    private fun youtube(title: String, year: Int, type: String): Trailer? {
+        if (title.isBlank()) return null
+        val q = title + (if (year > 0) " $year" else "") + if (type == "movie") " official trailer" else " official trailer series"
+        val words = title.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length > 2 }.take(3)
+        val v = YouTube.search(q).first.firstOrNull { v ->
+            !v.isShort && !v.isLive && v.durationSec in 30..420 && v.title.contains("trailer", true) &&
+                words.all { v.title.lowercase().contains(it) }
+        } ?: return null
+        return Trailer(v.url, YouTube.stream(v.url))
     }
 }
 
 /** A muted video behind the billboard; fades in once it really plays. */
 @Composable
-fun PreviewVideo(url: String, modifier: Modifier = Modifier) {
+fun PreviewVideo(trailer: Previews.Trailer, modifier: Modifier = Modifier) {
+    val url = trailer.url
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var shown by remember(url) { mutableStateOf(false) }
     val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = "preview")
     val player = remember(url) {
         ExoPlayer.Builder(ctx).setMediaSourceFactory(Net.mediaSources(ctx)).build().apply {
-            setMediaItem(MediaItem.fromUri(url))
+            val yt = trailer.yt
+            if (yt != null) setMediaSource(YouTube.mediaSource(yt, 720)) else setMediaItem(MediaItem.fromUri(url))
             volume = if (Opt.bool(Binge.PREVIEW_SOUND, false)) 0.6f else 0f
             repeatMode = Player.REPEAT_MODE_OFF
             addListener(object : Player.Listener {

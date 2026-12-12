@@ -304,6 +304,17 @@ game's sheet (key moments, stats bars, lineups, the preview), the official highl
 team's next game and last result, and **Live around the world** with live scores from sports and leagues ESPN doesn't cover.
 Scores and stats stay hidden with 🙈 on.
 
+**Ask for something.** Movies and TV Shows have an Ask row: ready-made requests built from your own habits and
+today's trends ("Find me top-rated crime shows", "More like Severance", TRENDING ones), and a mic button to say your own.
+Your request becomes a row of matching titles from your Plex (needs your Anthropic key).
+
+**Previews and full-screen art.** On a TV the billboard's artwork fills the whole screen behind the rows, and resting on
+a title plays its trailer, muted: your Plex server's own trailer, or the official one from YouTube when the server has
+none. Home's big picture does the same. Settings › Playback turns previews off.
+
+**My Stuff** (♥ in the TV top bar, or the My Stuff pill): Continue Watching, your Trakt watchlist, favourites, recently
+watched and collection, with shortcuts to your lists and My Channels.
+
 **AI picks learn.** TV Hub keeps a log on the TV of what you finish, drop and binge, and when you watch (Settings › AI ›
 "Learn from what I watch", with "Forget my viewing habits"). Twice a day Claude also searches the web and social media for
 what's trending, which adds a **Trending online now** row (titles on your Plex) and steers the other rows. Rows rebuild every 12
