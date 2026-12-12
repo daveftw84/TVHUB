@@ -145,6 +145,14 @@ object Previews {
     fun trailer(vm: PlexViewModel, i: PlexItem): Trailer? {
         val key = (if (i.type == "episode" || i.type == "season") i.showKey else i.ratingKey) ?: return null
         synchronized(trailers) { if (trailers.containsKey(key)) return trailers[key] }
+        // One lookup at a time (a YouTube lookup is heavy work for a TV); the others wait, then usually hit the cache.
+        synchronized(lookup) { return find(vm, i, key) }
+    }
+
+    private val lookup = Any()
+
+    private fun find(vm: PlexViewModel, i: PlexItem, key: String): Trailer? {
+        synchronized(trailers) { if (trailers.containsKey(key)) return trailers[key] }
         val s = vm.server ?: return null
         val extras = runCatching { PlexApi.extras(s, vm.clientId, key) }.getOrDefault(emptyList())
         val t = extras.firstOrNull { it.title.contains("trailer", true) } ?: extras.firstOrNull()

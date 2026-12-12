@@ -51,7 +51,7 @@ object Spotlight {
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 val PivotScroll = object : BringIntoViewSpec {
-    override val scrollAnimationSpec: AnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 420f)
+    override val scrollAnimationSpec: AnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 1100f)
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val pivot = containerSize * 0.04f
         val d = offset - pivot
@@ -62,7 +62,7 @@ val PivotScroll = object : BringIntoViewSpec {
 /** Up and down through rows: the focused card sits [titleRoom] px from the top, so the row's title above it stays in view. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun rowPivot(titleRoom: Float) = object : BringIntoViewSpec {
-    override val scrollAnimationSpec: AnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 420f)
+    override val scrollAnimationSpec: AnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 1100f)
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val d = offset - titleRoom
         return if (kotlin.math.abs(d) < 2f) 0f else d
@@ -75,7 +75,7 @@ fun rowPivot(titleRoom: Float) = object : BringIntoViewSpec {
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 val TvScroll = object : BringIntoViewSpec {
-    override val scrollAnimationSpec: AnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 480f)
+    override val scrollAnimationSpec: AnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 1100f)
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         if (size >= containerSize) return offset   // taller than the screen: show its start
         val margin = minOf(containerSize * 0.18f, (containerSize - size) / 2f)
@@ -144,10 +144,8 @@ fun SpotlightBackdrop(plex: PlexViewModel, modifier: Modifier = Modifier) {
         if (item != null && Previews.on) {
             var trailer by remember(item.ratingKey) { mutableStateOf<Previews.Trailer?>(null) }
             LaunchedEffect(item.ratingKey) {
-                val since = System.currentTimeMillis()
-                val t = withContext(Dispatchers.IO) { runCatching { Previews.trailer(plex, item) }.getOrNull() }
-                delay((900L - (System.currentTimeMillis() - since)).coerceAtLeast(0L))
-                trailer = t
+                delay(1_400)   // only once you've stopped on it, so scrolling stays quick
+                trailer = withContext(Dispatchers.IO) { runCatching { Previews.trailer(plex, item) }.getOrNull() }
             }
             trailer?.let { u -> androidx.compose.runtime.key(u.url) { PreviewVideo(u, Modifier.fillMaxSize()) } }
         }

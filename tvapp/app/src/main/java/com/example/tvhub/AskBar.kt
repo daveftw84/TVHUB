@@ -57,7 +57,7 @@ object AskPrompts {
 
 @Composable
 fun AskBar(section: String?, onAsk: (String) -> Unit) {
-    val prompts = remember(section, Trends.cached().size) { AskPrompts.suggest(section) }
+    val prompts = remember(section) { AskPrompts.suggest(section) }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(onAsk)
     }

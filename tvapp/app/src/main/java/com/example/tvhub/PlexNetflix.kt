@@ -102,7 +102,7 @@ fun NetflixHome(vm: PlexViewModel) {
     val billboard: @Composable (Dp, Boolean, Int) -> Unit = { boardH, compact, layer ->
             Box(Modifier.fillMaxWidth().height(boardH)) {
                 val hero = (if (tv) shownPreview else null) ?: featured.getOrNull(heroIndex.coerceAtMost((featured.size - 1).coerceAtLeast(0)))
-                if (layer != 2) Crossfade(targetState = hero, animationSpec = tween(700), label = "hero") { h ->
+                if (layer != 2) Crossfade(targetState = hero, animationSpec = tween(400), label = "hero") { h ->
                     Box(Modifier.fillMaxSize()) {
                         var fan by remember(h) { mutableStateOf<Fanart.Art?>(null) }
                         if (Fanart.anyConfigured && h != null) LaunchedEffect(h) { fan = Fanart.bestForItem(h) }
@@ -115,11 +115,9 @@ fun NetflixHome(vm: PlexViewModel) {
                 if (layer != 2 && compact && hero != null && Previews.on) {
                     var trailer by remember(hero.ratingKey) { mutableStateOf<Previews.Trailer?>(null) }
                     LaunchedEffect(hero.ratingKey) {
-                        // Looks the trailer up while waiting, so it starts right at the 0.6 s mark.
-                        val since = System.currentTimeMillis()
-                        val url = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Previews.trailer(vm, hero) }
-                        delay((600L - (System.currentTimeMillis() - since)).coerceAtLeast(0L))
-                        trailer = url
+                        // Only once you've stopped on a title: looking trailers up while you scroll past makes the TV slow.
+                        delay(1_200)
+                        trailer = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Previews.trailer(vm, hero) }
                     }
                     trailer?.let { u -> key(u.url) { PreviewVideo(u, Modifier.fillMaxSize()) } }
                 }
