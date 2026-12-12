@@ -344,6 +344,11 @@ aired marked **NEW EPISODE** and moved up, new episodes of other shows you follo
 rows too, and the big picture's **+ My List** turns into **✓ In My List** (press again to remove). Playback on Plex, Live TV and
 streams scrobbles to Trakt as before.
 
+**Plex history to Trakt.** The first time Plex and Trakt are both signed in, everything you've watched on every Plex server
+your account reaches (your own and shared ones) goes to your Trakt history with the real date of each play, read straight
+from the servers; then it syncs daily, and Settings › Trakt › Sync watched runs it any time. Trakt plays are marked watched
+on the current Plex server. Plays of titles no longer on any server you can reach can't be read.
+
 **Free AI.** With no Anthropic key, text AI jobs (AI rows, Ask, recaps, the AI list builder, translations, playlist and
 kids sorting) use free AI through the OpenAI-style chat API: your own key first (Settings › AI › Your own AI provider: Google
 Gemini, Groq, OpenRouter, OpenAI, or any compatible address such as Ollama), then free Gemini, Groq and OpenRouter keys built in

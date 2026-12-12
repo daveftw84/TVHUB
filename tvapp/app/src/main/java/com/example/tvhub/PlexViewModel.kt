@@ -1143,44 +1143,86 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 val token = TraktAccount.token(ctx) ?: throw IllegalStateException("Sign in to Trakt first.")
                 fun idKey(i: TraktId) = listOfNotNull(i.imdb, i.tmdb?.let { "tmdb:$it" }, i.tvdb?.let { "tvdb:$it" })
                 fun plexKeys(p: PlexItem) = listOfNotNull(p.imdb, p.tmdb?.let { "tmdb:$it" }, p.tvdb?.let { "tvdb:$it" })
-                var toPlexN = 0; var toTraktN = 0
-                // Movies
-                syncStatus = "Movies: reading Trakt…"
+                var toPlexN = 0
+                syncStatus = Ui.tr("Reading your Trakt history…")
                 val traktMovies = TraktApi.watchedMovies(key, token).flatMap { idKey(it) }.toSet()
-                val plexMovies = index.allOfType("movie")
-                val addMovies = ArrayList<TraktId>()
-                for (m in plexMovies) {
-                    val keys = plexKeys(m); if (keys.isEmpty()) continue
-                    val onTrakt = keys.any { it in traktMovies }
-                    if (toPlex && onTrakt && m.viewCount == 0) { runCatching { PlexApi.setWatched(s, clientId, m.ratingKey ?: return@runCatching, true) }; toPlexN++ }
-                    if (toTrakt && !onTrakt && m.viewCount > 0) addMovies += TraktId(m.title, m.imdb, m.tmdb, m.tvdb, false)
-                }
-                // Shows
-                syncStatus = "Shows: reading Trakt…"
                 val traktShows = TraktApi.watchedShows(key, token)
-                val byKey = HashMap<String, Pair<TraktId, Set<Pair<Int, Int>>>>()
-                traktShows.forEach { p -> idKey(p.first).forEach { k -> byKey[k] = p } }
-                val plexShows = index.allOfType("show")
-                val addShows = HashMap<TraktId, Set<Pair<Int, Int>>>()
-                plexShows.forEachIndexed { i, show ->
-                    if (show.viewedLeafCount == 0 && plexKeys(show).none { it in byKey }) return@forEachIndexed   // nothing to do
-                    syncStatus = "Shows: ${i + 1} of ${plexShows.size} · ${show.title}"
-                    val trakt = plexKeys(show).firstNotNullOfOrNull { byKey[it] }?.second.orEmpty()
-                    val leaves = runCatching { PlexApi.page(s, clientId, "/library/metadata/${show.ratingKey}/allLeaves", 0, 3000).items }.getOrNull() ?: return@forEachIndexed
-                    val missing = HashSet<Pair<Int, Int>>()
-                    for (ep in leaves) {
-                        val se = ep.season to ep.index
-                        if (toPlex && se in trakt && ep.viewCount == 0) { runCatching { PlexApi.setWatched(s, clientId, ep.ratingKey ?: return@runCatching, true) }; toPlexN++ }
-                        if (toTrakt && se !in trakt && ep.viewCount > 0) missing += se
+                val byKey = HashMap<String, Set<Pair<Int, Int>>>()
+                traktShows.forEach { p -> idKey(p.first).forEach { k -> byKey[k] = (byKey[k].orEmpty() + p.second) } }
+
+                // Plex → Trakt: what you watched on every server your account reaches (yours and shared ones), read
+                // straight from each server with the date of each play.
+                val addMovies = LinkedHashMap<String, Pair<TraktId, Long>>()
+                val addShows = HashMap<String, Pair<TraktId, HashMap<Pair<Int, Int>, Long>>>()
+                if (toTrakt) {
+                    val acct = prefs.getString("plex_account_token", null) ?: prefs.getString("plex_token", null)
+                    val others = if (acct == null) emptyList() else runCatching { PlexApi.servers(acct, clientId) }.getOrNull().orEmpty()
+                    val targets = listOf(s) + others.filter { it.name != s.name }.mapNotNull { info ->
+                        runCatching { PlexApi.findServer(acct!!, clientId, info.id) }.getOrNull()
                     }
-                    if (missing.isNotEmpty()) addShows[TraktId(show.title, show.imdb, show.tmdb, show.tvdb, true)] = missing
+                    fun all(srv: PlexServer, path: String): List<PlexItem> {
+                        val out = ArrayList<PlexItem>(); var start = 0
+                        while (true) {
+                            val page = runCatching { PlexApi.page(srv, clientId, path, start, 1000, kidsFilter = false).items }.getOrNull() ?: break
+                            out += page; start += page.size
+                            if (page.size < 1000) break
+                        }
+                        return out
+                    }
+                    targets.distinctBy { it.name }.forEachIndexed { n, srv ->
+                        val libs = runCatching { PlexApi.libraries(srv, clientId) }.getOrNull().orEmpty().filter { it.type == "movie" || it.type == "show" }
+                        for (lib in libs) {
+                            syncStatus = Ui.tr("Reading Plex: {0} · {1} ({2} of {3})", srv.name, lib.title, "${n + 1}", "${targets.size}")
+                            if (lib.type == "movie") {
+                                for (m in all(srv, "/library/sections/${lib.id}/all?type=1&viewCount%3E%3E=1&includeGuids=1")) {
+                                    val keys = plexKeys(m); if (keys.isEmpty() || keys.any { it in traktMovies }) continue
+                                    val k = keys.first()
+                                    if (k !in addMovies) addMovies[k] = TraktId(m.title, m.imdb, m.tmdb, m.tvdb, false) to m.lastViewedAt
+                                }
+                            } else {
+                                val shows = all(srv, "/library/sections/${lib.id}/all?type=2&includeGuids=1").associateBy { it.ratingKey }
+                                for (ep in all(srv, "/library/sections/${lib.id}/all?type=4&viewCount%3E%3E=1")) {
+                                    val show = shows[ep.showKey] ?: continue
+                                    val keys = plexKeys(show); if (keys.isEmpty() || ep.season <= 0) continue
+                                    val se = ep.season to ep.index
+                                    if (keys.any { k -> se in byKey[k].orEmpty() }) continue
+                                    val entry = addShows.getOrPut(keys.first()) { TraktId(show.title, show.imdb, show.tmdb, show.tvdb, true) to HashMap() }
+                                    entry.second.putIfAbsent(se, ep.lastViewedAt)
+                                }
+                            }
+                        }
+                    }
                 }
-                syncStatus = "Sending to Trakt…"
-                if (toTrakt) { TraktApi.addHistory(key, token, addMovies, addShows); toTraktN = addMovies.size + addShows.values.sumOf { it.size } }
-                "Synced ✓ · $toPlexN marked watched on Plex · $toTraktN added to Trakt"
+
+                // Trakt → Plex: marked watched on this server.
+                if (toPlex) {
+                    syncStatus = Ui.tr("Marking Trakt plays on Plex…")
+                    for (m in index.allOfType("movie")) {
+                        val keys = plexKeys(m)
+                        if (m.viewCount == 0 && keys.any { it in traktMovies }) { runCatching { PlexApi.setWatched(s, clientId, m.ratingKey ?: return@runCatching, true) }; toPlexN++ }
+                    }
+                    for (show in index.allOfType("show")) {
+                        val trakt = plexKeys(show).flatMap { byKey[it].orEmpty() }.toSet()
+                        if (trakt.isEmpty() || (show.leafCount > 0 && show.viewedLeafCount >= show.leafCount)) continue
+                        val leaves = runCatching { PlexApi.page(s, clientId, "/library/metadata/${show.ratingKey}/allLeaves", 0, 3000).items }.getOrNull() ?: continue
+                        for (ep in leaves) if ((ep.season to ep.index) in trakt && ep.viewCount == 0) {
+                            runCatching { PlexApi.setWatched(s, clientId, ep.ratingKey ?: return@runCatching, true) }; toPlexN++
+                        }
+                    }
+                }
+                val eps = addShows.values.sumOf { it.second.size }
+                if (toTrakt && (addMovies.isNotEmpty() || eps > 0)) {
+                    syncStatus = Ui.tr("Sending {0} movies and {1} episodes to Trakt…", "${addMovies.size}", "$eps")
+                    TraktApi.addHistoryDated(key, token, addMovies.values.toList(),
+                        addShows.values.associate { (id, m) -> id to m.map { (se, at) -> TraktApi.Play(se.first, se.second, at) } })
+                }
+                Ui.tr("Synced ✓ · {0} movies and {1} episodes added to Trakt · {2} marked watched on Plex", "${addMovies.size}", "$eps", "$toPlexN")
             }
-            syncStatus = r.getOrElse { "Sync failed: ${it.message}" }
-            prefs.edit().putLong("trakt_sync_at", System.currentTimeMillis()).apply()
+            val first = !prefs.getBoolean("trakt_synced_once", false)
+            syncStatus = r.getOrElse { Ui.tr("Sync failed: {0}", it.message ?: "") }
+            if (first) notice = Ui.tr("Plex history → Trakt: {0}", syncStatus ?: "")
+            // Only a sync that worked waits a day; a failed one tries again next time.
+            if (r.isSuccess) prefs.edit().putLong("trakt_sync_at", System.currentTimeMillis()).putBoolean("trakt_synced_once", true).apply()
             refreshHome()
         }
     }
@@ -1443,7 +1485,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     traktFollowed = emptyList()
                 }
                 // Plex <-> Trakt watched sync once a day.
-                if (token != null && System.currentTimeMillis() - prefs.getLong("trakt_sync_at", 0) > 24 * 3_600_000L && index.count() > 0) syncPlexTrakt()
+                // The first time Plex and Trakt are both signed in, your whole Plex history goes to Trakt right away; then daily.
+                if (token != null && (!prefs.getBoolean("trakt_synced_once", false) || System.currentTimeMillis() - prefs.getLong("trakt_sync_at", 0) > 24 * 3_600_000L)) syncPlexTrakt()
                 // New episodes first, then what's airing soon, then movies coming soon.
                 if (token != null) loadEpisodeRows(key, token) else { hubNewEpisodes = emptyList(); hubUpcoming = emptyList() }
                 if (key.isNotEmpty()) { loadTrendingRows(key); loadDynamicRows(key); loadServiceRows(key); loadComingSoon(key, token) }
@@ -1829,7 +1872,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             if (key.isNotEmpty()) {
                 slot(1) {
                     // Because you watched: Trakt's "more like this" for what you watched last here.
-                    val last = plex("/library/sections/${lib.id}/all?sort=lastViewedAt:desc&includeGuids=1&viewCount>>=1", 3).firstOrNull { it.imdb != null } ?: return@slot null
+                    val last = plex("/library/sections/${lib.id}/all?sort=lastViewedAt:desc&includeGuids=1&viewCount%3E%3E=1", 3).firstOrNull { it.imdb != null } ?: return@slot null
                     OurRow("Because You Watched ${last.displayTitle}", "Trakt", fromTrakt({ _ -> TraktApi.related(key, kind, last.imdb!!, 100) }))
                 }
                 slot(3) { OurRow("Top 10 in ${lib.title} Today", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "trending", 100, p) }, 10), "top10") }

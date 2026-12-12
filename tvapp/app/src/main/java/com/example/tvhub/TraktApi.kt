@@ -724,6 +724,36 @@ object TraktApi {
 
     fun addHistory(clientId: String, token: String, movies: List<TraktId>, shows: Map<TraktId, Set<Pair<Int, Int>>>) = addTo("/sync/history", clientId, token, movies, shows)
 
+    /** A play to add to your Trakt history, with when it happened (seconds since 1970; 0 = unknown, Trakt uses its release date). */
+    data class Play(val season: Int, val episode: Int, val at: Long)
+
+    private fun iso(at: Long): String {
+        val f = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.000'Z'", java.util.Locale.US); f.timeZone = java.util.TimeZone.getTimeZone("UTC")
+        return f.format(java.util.Date(at * 1000))
+    }
+
+    /**
+     * Adds plays with their real watch dates (watched_at), so old Plex history lands on the right days instead of today.
+     * Sent in batches of 100 titles.
+     */
+    fun addHistoryDated(clientId: String, token: String, movies: List<Pair<TraktId, Long>>, shows: Map<TraktId, List<Play>>) {
+        movies.chunked(100).forEach { chunk ->
+            send(clientId, token, "/sync/history", JSONObject().put("movies", JSONArray(chunk.map { (id, at) ->
+                JSONObject().put("ids", idsJson(id)).put("watched_at", if (at > 0) iso(at) else "released")
+            })))
+        }
+        shows.entries.chunked(20).forEach { chunk ->
+            val arr = JSONArray(chunk.map { (show, plays) ->
+                JSONObject().put("ids", idsJson(show)).put("seasons", JSONArray(plays.groupBy { it.season }.map { (sn, list) ->
+                    JSONObject().put("number", sn).put("episodes", JSONArray(list.map {
+                        JSONObject().put("number", it.episode).put("watched_at", if (it.at > 0) iso(it.at) else "released")
+                    }))
+                }))
+            })
+            send(clientId, token, "/sync/history", JSONObject().put("shows", arr))
+        }
+    }
+
     private fun addTo(path: String, clientId: String, token: String, movies: List<TraktId>, shows: Map<TraktId, Set<Pair<Int, Int>>>) {
         movies.chunked(200).forEach { chunk ->
             send(clientId, token, path, JSONObject().put("movies", JSONArray(chunk.map { JSONObject().put("ids", idsJson(it)) })))
