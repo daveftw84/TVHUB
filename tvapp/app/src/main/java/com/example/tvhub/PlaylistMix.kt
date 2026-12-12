@@ -144,7 +144,9 @@ object PlaylistMix {
     fun apply(list: List<Channel>): List<Channel> {
         var out = list
         if (Opt.bool(DEDUP, true)) {
-            val keyed = out.withIndex().groupBy { dedupKey(it.value.name).ifEmpty { "#" + it.index } }
+            // Only the same channel in the same country merges: US CNN and UK CNN are different channels (merging them
+            // hid whichever came second).
+            val keyed = out.withIndex().groupBy { iv -> dedupKey(iv.value.name).let { k -> if (k.isEmpty()) "#" + iv.index else (regionOf(iv.value) ?: "") + "|" + k } }
             val bk = HashMap<String, List<String>>()
             out = keyed.values.map { dupes ->
                 val sorted = dupes.sortedWith(compareBy({ quality(it.value.name) }, { it.index }))
