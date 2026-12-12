@@ -33,7 +33,7 @@ object Opt {
     var version by mutableStateOf(0)
         private set
 
-    fun init(ctx: Context) { if (!::p.isInitialized) p = ctx.applicationContext.getSharedPreferences("tvhub", Context.MODE_PRIVATE) }
+    fun init(ctx: Context) { if (!::p.isInitialized) p = ctx.applicationContext.getSharedPreferences("tvhub", Context.MODE_PRIVATE); BuiltInKeys.load(ctx) }
     fun prefs(): SharedPreferences? = if (::p.isInitialized) p else null
 
     fun bool(key: String, def: Boolean): Boolean { version; return p.getBoolean(key, def) }

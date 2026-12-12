@@ -73,11 +73,21 @@ object Seerr {
 
 /** MDBList: ratings from IMDb, Rotten Tomatoes, Metacritic, Letterboxd... and your MDBList lists (needs your free API key). */
 object MdbList {
-    val key: String get() = Opt.str("mdblist_key", "").trim()
+    /** Your own key from Settings (needed for your personal lists). */
+    val ownKey: String get() = Opt.str("mdblist_key", "").trim()
+    /** Your key, else the one built into the app (shared lists and ratings). */
+    val key: String get() = ownKey.ifEmpty { BuiltInKeys.mdblist }
 
-    private fun api(path: String): String {
+    /**
+     * Answers are kept on the device: shared lists and ratings for a day, your own lists for an hour, so the
+     * built-in key's daily limit is shared by fewer calls. A failed call falls back to the last saved answer.
+     */
+    private fun api(path: String, ttlMs: Long = 86_400_000L): String {
         val sep = if ('?' in path) "&" else "?"
-        return Net.text("https://api.mdblist.com$path${sep}apikey=${URLEncoder.encode(key, "UTF-8")}", "TVHub", 30, "MDBList")
+        val own = ownKey.isNotEmpty()
+        return MetaDb.cached("mdb:" + (if (own) "own:" else "") + path, ttlMs) {
+            Net.text("https://api.mdblist.com$path${sep}apikey=${URLEncoder.encode(key, "UTF-8")}", "TVHub", 30, "MDBList")
+        }
     }
 
     private fun lists(json: String): List<TraktApi.UserList> {
@@ -88,7 +98,7 @@ object MdbList {
     }
 
     /** Your own MDBList lists. */
-    fun myLists(): List<TraktApi.UserList> = if (key.isEmpty()) emptyList() else lists(api("/lists/user"))
+    fun myLists(): List<TraktApi.UserList> = if (ownKey.isEmpty()) emptyList() else lists(api("/lists/user", 3_600_000L))
 
     /** The most liked public MDBList lists. */
     fun topLists(): List<TraktApi.UserList> = if (key.isEmpty()) emptyList() else lists(api("/lists/top"))
@@ -116,10 +126,13 @@ object MdbList {
 
     fun ratings(imdb: String): List<PlexRating> {
         if (key.isEmpty()) return emptyList()
-        val c = URL("https://mdblist.com/api/?apikey=${URLEncoder.encode(key, "UTF-8")}&i=$imdb").openConnection() as HttpURLConnection
-        c.connectTimeout = 10_000
-        c.readTimeout = 15_000
-        val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+        // Scores barely move: a day on the device.
+        val o = JSONObject(MetaDb.cached("mdb:rate:$imdb", 86_400_000L) {
+            val c = URL("https://mdblist.com/api/?apikey=${URLEncoder.encode(key, "UTF-8")}&i=$imdb").openConnection() as HttpURLConnection
+            c.connectTimeout = 10_000
+            c.readTimeout = 15_000
+            c.inputStream.bufferedReader().use { it.readText() }
+        })
         val arr = o.optJSONArray("ratings") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.mapNotNull { r ->
             val v = r.optDouble("value", -1.0).takeIf { it > 0 } ?: return@mapNotNull null

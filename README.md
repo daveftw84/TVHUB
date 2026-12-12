@@ -337,6 +337,11 @@ Settings › AI with **Pick 3 again** / **Reset taste and start over**. With Cou
 picks for you** (the picks' blend is the fallback). Titles you've already watched on Trakt are left out of these rows, and the
 **Only on my Plex** pill hides titles you don't have.
 
+**Built-in keys.** The release build can carry app-wide TMDB and MDBList keys and the Trakt Client Secret, written at build
+time from the repository's Actions secrets `TMDB_API_KEY`, `MDBLIST_API_KEY` and `TRAKT_CLIENT_SECRET` (never committed).
+A key typed in Settings always wins. MDBList answers are kept on the device for a day (your own lists for an hour), and your
+own MDBList key adds your personal MDBList lists as rows. Each person still signs in to their own Trakt.
+
 **Kids Home** has many more themed shelves from your Plex, in a new order each day: Heroes vs. villains, All the animals,
 Prehistoric playground, Aliens, robots & strange worlds, Secrets & mysteries, Turn up the music!, Besties & buddies, Laugh out
 loud, Adventure calls!, Fun for the whole family, Animation, plus **20 minutes or less**, **Movie night: 90 minutes or less**,

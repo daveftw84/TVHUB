@@ -618,6 +618,15 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             }
             couchMoneyFound = out.isNotEmpty()
             cmCount = out.size
+            // Your own MDBList lists (with your own key), then popular public ones.
+            if (MdbList.ownKey.isNotEmpty()) {
+                for (l in io { MdbList.myLists() }.getOrNull().orEmpty().filter { it.count > 0 }.take(3)) {
+                    val list = io { MdbList.items(l.id).map { e -> TraktApi.Title(e.id, e.year, e.overview, e.poster) } }.getOrNull().orEmpty()
+                    cards(list, max = 40).takeIf { it.size >= 4 }?.let {
+                        out += AiRow(l.name, Ui.tr("Your MDBList list"), it); listRows = out.toList()
+                    }
+                }
+            }
             if (MdbList.key.isNotEmpty()) {
                 val tops = io { MdbList.topLists() }.getOrNull().orEmpty()
                 val pick = (tops.filter { Regex("(?i)trending|top rated|popular|best of|this week").containsMatchIn(it.name) } + tops).distinctBy { it.id }.take(2)

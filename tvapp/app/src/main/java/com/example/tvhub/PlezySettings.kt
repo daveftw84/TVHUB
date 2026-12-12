@@ -239,6 +239,8 @@ fun ServicesPage(onTrakt: () -> Unit) {
             var key by remember { mutableStateOf(Opt.str("mdblist_key", "")) }
             OutlinedTextField(value = key, onValueChange = { key = it; Opt.set("mdblist_key", it.trim()) }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), label = { Text("MDBList API key") }, modifier = Modifier.fillMaxWidth())
+            if (BuiltInKeys.mdblist.isNotEmpty()) Text("Optional: TV Hub has a built-in key for shared lists and ratings. Your own free key adds your personal MDBList lists as rows and avoids the built-in key's shared daily limit.",
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFF9FD3FF))
         }
     }
     SettingsHeader("Fanart.tv")
@@ -259,6 +261,8 @@ fun ServicesPage(onTrakt: () -> Unit) {
             var key by remember { mutableStateOf(Opt.str(Tmdb.KEY, "")) }
             OutlinedTextField(value = key, onValueChange = { key = it; Opt.set(Tmdb.KEY, it.trim()) }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), label = { Text("TMDB API key") }, modifier = Modifier.fillMaxWidth())
+            if (BuiltInKeys.tmdb.isNotEmpty()) Text("Optional: TV Hub has a built-in key. Add your own only if posters stop loading (the built-in one is shared by everyone).",
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFF9FD3FF))
             Text("This product uses the TMDB API but is not endorsed or certified by TMDB.",
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFF888888))
         }

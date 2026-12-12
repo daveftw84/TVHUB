@@ -43,6 +43,18 @@ jobs:
             fi
           fi
 
+      # App-wide TMDB / MDBList keys and the Trakt Client Secret, from the repository's Actions secrets (never committed). Skipped when not set:
+      # the app then asks for keys in Settings as before.
+      - name: Built-in API keys
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          MDBLIST_API_KEY: ${{ secrets.MDBLIST_API_KEY }}
+          TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
+        run: |
+          [ -n "$TRAKT_CLIENT_SECRET" ] && printf '%s' "$TRAKT_CLIENT_SECRET" > tvapp/app/src/main/assets/trakt_client_secret.txt || true
+          [ -n "$TMDB_API_KEY" ] && printf '%s' "$TMDB_API_KEY" > tvapp/app/src/main/assets/tmdb_key.txt || true
+          [ -n "$MDBLIST_API_KEY" ] && printf '%s' "$MDBLIST_API_KEY" > tvapp/app/src/main/assets/mdblist_key.txt || true
+
       - name: Build the APKs
         working-directory: tvapp
         run: gradle assembleDebug :app:assembleRelease --stacktrace

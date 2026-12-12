@@ -9,3 +9,5 @@ local.properties
 *.iml
 .DS_Store
 __pycache__/
+tvapp/app/src/main/assets/tmdb_key.txt
+tvapp/app/src/main/assets/mdblist_key.txt

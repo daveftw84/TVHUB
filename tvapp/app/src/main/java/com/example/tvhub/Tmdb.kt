@@ -15,14 +15,16 @@ object Tmdb {
     private const val IMG = "https://image.tmdb.org/t/p/"
     data class Art(val poster: String?, val backdrop: String?, val logo: String?)
     private val cache = HashMap<String, Art?>()
-    val configured: Boolean get() = Opt.str(KEY, "").isNotBlank()
+    /** Your key from Settings, else the one built into the app. */
+    val key: String get() = Opt.str(KEY, "").trim().ifEmpty { BuiltInKeys.tmdb }
+    val configured: Boolean get() = key.isNotBlank()
 
     /** The artwork language: the app's (Spanish) or the language mode's, else English. */
     fun lang(): String = LangMode.storyLang ?: "en"
 
     /** Accepts either kind of TMDB key: the short "API key" or the long "API Read Access Token". */
     fun get(path: String, ttlMs: Long? = null): JSONObject {
-        val key = Opt.str(KEY, "").trim()
+        val key = key
         val token = key.length > 60
         val url = "https://api.themoviedb.org/3$path" + if (token) "" else (if ('?' in path) "&" else "?") + "api_key=$key"
         // IMDb → TMDB number lookups never change: kept for good. Pictures: a week.
