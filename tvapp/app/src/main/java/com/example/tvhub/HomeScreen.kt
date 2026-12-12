@@ -126,7 +126,7 @@ fun HomeScreen(
     val sportsOn = (section == 0 || section == 3) && hasLive
 
     // Reload when Home is shown, when Plex comes online, and after signing in or out of Trakt.
-    LaunchedEffect(plex.server, TraktAccount.signedIn, plex.libraries) { plex.loadHub(); plex.loadCustomRowItems() }
+    LaunchedEffect(plex.server, TraktAccount.signedIn, plex.libraries) { plex.loadHub(); plex.loadCustomRowItems(); if (plex.server != null) { plex.loadTasteRows(); plex.loadListRows() } }
     LaunchedEffect(plex.server, plex.hubContinue.size) {
         if (plex.server != null) plex.loadAiPicks(live.showMinutes.entries.sortedByDescending { it.value }.map { it.key })
     }
@@ -358,7 +358,7 @@ fun HomeScreen(
         }
         // ✨ Claude's picks for you (with your own Anthropic key): personal rows, each with its reason.
         // The best of "Pick 3 you like": one row on Home.
-        if (vod && show(HomeCategory.AI_PICKS)) plex.tasteRows.firstOrNull()?.let { row ->
+        if (vod && show(HomeCategory.AI_PICKS)) plex.personalRows.firstOrNull()?.let { row ->
             item(key = "taste:" + row.title) { HubRow(row.title, row.reason, row.cards.size, all = row.cards) { items(row.cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
         }
         if (vod && show(HomeCategory.AI_PICKS)) plex.hubAi.forEach { row ->

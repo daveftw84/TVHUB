@@ -125,7 +125,9 @@ fun SetupWizard(live: LiveViewModel, plex: PlexViewModel) {
         Column(Modifier.fillMaxSize()) {
             // Where you are: one dot per step, the current one wide.
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Setup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
+                Text("Setup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                if (i in 1 until steps.lastIndex) Text("   " + Ui.tr("Step {0} of {1}", "$i", "${steps.size - 2}"), color = Dim)
+                Spacer(Modifier.weight(1f))
                 steps.forEachIndexed { n, _ ->
                     Box(Modifier.padding(3.dp).height(8.dp).width(if (n == i) 24.dp else 8.dp).clip(RoundedCornerShape(50))
                         .background(if (n <= i) Color(0xFFE53950) else Color(0xFF3A3A3F)))
@@ -247,6 +249,10 @@ private fun StepBody(step: SetupStep, live: LiveViewModel, plex: PlexViewModel, 
             Column(Modifier.focusRequester(first)) { ServicesPage { SetupUi.step = SetupStep.TRAKT } }
         }
         SetupStep.TASTE -> {
+            val who = Profiles.active?.name?.takeIf { it.isNotBlank() }
+            Text(if (who != null) Ui.tr("{0}, select 3 you like.", who) else Ui.tr("Select 3 you like."),
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(Ui.tr("This helps us find TV shows and movies you'll love. Select the ones you like."), color = Dim)
             TastePicker(plex, if (rememberIsTv()) 4 else 3) { SetupUi.step = SetupStep.DONE }
         }
         SetupStep.DONE -> {

@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.joinAll
 import org.json.JSONObject
 import kotlinx.coroutines.delay
@@ -543,12 +544,24 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             val ctx = getApplication<Application>()
             val key = traktKey()
             // Each pick's recommendations: TMDB's, else Trakt's related titles.
-            val recs: List<Pair<Taste.Seed, List<TraktApi.Title>>> = seeds.map { sd ->
-                val tm = io { Taste.recommendations(sd).map { it.title } }.getOrNull().orEmpty()
-                val list = tm.ifEmpty {
-                    sd.imdb?.let { im -> io { TraktApi.related(key, if (sd.show) "shows" else "movies", im, 30) }.getOrNull() }.orEmpty()
+            // All picks load at once, with what you've already watched on Trakt (left out of these rows).
+            val watchedJob = async(Dispatchers.IO) {
+                val token = if (TraktAccount.signedIn) runCatching { TraktAccount.token(ctx) }.getOrNull() else null
+                if (token == null) emptySet() else {
+                    val m = runCatching { TraktApi.watchedMovies(key, token) }.getOrNull().orEmpty().flatMap { i -> listOfNotNull(i.tmdb?.let { "mt$it" }, i.imdb?.let { "mi$it" }) }
+                    val t = runCatching { TraktApi.watchedShows(key, token) }.getOrNull().orEmpty().flatMap { (i, _) -> listOfNotNull(i.tmdb?.let { "tvt$it" }, i.imdb?.let { "tvi$it" }) }
+                    (m + t).toSet()
                 }
-                sd to list
+            }
+            val recs: List<Pair<Taste.Seed, List<TraktApi.Title>>> = seeds.map { sd ->
+                async(Dispatchers.IO) {
+                    val tm = runCatching { Taste.recommendations(sd).map { it.title } }.getOrNull().orEmpty()
+                    sd to tm.ifEmpty { sd.imdb?.let { im -> runCatching { TraktApi.related(key, if (sd.show) "shows" else "movies", im, 30) }.getOrNull() }.orEmpty() }
+                }
+            }.awaitAll().let { all ->
+                val seen = watchedJob.await()
+                fun watched(t: TraktApi.Title): Boolean { val p = if (t.id.isShow) "tv" else "m"; return t.id.tmdb?.let { "${p}t$it" in seen } == true || t.id.imdb?.let { "${p}i$it" in seen } == true }
+                all.map { (sd, l) -> sd to l.filterNot(::watched) }
             }
             fun idOf(t: TraktApi.Title) = (if (t.id.isShow) "tv" else "m") + (t.id.tmdb ?: t.id.imdb ?: t.id.title.lowercase())
             val seedIds = seeds.map { (if (it.show) "tv" else "m") + (it.tmdb ?: it.imdb ?: it.title.lowercase()) }.toSet()
@@ -604,6 +617,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             couchMoneyFound = out.isNotEmpty()
+            cmCount = out.size
             if (MdbList.key.isNotEmpty()) {
                 val tops = io { MdbList.topLists() }.getOrNull().orEmpty()
                 val pick = (tops.filter { Regex("(?i)trending|top rated|popular|best of|this week").containsMatchIn(it.name) } + tops).distinctBy { it.id }.take(2)
@@ -617,6 +631,28 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             listRows = out.toList()
         }
     }
+    private var cmCount by mutableStateOf(0)
+    /** Personal rows show only titles on your Plex (the pill in Movies / TV Shows). */
+    var plexOnly by mutableStateOf(Opt.prefs()?.getBoolean("plex_only_mine", false) ?: false)
+    fun togglePlexOnly() { plexOnly = !plexOnly; Opt.set("plex_only_mine", plexOnly) }
+
+    /**
+     * Personal rows in order. With CouchMoney, its first list is "Top picks for you" (it learns from all your Trakt
+     * ratings and history); without it, the blend of your picks' recommendations is. Then "Because you picked…" and MDBList.
+     */
+    val personalRows: List<AiRow> get() {
+        val cm = listRows.take(cmCount); val mdb = listRows.drop(cmCount); val top = Ui.tr("Top picks for you")
+        if (cm.isEmpty()) return tasteRows + mdb
+        return listOf(cm[0].copy(title = top)) + cm.drop(1) + tasteRows.filter { it.title != top } + mdb
+    }
+
+    /** Clears the picks so "Pick 3 you like" starts fresh (Settings › AI). */
+    fun resetTaste() {
+        Taste.save(getApplication(), emptyList())
+        tasteRows = emptyList()
+        prefs.edit().remove("ai_rows_v2_at").apply()
+    }
+
     /** Whether CouchMoney lists were found on your Trakt (else the picks screen suggests connecting it). */
     var couchMoneyFound by mutableStateOf(false)
         private set

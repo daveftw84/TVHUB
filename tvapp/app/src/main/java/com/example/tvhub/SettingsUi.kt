@@ -276,6 +276,21 @@ fun LibraryLookSettings() {
             TextButton(onClick = { Habits.forget(); learned = "" }, modifier = Modifier.focusRing()) { Text("Forget my viewing habits") }
         }
         SettingsDivider()
+        // Re-tune taste: run "Pick 3 you like" again, starting from your current picks or from nothing.
+        var picking by remember { mutableStateOf(false) }
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) {
+            Text("Your picks", style = MaterialTheme.typography.labelMedium)
+            Text(if (Taste.picked) Taste.seeds().joinToString(", ") { it.title } else Ui.tr("None yet."), style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
+            Row {
+                TextButton(onClick = { picking = true }, modifier = Modifier.focusRing()) { Text("Pick 3 again") }
+                if (Taste.picked) TextButton(onClick = { plexAi.resetTaste(); picking = true }, modifier = Modifier.focusRing()) { Text("Reset taste and start over") }
+            }
+        }
+        if (picking) androidx.compose.ui.window.Dialog(onDismissRequest = { picking = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            TasteScreen(plexAi) { picking = false }
+        }
+        SettingsDivider()
         // Makes the AI visible: what it reads, what's buzzing online, and every request it made.
         Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) {
             Text("What AI picks reads", style = MaterialTheme.typography.labelMedium)
