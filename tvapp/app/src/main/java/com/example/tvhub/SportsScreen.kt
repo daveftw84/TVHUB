@@ -432,9 +432,18 @@ private fun teamBrush(m: Espn.Match, alpha: Float): androidx.compose.ui.graphics
 @Composable
 private fun MatchHero(m: Espn.Match, odds: Kalshi.Odds?) {
     val fmt = remember { SimpleDateFormat("EEE h:mm a", Locale.getDefault()) }
+    // 1. the home stadium's photo; 2. a diagonal tint in both team colours; 3. a dark scrim so logos and score stay crisp.
+    // Without a photo: the team-colour gradient alone, as before.
+    val stadium by produceState<String?>(null, m.home?.name) { value = withContext(Dispatchers.IO) { runCatching { StadiumArt.get(m) }.getOrNull() } }
     Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(16.dp)).background(teamBrush(m, 0.85f).let { b ->
         if (m.away?.color == null) androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF263238), Color(0xFF37474F))) else b })) {
-        Box(Modifier.fillMaxSize().background(Color(0x55000000)))
+        stadium?.let { url ->
+            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            val a = teamColor(m.away?.color) ?: Color(0xFF263238); val h = teamColor(m.home?.color) ?: Color(0xFF37474F)
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(a.copy(alpha = 0.42f), h.copy(alpha = 0.42f)))))
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.58f)))))
+        }
+        Box(Modifier.fillMaxSize().background(Color(0x55000000).copy(alpha = if (stadium != null) 0.15f else 0.33f)))
         Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 AsyncImage(model = m.away?.logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(80.dp))

@@ -41,7 +41,12 @@ object SportsAi {
     fun channels(live: LiveViewModel, m: Espn.Match): List<Pick> {
         synchronized(cache) { cache[m.id]?.let { (at, l) -> if (System.currentTimeMillis() - at < 30 * 60_000L) return l } }
         // TheSportsDB's TV listings (with your key) come first: they name the broadcaster.
-        val listed = Sports.listedChannels(live, m).map { Pick(it, "TV listings (TheSportsDB)") }
+        val official = if (SportsDb.on) runCatching {
+            val nets = SportsDb.findEvent(m)?.id?.let { SportsDb.eventTv(it) }.orEmpty().map { normalizeChannelName(it) }.filter { it.length >= 2 }
+            live.channels.distinctBy { it.key }.filter { ch -> normalizeChannelName(ch.name).let { n -> nets.any { it == n } } }
+                .map { Pick(it, "Official TV listing (TheSportsDB)") }
+        }.getOrDefault(emptyList()) else emptyList()
+        val listed = official + Sports.listedChannels(live, m).map { Pick(it, "TV listings (TheSportsDB)") }
         val rules = (listed + knownChannels(live, m).map { Pick(it, "Listed network or matching name") }).distinctBy { it.channel.key }
         if (!Ai.any) return rules
         val cands = candidates(live, m)

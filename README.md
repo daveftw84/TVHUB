@@ -386,6 +386,11 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**4.84.** Continue Watching & New Episodes on Home uses 16:9 cards with each episode's still (from Plex; TMDB backdrop
+for titles not on your Plex). Big game cards show the home team's stadium or arena photo (TheSportsDB stadium picture or
+team fanart, else ESPN's venue photo; saved per team) under a 42% tint in both team colours and a dark scrim, falling back
+to the team-colour gradient. A game's "Your channels showing it" puts channels from TheSportsDB's official TV listing for
+that event (`lookup/event_tv`) first.
 **✨ New list with AI** (Movies / TV Shows, and the Add to list dialog) turns "90s nostalgic action movies" into a new Trakt
 list. **Hide watched in AI rows** (on by default; Movies / TV Shows and Settings › AI) leaves out what you've seen on Plex or
 Trakt; off, those cards say ✓ Watched. Hold OK on an episode in Continue Watching for **Catch me up (no spoilers)**.

@@ -554,7 +554,9 @@ fun HomeScreen(
         val upNext = plex.hubUpNext
         if (!full && vod && (show(HomeCategory.CONTINUE_MOVIES) || show(HomeCategory.CONTINUE_SHOWS)) && upNext.isNotEmpty()) item(key = "cont") {
             HubRow("Continue Watching & New Episodes", "from ${plex.hubContinueFrom}", upNext.size, all = upNext) {
-                items(upNext) { t -> PosterCard(t, posterW, onLongClick = { if (t in plex.hubContinue || t.item?.type == "episode") cwMenu = t }, badge = plex.upNextBadge(t)) { onTitle(t) } }
+                // 16:9 cards with the episode's own still (S·E and name under it), like a streaming app's Continue Watching.
+                items(upNext) { t -> PosterCard(t, posterW * 1.9f, onLongClick = { if (t in plex.hubContinue || t.item?.type == "episode") cwMenu = t },
+                    badge = plex.upNextBadge(t), caption = true, wide = t.item?.let { plex.landscape(it) }, forceWide = true) { onTitle(t) } }
             }
         }
         // My List (your Trakt watchlist) and your own Trakt lists.
@@ -1208,18 +1210,22 @@ internal val CardShape = RoundedCornerShape(6.dp)
 fun plainTitle(s: String): String = s.trimStart { !it.isLetterOrDigit() && it != '(' && it != '"' && it != '\'' }.ifEmpty { s }
 
 @Composable
-private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null, caption: Boolean? = null, badge: String? = null, onClick: () -> Unit) {
+private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null, caption: Boolean? = null, badge: String? = null,
+                       wide: String? = null, forceWide: Boolean = false, onClick: () -> Unit) {
     val tv = rememberIsTv()
-    // With a TMDB key and another language: the poster in that language for titles not in your library.
-    val poster by produceState(t.poster, t) {
-        if (Tmdb.configured && LangMode.storyLang != null && t.item == null && t.traktId != null)
+    // Wide (16:9) cards: the episode's still from Plex, else TMDB's backdrop for titles not on your Plex.
+    val isWide = wide != null || forceWide
+    val poster by produceState(wide ?: t.poster, t, wide) {
+        if (wide == null && isWide && Tmdb.configured && t.traktId != null)
+            Tmdb.art(t.isShow(), t.traktId.imdb, t.traktId.tmdb)?.backdrop?.let { value = it }
+        else if (Tmdb.configured && LangMode.storyLang != null && t.item == null && t.traktId != null)
             Tmdb.art(t.isShow(), t.traktId.imdb, t.traktId.tmdb)?.poster?.let { value = it }
     }
     Column(Modifier.width(width)) {
         Box(
             Modifier
                 .width(width)
-                .height(width * 1.5f)
+                .height(if (isWide) width * 0.5625f else width * 1.5f)
                 .onFocusChanged { if (it.isFocused) Spotlight.title = t }
                 // TV: a crisp white outline on the poster the remote is on (no zoom); phones keep the gentle lift.
                 .focusRing(CardShape, if (tv) 1f else 1.08f)

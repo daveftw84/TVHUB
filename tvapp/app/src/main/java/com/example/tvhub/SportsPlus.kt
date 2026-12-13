@@ -434,3 +434,23 @@ fun CombatRow(live: LiveViewModel, onWatch: (Channel) -> Unit) {
         }
     }
 }
+
+
+/**
+ * The home team's stadium or arena photo for the big game cards: TheSportsDB's stadium picture (then the team's fanart),
+ * else the venue photo in ESPN's game summary. Saved on the device per home team (misses retried after a week).
+ */
+object StadiumArt {
+    fun get(m: Espn.Match): String? {
+        val home = m.home?.name?.takeIf { it.isNotBlank() } ?: return null
+        val key = "stadium:" + home.lowercase()
+        MetaDb.peek(key)?.let { (v, at) -> if (v.isNotEmpty() || System.currentTimeMillis() - at < 7 * 86_400_000L) return v.ifEmpty { null } }
+        val sdb = if (SportsDb.on) runCatching { SportsDb.searchTeam(home) }.getOrNull() else null
+        val url = sdb?.stadium ?: sdb?.fanart ?: runCatching {
+            if (m.path.isEmpty()) null else JSONObject(Net.cachedText("https://site.api.espn.com/apis/site/v2/sports/${m.path}/summary?event=${m.id}", 3_600_000L, "ESPN"))
+                .optJSONObject("gameInfo")?.optJSONObject("venue")?.optJSONArray("images")?.optJSONObject(0)?.optString("href")?.ifEmpty { null }
+        }.getOrNull()
+        MetaDb.put(key, url.orEmpty())
+        return url
+    }
+}

@@ -120,7 +120,8 @@ object SportsDb {
     data class Moment(val minute: String, val kind: String, val detail: String, val player: String, val assist: String, val home: Boolean)
     data class Stat(val name: String, val home: String, val away: String)
     data class Player(val name: String, val position: String, val number: String, val home: Boolean, val sub: Boolean)
-    data class Team(val id: String, val name: String, val badge: String?, val league: String, val sport: String)
+    data class Team(val id: String, val name: String, val badge: String?, val league: String, val sport: String,
+                    val stadium: String? = null, val fanart: String? = null)
 
     private fun event(e: JSONObject): Event? {
         val title = e.s("strEvent").ifEmpty { return null }
@@ -176,11 +177,16 @@ object SportsDb {
         val n = name.trim().lowercase().ifEmpty { return null }
         if (teamIds.containsKey(n)) return teamIds[n]
         val t = list("/search/team/${seg(name)}", "search", 24 * 3_600_000L).firstOrNull()?.let { e ->
-            Team(e.s("idTeam"), e.s("strTeam"), img(e.s("strBadge"), "small"), e.s("strLeague"), e.s("strSport"))
+            Team(e.s("idTeam"), e.s("strTeam"), img(e.s("strBadge"), "small"), e.s("strLeague"), e.s("strSport"),
+                e.s("strStadiumThumb").ifEmpty { null }, e.s("strFanart1").ifEmpty { null })
         }?.takeIf { it.id.isNotEmpty() }
         teamIds[n] = t
         return t
     }
+
+    /** The broadcasters TheSportsDB lists for one event ("ESPN", "Sky Sports Main Event"), cached 6 hours. */
+    fun eventTv(id: String): List<String> = list("/lookup/event_tv/$id", "lookup", 6 * 3_600_000L)
+        .mapNotNull { it.s("strChannel").ifEmpty { null } }.distinct()
 
     /** Events by name (fight cards, wrestling shows): poster, backdrop (fanart, thumb or banner) and description. */
     fun searchEvents(name: String): List<Triple<String?, String?, String>> =
