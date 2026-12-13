@@ -399,6 +399,10 @@ private fun NowPlayingBar(vm: LiveViewModel) {
 
             CastButton({ CastRequest("channel", url = cur.url, title = cur.name, channelKey = cur.key) })
             OutlinedButton(onClick = { Party.watchTogether(ctx) { if (vm.current?.url != cur.url) vm.play(cur) } }, modifier = Modifier.focusRing(ButtonShape)) { Text("🎉 Watch party") }
+            if (vm.gameTitle != null || EventName.event(cur.name) != null) {
+                var lbl by remember { mutableStateOf(SportsCenter.switchLabel()) }
+                OutlinedButton(onClick = { SportsCenter.cycleSwitchMode(); lbl = SportsCenter.switchLabel() }, modifier = Modifier.focusRing(ButtonShape)) { Text("🔁 $lbl") }
+            }
             if (EventName.event(cur.name) != null) {
                 var info by remember { mutableStateOf(false) }
                 OutlinedButton(onClick = { info = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("🏟 Event info") }

@@ -644,6 +644,7 @@ private fun AppContent() {
                     val feeds = knownChannels(vm, m)
                     if (feeds.isNotEmpty()) { vm.watchGame(m.title, feeds); phonePlayer = true; tab = Tab.LIVE } else tab = Tab.SPORTS
                 }
+                Alerts.openSports = { tab = Tab.SPORTS }
             }
             // Sports: auto-switch away from a halftime or a blowout, and check big games' feeds before kickoff.
             androidx.compose.runtime.LaunchedEffect(Unit) {

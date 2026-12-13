@@ -115,33 +115,96 @@ object SportsCenter {
 
     // --- Auto-switch ("whip-around") ---
 
-    /** Settings > Sports, and the game's sheet: when your game is at halftime or a blowout, switch to a game that's heating up. */
+    /** Old on/off switch (kept so "on" carries over as Auto-switch). */
     const val AUTOPILOT = "sports_autopilot"
+    /** Settings › Sports and the player menu: "off", "ask" (default) or "auto". */
+    const val SWITCH = "sports_switch_mode"
+    /** Settings › Playback › Background motion: the slow zoom on game cards. */
+    const val MOTION = "background_motion"
+    fun switchMode(): String = Opt.str(SWITCH, if (Opt.bool(AUTOPILOT, false)) "auto" else "ask")
+    fun cycleSwitchMode(): String {
+        val next = when (switchMode()) { "off" -> "ask"; "ask" -> "auto"; else -> "off" }
+        Opt.set(SWITCH, next); return next
+    }
+    fun switchLabel(): String = Ui.tr(when (switchMode()) { "off" -> "Game switching: off"; "auto" -> "Game switching: automatic"; else -> "Game switching: ask first" })
+
     @Volatile private var lastSwitch = 0L
+    /** True while a Live TV channel plays, so score pop-ups don't repeat the kickoff banner. */
+    @Volatile var watchingLive = false
+    /** Each game's last seen state ("pre", "in", "inh" at halftime, "post"), to catch kickoffs and final whistles. */
+    private val seen = HashMap<String, String>()
 
     /**
-     * Run every 45 s while a game plays: if it's at halftime or below 25, and another game with your playlist's channels is
-     * at 75 or more and at least 30 higher, a 5-second notice says where it's going ("OK to stay") and then switches.
+     * Runs every 45 s. While a Live TV channel plays (unless game switching is off):
+     *  1. Kickoff: one of your teams' games goes live → a 10 s banner, OK switches to it.
+     *  2. Halftime or a blowout (below 25) while another game is at 75+ and 30 higher → Auto: 5 s countdown, OK to stay;
+     *     Ask: a 10 s banner, OK switches.
+     *  3. Final whistle on the game you're watching → the best live game with your channels (Auto: switches after 10 s
+     *     unless OK; Ask: OK switches), or its highlights, or Sports when nothing else is live.
+     * The game you're watching is the one opened from Sports, else the one an event channel's name matches.
      */
     suspend fun autopilot(live: LiveViewModel, favs: List<String>) {
-        if (!Opt.bool(AUTOPILOT, false) || System.currentTimeMillis() - lastSwitch < 4 * 60_000L) return
-        val title = live.gameTitle ?: return
-        if (!live.player.isPlaying) return
+        val mode = switchMode()
+        val ch = live.current
+        val playing = live.player.isPlaying && ch != null
+        watchingLive = playing && mode != "off"
         val games = withContext(Dispatchers.IO) { runCatching { Espn.todayCached() }.getOrNull() }?.values?.flatten()?.flatMap { it.second }
-            ?.filter { it.live }?.distinctBy { it.id } ?: return
-        val cur = games.firstOrNull { it.title == title } ?: return
+            ?.distinctBy { it.id } ?: return
+        val prev = HashMap(seen)
+        games.forEach { seen[it.id] = it.state + if (it.halftime) "h" else "" }
+        if (mode == "off" || !playing || ch == null) return
+        val cur = live.gameTitle?.let { t -> games.firstOrNull { it.title == t } }
+            ?: withContext(Dispatchers.IO) { runCatching { EventEpg.gameOn(ch) }.getOrNull() }?.let { g -> games.firstOrNull { it.id == g.id } }
+        fun feedsOf(g: Espn.Match) = rankFeeds(knownChannels(live, g))
+        fun best(except: String?): Triple<Espn.Match, Int, List<Channel>>? = games.filter { it.live && it.id != except }
+            .map { it to excitement(it, favs) }.sortedByDescending { it.second }.take(6)
+            .firstNotNullOfOrNull { (g, sc) -> feedsOf(g).takeIf { it.isNotEmpty() }?.let { Triple(g, sc, it) } }
+        fun name(g: Espn.Match) = listOfNotNull(g.away?.nick?.ifEmpty { null } ?: g.away?.name, g.home?.nick?.ifEmpty { null } ?: g.home?.name)
+            .joinToString(" vs ").ifEmpty { g.title }
+
+        // 1. Kickoff of one of your teams' games (not the one on screen).
+        for (g in games) {
+            if (prev[g.id]?.startsWith("pre") != true || !g.live || g.id == cur?.id || !isFavorite(g, favs)) continue
+            val feeds = feedsOf(g)
+            if (feeds.isEmpty()) continue
+            Alerts.post("🔴", Ui.tr("{0} just started").replace("{0}", name(g)), Ui.tr("Press OK to switch"), seconds = 10) { live.watchGame(g.title, feeds) }
+        }
+
+        // 3. Final whistle on the game you're watching.
+        if (cur != null && prev[cur.id]?.startsWith("in") == true && cur.ended) {
+            val b = best(cur.id)
+            if (b != null) {
+                val (g, _, feeds) = b
+                if (mode == "auto") {
+                    var stay = false
+                    Alerts.post("🏁", Ui.tr("Final · switching to {0} in 10 s").replace("{0}", name(g)), Ui.tr("Press OK to stay"), seconds = 10) { stay = true }
+                    delay(10_500)
+                    if (!stay && live.current?.key == ch.key) { lastSwitch = System.currentTimeMillis(); live.watchGame(g.title, feeds) }
+                } else Alerts.post("🏁", Ui.tr("Final · {0}").replace("{0}", name(cur)), "▶ " + Ui.tr("Press OK to switch to {0}").replace("{0}", name(g)), seconds = 10) {
+                    live.watchGame(g.title, feeds)
+                }
+            } else {
+                val clip = withContext(Dispatchers.IO) { runCatching { highlights(cur) }.getOrNull() }
+                if (clip != null) Alerts.post("🏁", Ui.tr("Final · {0}").replace("{0}", name(cur)), "🎬 " + Ui.tr("No other games are live. Press OK for highlights"), seconds = 10) { TubeClips.open = clip }
+                else Alerts.post("🏁", Ui.tr("Final · {0}").replace("{0}", name(cur)), Ui.tr("No other games are live. Press OK for Sports"), seconds = 10) { Alerts.openSports?.invoke() }
+            }
+            return
+        }
+
+        // 2. Halftime or a blowout, while another game is heating up.
+        if (cur == null || !cur.live || System.currentTimeMillis() - lastSwitch < 4 * 60_000L) return
         val now = excitement(cur, favs)
         if (!cur.halftime && now >= 25) return
-        val (best, score) = games.filter { it.id != cur.id }.map { it to excitement(it, favs) }.maxByOrNull { it.second } ?: return
+        val (g, score, feeds) = best(cur.id) ?: return
         if (score < 75 || score - now < 30) return
-        val feeds = rankFeeds(knownChannels(live, best))
-        if (feeds.isEmpty()) return
-        var stay = false
         lastSwitch = System.currentTimeMillis()
-        Alerts.post("🔁", Ui.tr("Switching to {0} in 5 s").replace("{0}", best.title),
-            Ui.tr(if (cur.halftime) "Your game is at halftime. Press OK to stay." else "Your game is one-sided. Press OK to stay."), seconds = 6) { stay = true }
-        delay(5_500)
-        if (!stay && live.gameTitle == title) live.watchGame(best.title, feeds)
+        val why = Ui.tr(if (cur.halftime) "Your game is at halftime." else "Your game is one-sided.")
+        if (mode == "auto") {
+            var stay = false
+            Alerts.post("🔁", Ui.tr("Switching to {0} in 5 s").replace("{0}", name(g)), why + " " + Ui.tr("Press OK to stay."), seconds = 6) { stay = true }
+            delay(5_500)
+            if (!stay && live.current?.key == ch.key) live.watchGame(g.title, feeds)
+        } else Alerts.post("🔁", Ui.tr("{0} is heating up").replace("{0}", name(g)), why + " " + Ui.tr("Press OK to switch."), seconds = 10) { live.watchGame(g.title, feeds) }
     }
 
     // --- Feed check before kickoff ---

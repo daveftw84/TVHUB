@@ -429,7 +429,8 @@ private fun SportsSection(live: LiveViewModel) {
         SettingsDivider()
         SwitchRow("Close-game alerts", SportsCenter.CLOSE_ALERTS, true, "A game in its last minutes within a score, or in overtime: OK jumps to it")
         SettingsDivider()
-        SwitchRow("Auto-switch to the best game", SportsCenter.AUTOPILOT, false, "While you watch a game: at halftime or in a blowout, TV Hub moves to a game that's heating up (5 seconds' notice, OK to stay)")
+        ChoiceRow("Game switching", SportsCenter.SWITCH, SportsCenter.switchMode(), listOf("off" to "Off", "ask" to "Ask before switching", "auto" to "Auto-switch"),
+            "While a channel plays: your team's game starting, halftime or a blowout while another game heats up, and the final whistle. Ask shows a banner (OK switches); Auto switches after a short countdown (OK stays)")
     }
     Spacer(Modifier.height(8.dp))
     Text("Sports", style = MaterialTheme.typography.titleMedium)

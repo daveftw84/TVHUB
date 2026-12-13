@@ -342,11 +342,16 @@
  },
  {
   "section": "Acknowledgements",
-  "title": "Auto-switch to the best game",
-  "kind": "switch",
-  "key": "sports_autopilot",
-  "default": "false",
-  "subtitle": "While you watch a game: at halftime or in a blowout, TV Hub moves to a game that's heating up (5 seconds' notice, OK to stay)"
+  "title": "Game switching",
+  "kind": "choice",
+  "key": "sports_switch_mode",
+  "default": "SportsCenter.switchMode()",
+  "choices": {
+   "off": "Off",
+   "ask": "Ask before switching",
+   "auto": "Auto-switch"
+  },
+  "note": "While a channel plays: your team's game starting, halftime or a blowout while another game heats up, and the final whistle. Ask shows a banner (OK switches); Auto switches after a short countdown (OK stays)"
  },
  {
   "section": "App",
@@ -615,6 +620,14 @@
   "key": "preview_sound",
   "default": "false",
   "subtitle": "Previews start muted unless this is on"
+ },
+ {
+  "section": "Player Behavior",
+  "title": "Background motion",
+  "kind": "switch",
+  "key": "background_motion",
+  "default": "true",
+  "subtitle": "A slow zoom on game cards' stadium photos while they're selected. Off keeps cards still"
  },
  {
   "section": "Player Behavior",

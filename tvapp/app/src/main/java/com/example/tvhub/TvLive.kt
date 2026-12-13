@@ -129,7 +129,7 @@ private fun InfoBanner(vm: LiveViewModel, ch: Channel, number: Int) {
         audio?.channelCount?.takeIf { it > 0 }?.let { if (it >= 6) "5.1" else if (it == 2) "STEREO" else "MONO" },
         "CATCH-UP".takeIf { ch.archiveDays > 0 && vm.catchupOf == null },
         Ui.tr("⏩ = +15 MIN").takeIf { vm.catchupOf != null },            // replays: fast-forward skips halftime
-        Ui.tr("🔁 AUTO-SWITCH").takeIf { vm.gameTitle != null && Opt.bool(SportsCenter.AUTOPILOT, false) },
+        Ui.tr("🔁 AUTO-SWITCH").takeIf { vm.gameTitle != null && SportsCenter.switchMode() == "auto" },
     )
     Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000), Color(0xF2000000))))
         .padding(start = 40.dp, end = 40.dp, top = 60.dp, bottom = 28.dp)) {

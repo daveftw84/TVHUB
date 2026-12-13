@@ -484,6 +484,8 @@ fun PlayerBehaviorSettings() {
         SettingsDivider()
         SwitchRow("Preview sound", Binge.PREVIEW_SOUND, false, "Previews start muted unless this is on")
         SettingsDivider()
+        SwitchRow("Background motion", SportsCenter.MOTION, true, "A slow zoom on game cards' stadium photos while they're selected. Off keeps cards still")
+        SettingsDivider()
         SwitchRow("Prefer 4K versions", DeviceCaps.PREFER_4K, true, "Plex titles with several versions play the best one this TV handles without transcoding: " + DeviceCaps.summary())
         SettingsDivider()
         SwitchRow("Force HLS format", Opt.FORCE_HLS, false, "Xtream Codes: use HLS (.m3u8) streams when possible (reload channels)")

@@ -268,9 +268,13 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
 - Excitement score (0–100, live games): closeness per sport, late game, overtime, leverage (red zone, bases loaded,
   full count, power play), an underdog leading in the second half, +25 for the user's teams; halftime caps it at 15.
   The Live & Marquee row sorts by it; 50+ shows 🔥 and the number, 75+ "🔥 Don't miss".
-- Auto-switch (Settings > Sports > Auto-switch to the best game, or 🔁 on a live game's page): checked every 45 s while
-  a game plays. If it's at halftime or below 25 and another live game on the user's channels is 75+ and 30 higher,
-  a 5-second notice appears (OK stays), then it switches. At most once every 4 minutes. The banner shows 🔁 AUTO-SWITCH.
+- Game switching (Settings > Sports > Game switching, 🔁 on a live game's page, or the player's options): Off, Ask
+  before switching (default) or Auto-switch. Checked every 45 s while a Live TV channel plays. Kickoff of one of the
+  user's teams' games: a 10 s banner, OK switches. Halftime or below 25 while another live game on their channels is
+  75+ and 30 higher: Ask shows a 10 s banner (OK switches), Auto a 5 s countdown (OK stays); at most once every 4
+  minutes. Final whistle on the game being watched: switch to the best live game (Auto after 10 s unless OK), or
+  highlights, or Sports when nothing else is live. The banner shows 🔁 AUTO-SWITCH in Auto mode.
+- Game cards with a stadium photo slowly zoom and pan while selected; Settings > Playback > Background motion turns it off.
 - Marquee cards show the latest play and situation and a win-chance bar (hidden when scores are hidden). A game's
   page shows the betting line and leaders; finished games have 🎬 Watch highlights (YouTube, 3–25 minutes, both teams
   in the title). League headers have 📊 Standings.

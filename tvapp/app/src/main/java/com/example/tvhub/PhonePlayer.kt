@@ -461,6 +461,10 @@ private fun PlayerMenu(vm: LiveViewModel, resize: Int, onResize: () -> Unit, onC
             Item("CC", "Subtitles on/off") { toggleSubtitles(vm) }
             if (vm.catchupOf != null) Item("⏩", Ui.tr("Skip 15 minutes (halftime)")) { vm.skipAhead(15); onClose() }
             Item("▣", if (vm.miniPlayer) "Mini player: on" else "Mini player: off") { vm.toggleMiniPlayer() }
+            if (vm.gameTitle != null || vm.current?.let { EventName.event(it.name) } != null) {
+                var lbl by remember { mutableStateOf(SportsCenter.switchLabel()) }
+                Item("🔁", lbl) { SportsCenter.cycleSwitchMode(); lbl = SportsCenter.switchLabel() }
+            }
             if (cur != null) {
                 Item("↗", "Play in another app") {
                     onClose()

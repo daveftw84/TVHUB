@@ -57,6 +57,8 @@ object Alerts {
 
     /** Set by the app: jump to a game (its channels, or the Sports tab). */
     var jumpToGame: ((Espn.Match) -> Unit)? = null
+    /** Set by the app: open the Sports tab. */
+    var openSports: (() -> Unit)? = null
 
     // --- Scores of your favorite teams (Settings › Sports favorites) ---
     private var started = false
@@ -100,6 +102,8 @@ object Alerts {
             val now = "${m.away?.score ?: "-"}-${m.home?.score ?: "-"}|${m.state}"
             val was = lastScore.put(m.id, now)
             if (was == null || was == now) continue       // first look just remembers the score
+            // Watching Live TV with game switching on: the kickoff banner already says it started.
+            if (was.endsWith("|pre") && SportsCenter.watchingLive) continue
             val line = "${m.away?.short?.ifEmpty { null } ?: m.away?.name} ${m.away?.score ?: ""}  –  ${m.home?.short?.ifEmpty { null } ?: m.home?.name} ${m.home?.score ?: ""}"
             val title = when { m.ended -> "Final"; was.endsWith("|pre") -> "Started"; else -> "Score" } + " · " + m.league
             post(if (m.ended) "🏁" else "🏆", title, "$line\n${m.status}", seconds = 8)

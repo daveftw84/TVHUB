@@ -386,6 +386,12 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**4.85.** Game switching has three modes (Off, Ask before switching — the default, Auto-switch) in Settings › Sports,
+a game's page and the player's options. While a channel plays: a 10-second banner when one of your teams' games kicks
+off; halftime or blowout handoff to a game that's heating up; and at the final whistle, the best live game with your
+channels, else highlights, else Sports. Game cards with a stadium photo slowly zoom and pan while selected (GPU-only);
+Settings › Playback › Background motion turns it off.
+
 **4.84.** Continue Watching & New Episodes on Home uses 16:9 cards with each episode's still (from Plex; TMDB backdrop
 for titles not on your Plex). Big game cards show the home team's stadium or arena photo (TheSportsDB stadium picture or
 team fanart, else ESPN's venue photo; saved per team) under a 42% tint in both team colours and a dark scrim, falling back

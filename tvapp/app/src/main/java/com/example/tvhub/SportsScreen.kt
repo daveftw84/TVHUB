@@ -19,6 +19,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -260,8 +263,9 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                 val marquee = SportsCenter.marquee(vm.overview.values.flatten().flatMap { it.second }, favs).take(10)
                 if (marquee.isNotEmpty()) item(key = "marquee") {
                     MarqueeRow(marquee) { m ->
-                        Box(Modifier.focusRing(RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { sheet = m }) {
-                            MatchHero(m, null)
+                        var f by remember { mutableStateOf(false) }
+                        Box(Modifier.onFocusChanged { f = it.hasFocus }.focusRing(RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { sheet = m }) {
+                            MatchHero(m, null, f)
                             // How exciting it is right now (close score, late, big moment, your team).
                             val hot = SportsCenter.excitement(m, favs)
                             if (hot >= 50) Text(if (hot >= 75) "🔥 " + Ui.tr("Don't miss") else "🔥 $hot", color = Color.White, fontWeight = FontWeight.Bold,
@@ -289,7 +293,8 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                         Text("✨ " + sh.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
                             items(sh.games, key = { sh.title + it.id }) { m ->
-                                Box(Modifier.width(320.dp).focusRing(RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { sheet = m }) { MatchHero(m, null) }
+                                var f by remember { mutableStateOf(false) }
+                                Box(Modifier.width(320.dp).onFocusChanged { f = it.hasFocus }.focusRing(RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { sheet = m }) { MatchHero(m, null, f) }
                             }
                         }
                     }
@@ -430,7 +435,7 @@ private fun teamBrush(m: Espn.Match, alpha: Float): androidx.compose.ui.graphics
 
 /** Big matchup art: both logos on their team colours, score or start time, venue. */
 @Composable
-private fun MatchHero(m: Espn.Match, odds: Kalshi.Odds?) {
+private fun MatchHero(m: Espn.Match, odds: Kalshi.Odds?, focused: Boolean = false) {
     val fmt = remember { SimpleDateFormat("EEE h:mm a", Locale.getDefault()) }
     // 1. the home stadium's photo; 2. a diagonal tint in both team colours; 3. a dark scrim so logos and score stay crisp.
     // Without a photo: the team-colour gradient alone, as before.
@@ -438,7 +443,7 @@ private fun MatchHero(m: Espn.Match, odds: Kalshi.Odds?) {
     Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(16.dp)).background(teamBrush(m, 0.85f).let { b ->
         if (m.away?.color == null) androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF263238), Color(0xFF37474F))) else b })) {
         stadium?.let { url ->
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            KenBurns(focused) { AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             val a = teamColor(m.away?.color) ?: Color(0xFF263238); val h = teamColor(m.home?.color) ?: Color(0xFF37474F)
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(a.copy(alpha = 0.42f), h.copy(alpha = 0.42f)))))
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.58f)))))
@@ -593,10 +598,8 @@ private fun MatchSheet(m: Espn.Match, vm: SportsViewModel, live: LiveViewModel, 
                         }
                     }
                     if (m.live) {
-                        var auto by remember { mutableStateOf(Opt.bool(SportsCenter.AUTOPILOT, false)) }
-                        SheetItem("🔁", Ui.tr(if (auto) "Auto-switch to the best game: on" else "Auto-switch to the best game: off")) {
-                            auto = !auto; Opt.set(SportsCenter.AUTOPILOT, auto)
-                        }
+                        var lbl by remember { mutableStateOf(SportsCenter.switchLabel()) }
+                        SheetItem("🔁", lbl) { SportsCenter.cycleSwitchMode(); lbl = SportsCenter.switchLabel() }
                     }
                     m.away?.let { SheetItem("🔍", "Search \"${it.name}\"") { onClose(); onSearch(it.name) } }
                     m.home?.let { SheetItem("🔍", "Search \"${it.name}\"") { onClose(); onSearch(it.name) } }
@@ -810,4 +813,26 @@ fun HubSheet(onDismissRequest: () -> Unit, scroll: Boolean = false, content: @Co
         if (scroll) Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()), content = content)
         else content()
     }
+}
+
+/**
+ * A slow zoom and pan on a game card's stadium photo while the card has focus (1.0 to 1.08 and back over 12 s),
+ * easing back to still when focus leaves. Only the photo layer moves, through graphicsLayer, so it's drawn on the
+ * GPU and the card isn't rebuilt each frame. Off with Settings › Playback › Background motion. Nothing runs on cards
+ * that don't have focus.
+ */
+@Composable
+fun KenBurns(active: Boolean, content: @Composable () -> Unit) {
+    val on = active && Opt.bool(SportsCenter.MOTION, true)
+    val k by animateFloatAsState(if (on) 1f else 0f, tween(700, easing = FastOutSlowInEasing), label = "kbk")
+    if (!on && k == 0f) { Box(Modifier.fillMaxSize()) { content() }; return }
+    val t = rememberInfiniteTransition(label = "kb")
+    val spec = infiniteRepeatable<Float>(tween(12_000, easing = FastOutSlowInEasing), RepeatMode.Reverse)
+    val zoom = t.animateFloat(1f, 1.08f, spec, label = "kbz")
+    val pan = t.animateFloat(-12f, 12f, spec, label = "kbp")
+    Box(Modifier.fillMaxSize().graphicsLayer {
+        val z = 1f + (zoom.value - 1f) * k
+        scaleX = z; scaleY = z
+        translationX = pan.value * k * density
+    }) { content() }
 }
