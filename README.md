@@ -72,7 +72,7 @@ TV Hub plays from services **you** have accounts with or run yourself:
 |---|---|---|
 | IPTV provider | Live channels and their guide (Xtream Codes or M3U + XMLTV) | Settings > Manage > Playlists |
 | **Plex** (yours or shared with you) | Movies, shows, music, trailers, downloads | Sign in with a 4-letter code at plex.tv/link |
-| **Trakt** | What you watch, lists, recommendations, calendar, trending | Sign in with a code at trakt.tv/activate |
+| **Trakt** | What you watch, lists, recommendations, calendar, trending. TVHUB uses Trakt but is not endorsed or certified by Trakt. | Sign in with a code at trakt.tv/activate |
 | **Cinemeta** (Stremio's free catalog) | Popular / featured / genre catalogs, posters, runtimes | Built in, no account |
 | Stremio add-ons | Extra catalogs and direct-link streams | Paste an add-on link |
 | **MDBList** | Thousands of curated public lists | Free API key (Settings > Services) |
