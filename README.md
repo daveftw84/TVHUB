@@ -1,5 +1,9 @@
 # TV Hub
 
+**[Privacy policy](PRIVACY.md) · [Terms of service](TERMS.md)** — TV Hub uses YouTube API Services; see the
+[YouTube Terms of Service](https://www.youtube.com/t/terms) and [Google Privacy Policy](https://policies.google.com/privacy).
+
+
 **One app for everything you watch and play on a TV.** Live TV, your Plex library, YouTube, music, sports,
 retro and PC games, watch parties with friends, an AI assistant that knows all of it. It runs on Android TV,
 Google TV, Fire TV, Nvidia Shield, Android phones and tablets, Windows PCs, any web browser, Roku (as a cast

@@ -22,6 +22,17 @@ TV Hub talks directly to the services you choose to use, and only to do what you
 
 Each of those services handles data under its own privacy policy.
 
+## YouTube API Services
+TV Hub uses YouTube API Services to find trailers, reviews and sports highlights for the titles you view.
+- By using these features you agree to the YouTube Terms of Service: https://www.youtube.com/t/terms
+- Google's Privacy Policy applies to data YouTube receives: https://policies.google.com/privacy
+- TV Hub sends YouTube only search words (a title, or two team names and a date). It does not access, collect,
+  store or share YouTube account data or any personal information through the YouTube API Services.
+- Search results are kept on your device for up to 24 hours to reduce requests, then deleted automatically.
+  Clearing the app's data deletes them at once.
+- If you sign in to YouTube in TV Hub (optional, with your own Google app), you can revoke that access at any time
+  at https://myaccount.google.com/permissions. Signing out in TV Hub deletes the sign-in from your device.
+
 ## What TV Hub does not do
 - No ads, no analytics, no tracking, and no selling or sharing of your data.
 - Crash logs stay on your device unless you choose to share one.
