@@ -189,6 +189,10 @@ object SportsDb {
         .mapNotNull { it.s("strChannel").ifEmpty { null } }.distinct()
 
     /** Events by name (fight cards, wrestling shows): poster, backdrop (fanart, thumb or banner) and description. */
+    /** The newest matching event's id (for its official highlights). */
+    fun eventIdByName(name: String): String? =
+        list("/search/event/${seg(name)}", "search", 24 * 3_600_000L).firstNotNullOfOrNull { it.s("idEvent").ifEmpty { null } }
+
     fun searchEvents(name: String): List<Triple<String?, String?, String>> =
         list("/search/event/${seg(name)}", "search", 24 * 3_600_000L).map { e ->
             Triple(e.s("strPoster").ifEmpty { null }, (e.s("strFanart").ifEmpty { e.s("strThumb") }.ifEmpty { e.s("strBanner") }).ifEmpty { null },

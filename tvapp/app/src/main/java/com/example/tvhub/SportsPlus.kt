@@ -408,29 +408,35 @@ object Combat {
 @Composable
 fun CombatRow(live: LiveViewModel, onWatch: (Channel) -> Unit) {
     val now = System.currentTimeMillis()
-    val chans = remember(live.channels.size, now / 300_000L) {
-        live.channels.distinctBy { it.key }.mapNotNull { ch ->
-            val title = EventName.event(ch.name)?.takeIf { Combat.matches(it) }
-                ?: live.programmesFor(ch).firstOrNull { it.start <= now && it.end > now && Combat.matches(it.title) }?.title
-            title?.let { ch to it }
-        }.take(30)
-    }
-    if (chans.isEmpty()) return
+    // One card per fight night or show: its prelims, main card, Spanish and backup channels are pills on the card.
+    val cards = remember(live.channels.size, now / 300_000L) { runCatching { FightNight.cards(live, now) }.getOrDefault(emptyList()).take(20) }
+    if (cards.isEmpty()) return
+    var pick by remember { mutableStateOf<FightNight.Card?>(null) }
     Column {
         Text(Ui.tr("Combat Sports & Wrestling"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
-            items(chans, key = { it.first.key }) { (ch, title) ->
-                val art = Combat.cachedArt(title)
+            items(cards, key = { it.key }) { c ->
+                val art = Combat.cachedArt(c.title)
                 Box(Modifier.width(260.dp).aspectRatio(16f / 9f).focusRing(RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
-                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF4A148C), Color(0xFFB71C1C)))).clickable { onWatch(ch) }) {
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF4A148C), Color(0xFFB71C1C))))
+                    .clickable { if (c.feeds.size == 1) onWatch(c.feeds[0].ch) else pick = c }) {
                     (art?.backdrop ?: art?.poster)?.let { AsyncImage(model = it, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000)))))
+                    if (c.live(now)) Text("● " + Ui.tr("LIVE"), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFD32F2F)).padding(horizontal = 6.dp, vertical = 2.dp))
                     Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
-                        Text(Combat.clean(title), color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(live.nameOf(ch), color = Color(0xFFCFD8DC), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(c.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(if (c.feeds.size > 1) Ui.tr("{0} feeds").replace("{0}", c.feeds.size.toString()) + " · " + c.feeds.take(3).joinToString(" · ") { it.label }
+                            else live.nameOf(c.feeds[0].ch), color = Color(0xFFCFD8DC), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
+        }
+    }
+    pick?.let { c ->
+        HubSheet({ pick = null }) {
+            Text(c.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp))
+            c.feeds.forEach { f -> SheetItem("▶", f.label + " · " + live.nameOf(f.ch)) { pick = null; onWatch(f.ch) } }
         }
     }
 }

@@ -257,8 +257,21 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.surfaceVariant))
         val shown = (if (vm.liveMode) vm.liveNow else vm.leagues).filter { it.first.name !in vm.hidden }
+        val fightTop = remember(live.channels.size, System.currentTimeMillis() / 300_000L) {
+            runCatching { FightNight.cards(live).firstOrNull { it.live() || (!it.ended() && (it.start ?: Long.MAX_VALUE) - System.currentTimeMillis() < 3 * 3_600_000L) } }.getOrNull()
+        }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // Live & Marquee: today's live games, your teams first, then close ones.
+            if (vm.dayOffset == 0) {
+                val todayGames = vm.overview.values.flatten().flatMap { it.second }
+                // The top spot: a championship tentpole today, else a live fight night when none of your teams is playing.
+                val tent = Tentpole.today(todayGames)
+                if (tent != null) item(key = "tentpole") { TentpoleHero(tent, live, onWatch) }
+                else if (todayGames.none { it.live && SportsCenter.isFavorite(it, favs) }) {
+                    val fight = fightTop
+                    if (fight != null) item(key = "fighthero") { FightHero(fight, onWatch, onHighlights) }
+                }
+            }
             if (vm.dayOffset == 0) {
                 val marquee = SportsCenter.marquee(vm.overview.values.flatten().flatMap { it.second }, favs).take(10)
                 if (marquee.isNotEmpty()) item(key = "marquee") {
@@ -435,7 +448,7 @@ private fun teamBrush(m: Espn.Match, alpha: Float): androidx.compose.ui.graphics
 
 /** Big matchup art: both logos on their team colours, score or start time, venue. */
 @Composable
-private fun MatchHero(m: Espn.Match, odds: Kalshi.Odds?, focused: Boolean = false) {
+internal fun MatchHero(m: Espn.Match, odds: Kalshi.Odds?, focused: Boolean = false) {
     val fmt = remember { SimpleDateFormat("EEE h:mm a", Locale.getDefault()) }
     // 1. the home stadium's photo; 2. a diagonal tint in both team colours; 3. a dark scrim so logos and score stay crisp.
     // Without a photo: the team-colour gradient alone, as before.

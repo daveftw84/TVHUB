@@ -193,6 +193,7 @@ object SportsCenter {
 
         // 2. Halftime or a blowout, while another game is heating up.
         if (cur == null || !cur.live || System.currentTimeMillis() - lastSwitch < 4 * 60_000L) return
+        if (Tentpole.of(cur)) return          // never switch away from a championship (halftime is the show)
         val now = excitement(cur, favs)
         if (!cur.halftime && now >= 25) return
         val (g, score, feeds) = best(cur.id) ?: return
@@ -238,7 +239,7 @@ object SportsCenter {
         val now = System.currentTimeMillis()
         val soon = withContext(Dispatchers.IO) { runCatching { Espn.todayCached() }.getOrNull() }?.values?.flatten()?.flatMap { it.second }
             ?.filter { it.state == "pre" && it.start - now in 0..10 * 60_000L }?.distinctBy { it.id }
-            ?.sortedBy { if (isFavorite(it, favs)) 0 else 1 }?.take(4) ?: return
+            ?.sortedBy { if (Tentpole.of(it)) 0 else if (isFavorite(it, favs)) 1 else 2 }?.take(4) ?: return
         for (m in soon) for (ch in rankFeeds(knownChannels(live, m)).take(2)) {
             if (health[ch.url]?.let { now - it.at < 20 * 60_000L } == true) continue
             if (withContext(Dispatchers.Main) { RingDoor.anyPlaying() }) return

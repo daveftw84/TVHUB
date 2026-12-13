@@ -369,6 +369,8 @@ fun HomeScreen(
         // Phones: a big poster at the top with My List, Play and Info (what you were watching, else what's trending).
         val billboard = if (tv) null else (plex.hubContinue + plex.hubTrending + plex.hubDynamic.flatMap { it.second } +
             plex.hubTrendingMovies + plex.hubTrendingShows).firstOrNull { it.poster != null }
+        // A championship (Super Bowl, Finals, World Cup final) live or later today takes the top spot.
+        if (!Profiles.kids && live.channels.isNotEmpty()) item(key = "tentpole") { TentpoleSpot(live, onWatchChannel) }
         if (billboard != null && vod) item(key = "billboard") {
             PhoneBillboard(billboard, plex,
                 onPlay = { t -> resolve(t, true) },

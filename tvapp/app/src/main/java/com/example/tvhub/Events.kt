@@ -149,7 +149,7 @@ object EventEpg {
         val m = hit?.second
         // Not an ESPN game (boxing, wrestling, MMA cards, motorsport): AI's reading of the name, asked in the background.
         val ai = if (m == null) EventAi.cached(event).also { if (it == null) EventAi.ask(event) } else null
-        val combat = m == null && Combat.matches(event)
+        val combat = m == null && FightNight.marquee(event)
         val art = if (combat) Combat.cachedArt(ai?.title ?: event) else null
         val start = m?.start ?: startOf(event) ?: ai?.start
         val list = if (start == null) {
@@ -171,7 +171,7 @@ object EventEpg {
             val title = m?.title ?: ai?.title ?: event
             listOf(
                 Programme(id, "Up next: $title", "Starts at the time in the channel's name.", start - 12 * HOUR, start, icon = icon, categories = listOf("Sports")),
-                Programme(id, title, desc, start, end, icon = icon, categories = listOf("Sports")),
+                Programme(id, if (combat) FightNight.mask(title) else title, if (combat) FightNight.mask(desc) else desc, start, end, icon = icon, categories = listOf("Sports")),
                 Programme(id, "Event over", "This channel usually shows the next event later.", end, end + 12 * HOUR),
             )
         }
@@ -201,7 +201,9 @@ object EventEpg {
      * What's happening now in the event (blocking): ESPN's play-by-play for games it covers, and Claude with web search
      * for everything (fights, PPV, races): a few short lines like "Round 5: Tyson knocks out Paul".
      */
-    fun liveUpdates(event: String): String {
+    fun liveUpdates(event: String): String = liveUpdatesRaw(event).let { if (FightNight.marquee(event)) FightNight.mask(it) else it }
+
+    private fun liveUpdatesRaw(event: String): String {
         // Straight from live data, no AI web search: ESPN's play-by-play, Kalshi odds, then TheSportsDB's live score and timeline.
         val hit = matchFor(event)
         val m = hit?.second

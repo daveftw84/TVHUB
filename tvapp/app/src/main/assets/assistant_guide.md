@@ -274,6 +274,13 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   75+ and 30 higher: Ask shows a 10 s banner (OK switches), Auto a 5 s countdown (OK stays); at most once every 4
   minutes. Final whistle on the game being watched: switch to the best live game (Auto after 10 s unless OK), or
   highlights, or Sports when nothing else is live. The banner shows 🔁 AUTO-SWITCH in Auto mode.
+- Fight nights (UFC, boxing, WWE, AEW, PFL): one card per night in Combat Sports & Wrestling, its feeds (prelims, main
+  card, Español, 4K, backup) as pills. A live one, or one within 3 hours, is the big card at the top of Sports when
+  none of the user's teams is playing: card start, estimated main event (about 2 h into the main card), 🔔 Alert
+  before main event. KO/TKO/submission/decision text is hidden in spoiler-free mode; after it ends, 🎬 Watch highlights.
+- Championships (Super Bowl, Finals, World Series, Stanley Cup Final, Champions League/World Cup final): live or later
+  today, a big card at the top of Sports and Home with ▶ Watch live, 👥 Watch party and a pill per broadcast (✓ =
+  checked). Game switching never moves away from one (halftime shows 🎤 Halftime Show).
 - Game cards with a stadium photo slowly zoom and pan while selected; Settings > Playback > Background motion turns it off.
 - Marquee cards show the latest play and situation and a win-chance bar (hidden when scores are hidden). A game's
   page shows the betting line and leaders; finished games have 🎬 Watch highlights (YouTube, 3–25 minutes, both teams

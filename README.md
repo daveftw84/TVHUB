@@ -386,6 +386,16 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**4.86.** Fight nights: a provider's separate channels for one UFC, boxing, WWE, AEW or PFL card (early prelims, prelims,
+main card, Español, 4K, backup) are one card with a pill per feed; headliners (Fury, Canelo, Usyk, Paul…) count next to
+"vs" or fight words. A live fight night (or one starting within 3 hours) takes the top of Sports when none of your teams
+is playing, with the card's start, an estimated main-event time and 🔔 Alert before main event. Results (KO, TKO,
+submission, decision) are hidden when scores are; once over, 🎬 Watch highlights (TheSportsDB's clip, then YouTube).
+Championships (Super Bowl, NBA/WNBA Finals, World Series, Stanley Cup Final, Champions League and World Cup finals, MLS
+Cup, CFP title game) live or later today take the top of Sports and Home: stadium photo with the slow zoom, ▶ Watch live,
+👥 Watch party, a pill per matched broadcast (✓ checked feeds first; they're checked before kickoff first), and game
+switching never leaves one at halftime (🎤 Halftime Show).
+
 **4.85.** Game switching has three modes (Off, Ask before switching — the default, Auto-switch) in Settings › Sports,
 a game's page and the player's options. While a channel plays: a 10-second banner when one of your teams' games kicks
 off; halftime or blowout handoff to a game that's heating up; and at the final whistle, the best live game with your
