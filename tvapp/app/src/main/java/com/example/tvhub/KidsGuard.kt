@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -215,6 +216,21 @@ object KidsGuard {
     }
     fun giveMoreTime() { extraUntil = System.currentTimeMillis() + 30 * 60_000L; tick++ }
 
+    // ---------- Daily screen time ----------
+
+    /** Settings › Kid Mode: minutes of watching a day per kids profile (0 = no limit). */
+    const val DAILY = "kids_daily_minutes"
+    private fun usedKey() = "kids_used_" + (Profiles.active?.id ?: "kid") + "_" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+    fun usedToday(): Int = Opt.int(usedKey(), 0)
+    /** Called once a minute while something plays on a kids profile (Live TV, Plex, YouTube, My Channels). */
+    fun countMinute() { Opt.set(usedKey(), usedToday() + 1) }
+    fun minutesLeft(): Int? = Opt.int(DAILY, 0).takeIf { it > 0 }?.let { (it - usedToday()).coerceAtLeast(0) }
+    /** Today's allowance is used up, unless a grown-up gave more time. */
+    fun timeUp(): Boolean { tick; return Profiles.kids && System.currentTimeMillis() >= extraUntil && minutesLeft() == 0 }
+
+    /** True while the "taking a break" prompt shows (a kids channel just started something grown-up). */
+    var onBreak by mutableStateOf(false)
+
     /** Calm shows first while winding down (gentle words in the title, story or genres). */
     private val calm = Regex("(?i)\\b(bed\\s*time|sleep\\w*|good\\s*night|lullab\\w*|calm|gentle|quiet|cozy|cosy|nature|ocean|stars?|moon|story\\s*time|yoga|" +
         "mindful\\w*|relax\\w*|daniel\\s*tiger|bluey|peppa|puffin\\s*rock|sarah\\s*&\\s*duck|hey\\s*duggee|in\\s*the\\s*night\\s*garden|charlie\\s*and\\s*lola)\\b")
@@ -225,15 +241,18 @@ object KidsGuard {
     fun Run(live: LiveViewModel) {
         val ctx = LocalContext.current
         if (!Profiles.kids) return
-        LaunchedEffect(Unit) { loadTiers(ctx); while (true) { tick++; delay(60_000) } }
+        LaunchedEffect(Unit) { loadTiers(ctx); while (true) { delay(60_000); if (RingDoor.anyPlaying() && !asleep()) countMinute(); tick++ } }
+        // What's on is checked every 15 seconds, so a grown-up block is caught as it starts.
+        var check by remember { mutableIntStateOf(0) }
+        LaunchedEffect(Unit) { while (true) { delay(15_000); check++ } }
         LaunchedEffect(live.allChannels.size) { if ("live" in Kids.allowed) runCatching { sortChannels(ctx, live.allChannels) } }
-        LaunchedEffect(tick) {
+        LaunchedEffect(tick, check) {
             val cur = live.current ?: return@LaunchedEffect
             // Their own channels (made from kids' Plex titles) are always fine; a playlist channel must still pass.
             if (MyChannels.defOf(cur) != null) return@LaunchedEffect
             if (live.player.isPlaying && !Kids.isKidsChannel(cur)) {
                 live.player.pause()
-                android.widget.Toast.makeText(ctx, Ui.tr("This channel is showing grown-up shows right now. Pick another one!"), android.widget.Toast.LENGTH_LONG).show()
+                onBreak = true
             }
         }
     }
@@ -244,7 +263,8 @@ object KidsGuard {
 fun BedtimeGate() {
     if (!Profiles.kids) return
     val asleep = KidsGuard.asleep()
-    if (!asleep) return
+    val timeUp = !asleep && KidsGuard.timeUp()
+    if (!asleep && !timeUp) return
     LaunchedEffect(Unit) { while (true) { RingDoor.pauseTracked(); MusicPlayer.pause(); delay(5_000) } }
     var pin by remember { mutableStateOf("") }
     var asking by remember { mutableStateOf(false) }
@@ -255,10 +275,11 @@ fun BedtimeGate() {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0B1033), Color(0xFF1B1F5C), Color(0xFF2A2470)))),
         contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(32.dp)) {
-            Text("🌙", fontSize = 96.sp, modifier = Modifier.scale(glow.value))
-            Text(Ui.tr("Time for bed{0}!").replace("{0}", Profiles.active?.name?.let { ", $it" } ?: ""), color = Color.White,
+            Text(if (timeUp) "⏰" else "🌙", fontSize = 96.sp, modifier = Modifier.scale(glow.value))
+            Text(Ui.tr(if (timeUp) "That's all the TV for today{0}!" else "Time for bed{0}!").replace("{0}", Profiles.active?.name?.let { ", $it" } ?: ""), color = Color.White,
                 fontSize = 40.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-            Text(Ui.tr("The TV is sleeping too. See you in the morning!"), color = Color(0xCCFFFFFF), fontSize = 20.sp, textAlign = TextAlign.Center)
+            Text(Ui.tr(if (timeUp) "Time to play, read or go outside. See you tomorrow!" else "The TV is sleeping too. See you in the morning!"),
+                color = Color(0xCCFFFFFF), fontSize = 20.sp, textAlign = TextAlign.Center)
             if (!asking) {
                 Text(Ui.tr("Grown-ups: 30 more minutes"), color = Color(0x99FFFFFF), fontSize = 14.sp,
                     modifier = Modifier.padding(top = 30.dp).focusRing(RoundedCornerShape(50)).clip(RoundedCornerShape(50))
@@ -284,6 +305,13 @@ fun KidsGuardSettings() {
         SettingsDivider()
         ChoiceRow("Wake-up time", KidsGuard.WAKE, "07:00", listOf("06:00", "06:30", "07:00", "07:30", "08:00", "09:00").map { it to it })
     }
+    SettingsDivider()
+    ChoiceRow("Daily screen time", KidsGuard.DAILY + "_choice", Opt.int(KidsGuard.DAILY, 0).toString(), listOf("0" to "No limit") + listOf(30, 60, 90, 120, 180, 240).map { "$it" to "$it min" },
+        note = "Watching counts on each kids profile (Live TV, Plex, YouTube). When it's used up, a \"That's all the TV for today\" screen stays until tomorrow; the Kid Mode PIN gives 30 more minutes.") {
+        Opt.set(KidsGuard.DAILY, it.toIntOrNull() ?: 0)
+    }
+    SettingsDivider()
+    SwitchRow("Allow kid-safe YouTube search", KidsTv.TUBE_SEARCH, false, "Off: kids only see approved channels. On: search shows other videos too, with strict filters (no Shorts, no live streams, no scary or grown-up words)")
     SettingsDivider()
     var rules by remember { mutableStateOf(Opt.str(KidsGuard.RULES, "")) }
     Column(Modifier.padding(horizontal = 22.dp, vertical = 12.dp)) {

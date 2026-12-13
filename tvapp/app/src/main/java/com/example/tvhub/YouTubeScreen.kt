@@ -99,7 +99,7 @@ private fun TubeTopBar(vm: YouTubeViewModel) {
         LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (vm.screen != null) item { TubeChip("‹ Back") { vm.back() } }
             item { TubeChip("Home", vm.screen == null) { vm.goHome() } }
-            item { TubeChip("🔍 Search", vm.screen == TubeScreen.Search) { vm.openSearch() } }
+            if (!Profiles.kids || Opt.bool(KidsTv.TUBE_SEARCH, false)) item { TubeChip("🔍 Search", vm.screen == TubeScreen.Search) { vm.openSearch() } }
             item { TubeChip("Explore", vm.screen == TubeScreen.Explore) { vm.openExplore() } }
             item { TubeChip("Library", vm.screen == TubeScreen.Library) { vm.openLibrary() } }
         }

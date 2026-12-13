@@ -167,6 +167,7 @@ fun KidsHome(
             item {
                 val tiles = listOfNotNull(
                     KidTileDef("📺", "Cartoons on TV", if (chans.isNotEmpty()) "${chans.size} channels" else "", "LIVE").takeIf { "live" in Kids.allowed },
+                    KidTileDef("🗺", "What's on TV", "Pictures of every show", "KIDS:guide").takeIf { "live" in Kids.allowed },
                     KidTileDef("🍿", "Shows", if (plex.kidsShows.isNotEmpty()) "${plex.kidsShows.size} shows" else "", "LIBRARY").takeIf { "plex" in Kids.allowed },
                     KidTileDef("🎬", "Movies", if (plex.kidsMovies.isNotEmpty()) "${plex.kidsMovies.size} movies" else "", "LIBRARY").takeIf { "plex" in Kids.allowed },
                     KidTileDef("▶️", "Videos", "", "YOUTUBE").takeIf { "youtube" in Kids.allowed },
@@ -178,7 +179,11 @@ fun KidsHome(
                 LazyRow(contentPadding = PaddingValues(horizontal = pad, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     items(tiles.size) { i ->
                         val t = tiles[i]
-                        KidTile(t, KidColors[i % KidColors.size], tv) { if (t.go.startsWith("AI:")) KidsAi.open = t.go.removePrefix("AI:") else onGoTab(t.go) }
+                        KidTile(t, KidColors[i % KidColors.size], tv) { when {
+                            t.go.startsWith("AI:") -> KidsAi.open = t.go.removePrefix("AI:")
+                            t.go == "KIDS:guide" -> KidsTv.guideOpen = true
+                            t.go == "YOUTUBE" -> KidsTv.tubeOpen = true
+                            else -> onGoTab(t.go) } }
                     }
                 }
             }
@@ -212,7 +217,12 @@ fun KidsHome(
                 }
             }
             if ("live" in Kids.allowed) item {
-                KidRow(if (Kids.focus.isNotEmpty()) "📺 ${Kids.focus} on TV right now" else "📺 On TV right now", pad) {
+                KidRow(if (Kids.focus.isNotEmpty()) "📺 ${Kids.focus} on TV right now" else Ui.tr("📺 Cartoons On Now"), pad) {
+                    // Their own channel first, then the picture guide.
+                    if (favChannel != null && "plex" in Kids.allowed) item {
+                        KidPoster(null, "⭐ " + favChannel.name, tv, wide = true) { MyChannels.watchFromLive?.invoke(favChannel) }
+                    }
+                    if (chans.isNotEmpty()) item { KidPoster(null, "🗺 " + Ui.tr("See all"), tv, wide = true) { KidsTv.guideOpen = true } }
                     if (chans.isEmpty()) item { KidEmpty(when {
                         live.allChannels.isNotEmpty() -> "No kids channels found in your playlist."
                         live.loadState == "failed" -> "Couldn't load the channels. A grown-up can check Settings › Playlists."
@@ -259,12 +269,16 @@ fun KidsHome(
                 }
             }
             if ("youtube" in Kids.allowed) item {
-                KidRow("▶️ Videos", pad) {
+                KidRow(Ui.tr("▶️ YouTube Kids"), pad) {
+                    if (tube.feed.isNotEmpty()) item { KidPoster(null, "▶️ " + Ui.tr("See all"), tv, wide = true) { KidsTv.tubeOpen = true } }
                     if (tube.feed.isEmpty()) item { KidEmpty(if (Kids.activeTube.isEmpty()) "A grown-up can pick video channels in Settings > Kid Mode." else "Loading videos…") }
                     items(tube.feed.take(40)) { v -> TubeCard(v, if (tv) 260.dp else 200.dp) { onOpenTube(v) } }
                 }
             }
         }
+        if (KidsTv.guideOpen) KidsGuideScreen(live, onWatch = { KidsTv.guideOpen = false; onWatchChannel(it) }) { KidsTv.guideOpen = false }
+        if (KidsTv.tubeOpen) KidsTubeHub(tube, onOpen = { KidsTv.tubeOpen = false; onOpenTube(it) }) { KidsTv.tubeOpen = false }
+        LaunchedEffect(Unit) { if ("youtube" in Kids.allowed) KidsTv.seedDefaults() }
         hub?.let { show -> CharacterHub(show, everything, chans, live, plex, tv, onClose = { hub = null },
             onOpenPlex = { hub = null; onOpenPlex(it) }, onWatchChannel = { hub = null; onWatchChannel(it) }) }
     }

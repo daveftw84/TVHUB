@@ -386,6 +386,17 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**4.87.** Championship cards count down to kickoff (days, hours, minutes, seconds). Kids Mode: "📺 Cartoons On Now"
+starts with the kid's own channel; a picture-first "What's on TV" guide (big channel logo, the show's picture and
+title logo, a progress bar, Up Next picture; pills for All, Favorites, Cartoons, Animals & Learning, Spanish; channels
+showing something above the kid's age are hidden until a kid-rated show starts); a kids channel that switches to a
+grown-up block pauses with "This channel is taking a break — pick another cartoon!" and safe channels to pick (checked
+every 15 s). YouTube Kids hub: approved channels grouped by topic (Songs & Rhymes, Science & Animals, Stories,
+Cartoons) and by channel, a starter set (PBS KIDS, Sesame Street, Super Simple Songs, National Geographic Kids, SciShow
+Kids, Cosmic Kids Yoga, Disney Junior, Nick Jr.) added once, Shorts never shown. Settings › Kid Mode: daily screen time
+(30 min to 4 h, counted per kids profile while anything plays; a "That's all the TV for today" screen, PIN for 30 more
+minutes) and "Allow kid-safe YouTube search" (off by default; on adds strictly filtered results, no Shorts or live).
+
 **4.86.** Fight nights: a provider's separate channels for one UFC, boxing, WWE, AEW or PFL card (early prelims, prelims,
 main card, Español, 4K, backup) are one card with a pill per feed; headliners (Fury, Canelo, Usyk, Paul…) count next to
 "vs" or fight words. A live fight night (or one starting within 3 hours) takes the top of Sports when none of your teams

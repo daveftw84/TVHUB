@@ -200,6 +200,21 @@ fun TentpoleHero(m: Espn.Match, live: LiveViewModel, onWatch: (Channel) -> Unit)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF101820))) {
         Box(Modifier.onFocusChanged { focused = it.hasFocus }) {
             MatchHero(m, null, focused)
+            // Before kickoff: a countdown clock, ticking every second.
+            if (m.state == "pre" && m.start > System.currentTimeMillis()) {
+                val left by produceState(m.start - System.currentTimeMillis(), m.id) {
+                    while (value > 0) { kotlinx.coroutines.delay(1_000); value = m.start - System.currentTimeMillis() }
+                }
+                if (left > 0) {
+                    val sec = left / 1000; val d = sec / 86_400; val h = (sec % 86_400) / 3600; val mi = (sec % 3600) / 60; val se = sec % 60
+                    val clock = (if (d > 0) "${d}d " else "") + "%d:%02d:%02d".format(h, mi, se)
+                    Column(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xCC000000))
+                        .padding(horizontal = 10.dp, vertical = 4.dp), horizontalAlignment = Alignment.End) {
+                        Text(Ui.tr("Kickoff in"), color = Color(0xFFFFD54F), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text(clock, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                    }
+                }
+            }
             Text(if (m.halftime) "🎤 " + Ui.tr("Halftime Show") else "🏆 " + Ui.tr("Championship"), color = Color.Black, fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
                     .clip(RoundedCornerShape(6.dp)).background(Color(0xFFFFD54F)).padding(horizontal = 8.dp, vertical = 2.dp))

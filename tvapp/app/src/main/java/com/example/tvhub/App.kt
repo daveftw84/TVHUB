@@ -658,6 +658,7 @@ private fun AppContent() {
             }
             AlertsOverlay()
             KidsGuard.Run(vm)
+            if (KidsGuard.onBreak && Profiles.kids) KidsBreakDialog(vm) { KidsGuard.onBreak = false }
             BedtimeGate()
             WatchedElsewherePrompt(plex)
             var picking by remember { mutableStateOf(Profiles.askAtStart && !Profiles.chosen) }

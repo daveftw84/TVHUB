@@ -41,6 +41,26 @@
   "choices_from": "listOf(\"06:00\", \"06:30\", \"07:00\", \"07:30\", \"08:00\", \"09:00\").map { it to it }"
  },
  {
+  "section": "KidsGuard",
+  "title": "Daily screen time",
+  "kind": "choice",
+  "key": "kids_daily_minutes_choice",
+  "default": "Opt.int(KidsGuard.DAILY, 0).toString()",
+  "choices": {
+   "0": "No limit",
+   "$it": "$it min"
+  },
+  "note": "Watching counts on each kids profile (Live TV, Plex, YouTube). When it's used up, a \"That's all the TV for today\" screen stays until tomorrow; the Kid Mode PIN gives 30 more minutes."
+ },
+ {
+  "section": "KidsGuard",
+  "title": "Allow kid-safe YouTube search",
+  "kind": "switch",
+  "key": "kids_tube_search",
+  "default": "false",
+  "subtitle": "Off: kids only see approved channels. On: search shows other videos too, with strict filters (no Shorts, no live streams, no scary or grown-up words)"
+ },
+ {
   "section": "Language mode",
   "title": "Language mode",
   "kind": "choice",

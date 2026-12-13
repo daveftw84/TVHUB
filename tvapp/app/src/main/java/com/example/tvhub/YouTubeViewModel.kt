@@ -65,8 +65,11 @@ class YouTubeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Shorts hidden if you like; in kid mode, only videos from channels a grown-up approved. */
     private fun shown(list: List<TubeVideo>) = (if (hideShorts) list.filter { !it.isShort } else list).let { l ->
-        if (!Profiles.kids) l else l.filter { v -> Kids.activeTube.any { it.url == v.channelUrl || it.name.equals(v.channel, true) } }
+        if (!Profiles.kids) l else l.filter { v -> !v.isShort && Kids.activeTube.any { it.url == v.channelUrl || it.name.equals(v.channel, true) } }
     }
+    /** Search on a kids profile: approved channels' videos, plus (only when a grown-up allowed kid-safe search) other videos that pass the strict filters. */
+    private fun shownSearch(list: List<TubeVideo>) = if (!Profiles.kids) shown(list)
+        else shown(list) + if (Opt.bool(KidsTv.TUBE_SEARCH, false)) list.filter { KidsTv.searchOk(it) && shown(listOf(it)).isEmpty() } else emptyList()
 
     // --- Subscriptions, history, watch later (saved on this device, like NewPipe) ---
 
@@ -312,7 +315,7 @@ class YouTubeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             searching = true
             val r = io { YouTube.search(t) }
-            r.getOrNull()?.let { (v, c) -> results = shown(v); channelResults = c }
+            r.getOrNull()?.let { (v, c) -> results = shownSearch(v); channelResults = if (Profiles.kids) c.filter { ch -> Kids.isApproved(ch.url) } else c }
             if (r.isFailure) notice = "Search failed: ${r.exceptionOrNull()?.message}"
             searching = false
         }

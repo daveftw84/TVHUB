@@ -274,6 +274,12 @@ Recordings, Files, Web, Settings, Ask (this assistant). The menu items can be hi
   75+ and 30 higher: Ask shows a 10 s banner (OK switches), Auto a 5 s countdown (OK stays); at most once every 4
   minutes. Final whistle on the game being watched: switch to the best live game (Auto after 10 s unless OK), or
   highlights, or Sports when nothing else is live. The banner shows 🔁 AUTO-SWITCH in Auto mode.
+- Championship cards show a countdown clock before kickoff.
+- Kids Mode TV: Kids Home's "📺 Cartoons On Now" row (the kid's own channel first, then "See all" = the picture guide);
+  the 🗺 "What's on TV" tile opens the guide (filters All, Favorites, Cartoons, Animals & Learning, Spanish; grown-up
+  shows hide the channel until they end). A kids channel that starts a grown-up block pauses and offers safe channels.
+  The ▶️ Videos tile opens the YouTube Kids hub (approved channels only, by topic and by channel). Settings > Kid Mode
+  has Daily screen time (per kids profile; PIN gives 30 more minutes) and Allow kid-safe YouTube search (off by default).
 - Fight nights (UFC, boxing, WWE, AEW, PFL): one card per night in Combat Sports & Wrestling, its feeds (prelims, main
   card, Español, 4K, backup) as pills. A live one, or one within 3 hours, is the big card at the top of Sports when
   none of the user's teams is playing: card start, estimated main event (about 2 h into the main card), 🔔 Alert
