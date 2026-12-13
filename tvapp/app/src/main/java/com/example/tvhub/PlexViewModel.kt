@@ -882,11 +882,11 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     val keys = (r?.ids?.mapNotNull { pool.getOrNull(it)?.ratingKey }.orEmpty() +
                         namedKeys(r?.names.orEmpty(), want ?: r?.kind ?: "mixed")).distinct().take(40)
                     val byKey = io { index.byKeys(keys) }.getOrNull().orEmpty().associateBy { it.ratingKey }
-                    val cards = keys.mapNotNull { byKey[it] }.map { m -> HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m) }
-                    scoreCards(cards)
+                    val found = keys.mapNotNull { byKey[it] }.map { m -> HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m) }
+                    scoreCards(found)
                     // Low scores are dropped unless you asked for something so-bad-it's-good.
                     val trashOk = Regex("(?i)guilty|trash|so bad|bad movies?|cheesy|b-movie|campy|terrible").containsMatchIn(question)
-                    val cards = if (trashOk) cards else cards.filterNot { tooLow(it) }
+                    val cards = if (trashOk) found else found.filterNot { tooLow(it) }
                     askRow = if (r == null || cards.isEmpty()) AiRow(question, Ui.tr("Nothing on your Plex fits that. Try asking another way."), emptyList())
                         else AiRow(r.title.ifEmpty { question }, r.reason, cards)
                 }
