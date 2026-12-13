@@ -615,3 +615,10 @@ All pop-up sheets (Add Playlist, Edit Playlist, title menus) open full height an
 - Plex won't load: sign in again; the Plex server must be online and shared with this account.
 - Fire TV: Google sign-in and ML Kit aren't available; translation uses the server's LibreTranslate.
 - Home button on Fire TV: Settings > Launcher turns on the Accessibility service that opens TV Hub.
+
+## Smart channels and auto watchlist (4.88)
+- Smart channels: Settings › Live TV › "Auto-create Smart TV Channels from AI & Watch History" (on by default) makes ✨ For You TV, 📺 Binge Catch-Up, 🎭 Comfort Rewatch and a channel from the top AI row. They're in My Channels and Live TV › 📺 My Channels. "Regenerate Smart Channels" rebuilds them.
+- "Use time-of-day block scheduling on Smart Channels": For You TV and kids' channels follow the clock (mornings light, afternoons sitcoms, prime time dramas, late night comfort; kids: learning in the morning, high-energy afternoons, favorites in the evening, calm short shows 45 minutes before bedtime). Times are approximate because programmes run to the end before the next starts.
+- Kids: "✨ <Name>'s TV" plays their approved shows non-stop (repeats welcome), first in Cartoons On Now and the TV guide.
+- Settings › Trakt › "Auto-add binged shows to Trakt Watchlist" (on by default): after 2 episodes in 7 days (or 3 episodes) watched on Plex, the show joins the Trakt watchlist once. Live TV never counts. Removing it keeps it removed.
+- Settings › AI › "Filter low-rated AI picks" and "Minimum IMDb score" (needs an MDBList key): AI rows and Ask skip titles under the score; ask for "guilty pleasures" to get them anyway.

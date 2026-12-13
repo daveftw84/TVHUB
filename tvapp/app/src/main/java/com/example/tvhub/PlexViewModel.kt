@@ -662,8 +662,28 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val p = if (id.isShow) "tv" else "m"
         return id.tmdb?.let { "${p}t$it" in traktSeen } == true || id.imdb?.let { "${p}i$it" in traktSeen } == true
     }
-    fun aiCards(l: List<HubTitle>): List<HubTitle> = if (hideWatchedAi) l.filterNot(::isWatched) else l
+    fun aiCards(l: List<HubTitle>): List<HubTitle> = (if (hideWatchedAi) l.filterNot(::isWatched) else l).filterNot { tooLow(it) }
     fun watchedBadge(t: HubTitle): String? = if (!hideWatchedAi && isWatched(t)) "✓ " + Ui.tr("Watched") else null
+
+    // --- MDBList quality gate for AI rows (Settings › AI): drop picks below an IMDb score, show IMDb and Rotten Tomatoes ---
+    /** ratingKey -> (IMDb score, Rotten Tomatoes %), from MDBList (saved a week). */
+    val aiScores = androidx.compose.runtime.mutableStateMapOf<String, Pair<Double?, Double?>>()
+    val aiQualityOn: Boolean get() = Opt.bool(AI_QUALITY, true)
+    fun aiMinImdb(): Double = Opt.str(AI_MIN_IMDB, "6.0").toDoubleOrNull() ?: 6.0
+    private fun tooLow(t: HubTitle, min: Double = aiMinImdb()): Boolean =
+        aiQualityOn && t.item?.ratingKey?.let { aiScores[it]?.first }?.let { it < min } == true
+    /** A score badge for an AI card ("IMDb 7.4 · RT 91%"), or "✓ Watched" when that's shown. */
+    fun aiBadge(t: HubTitle): String? = watchedBadge(t) ?: t.item?.ratingKey?.let { aiScores[it] }?.let { (i, r) ->
+        listOfNotNull(i?.let { "IMDb %.1f".format(it) }, r?.let { "RT ${it.toInt()}%" }).joinToString(" · ").ifEmpty { null } }
+    /** Looks up MDBList scores for these cards (only ones with an IMDb number, never twice). Quietly skips on errors or limits. */
+    private suspend fun scoreCards(cards: List<HubTitle>) {
+        if (MdbList.key.isEmpty()) return
+        val todo = cards.mapNotNull { c -> c.item?.let { m -> m.ratingKey?.takeIf { it !in aiScores }?.let { rk -> m.imdb?.let { rk to it } } } }.distinctBy { it.first }.take(150)
+        if (todo.isEmpty()) return
+        val got = io { todo.mapNotNull { (rk, imdb) -> runCatching { MdbList.ratings(imdb) }.getOrNull()?.let { r ->
+            rk to (r.firstOrNull { it.source == "imdb" }?.value to r.firstOrNull { it.source == "rt" }?.value) } } }.getOrNull().orEmpty()
+        got.forEach { (rk, v) -> aiScores[rk] = v }
+    }
 
     /** Personal rows show only titles on your Plex (the pill in Movies / TV Shows). */
     var plexOnly by mutableStateOf(Opt.prefs()?.getBoolean("plex_only_mine", false) ?: false)
@@ -725,7 +745,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                         AiRow(o.getString("t"), o.optString("r"), cardsFor(o.getJSONArray("k").let { k -> (0 until k.length()).map { k.getString(it) } }))
                     }.filter { it.cards.size >= 3 }
                 }
-                if (hubAi.isNotEmpty()) return@launch
+                if (hubAi.isNotEmpty()) { scoreCards(hubAi.flatMap { it.cards }); return@launch }
             }
             if ((io { index.count() }.getOrNull() ?: 0) == 0) return@launch
             aiStatus = "Claude is picking titles for you…"
@@ -792,6 +812,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val out = (trendRow + picked).filter { it.cards.size >= 4 }
                 hubAi = out
+                scoreCards(out.flatMap { it.cards })
                 aiStatus = if (out.isEmpty()) "Claude didn't find good picks this time." else null
                 AiLog.note(AiModels.Task.PICKS, Ui.tr("Made {0} rows: {1}", out.size, out.joinToString(", ") { it.title }))
                 val a = org.json.JSONArray()
@@ -862,6 +883,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                         namedKeys(r?.names.orEmpty(), want ?: r?.kind ?: "mixed")).distinct().take(40)
                     val byKey = io { index.byKeys(keys) }.getOrNull().orEmpty().associateBy { it.ratingKey }
                     val cards = keys.mapNotNull { byKey[it] }.map { m -> HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m) }
+                    scoreCards(cards)
+                    // Low scores are dropped unless you asked for something so-bad-it's-good.
+                    val trashOk = Regex("(?i)guilty|trash|so bad|bad movies?|cheesy|b-movie|campy|terrible").containsMatchIn(question)
+                    val cards = if (trashOk) cards else cards.filterNot { tooLow(it) }
                     askRow = if (r == null || cards.isEmpty()) AiRow(question, Ui.tr("Nothing on your Plex fits that. Try asking another way."), emptyList())
                         else AiRow(r.title.ifEmpty { question }, r.reason, cards)
                 }
@@ -3151,6 +3176,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             if (state == "stopped" && durationMs > 0 && timeMs * 100 / durationMs >= 85 && TraktAccount.signedIn) {
                 runCatching { val (imdb, tmdb) = externalIds(item); AutoCollect.finished(getApplication(), item, imdb, tmdb) }
             }
+            if (state == "stopped" && durationMs > 0 && timeMs * 100 / durationMs >= 85 && item.type == "episode") runCatching { autoWatchlist(item) }
             // Scrobble to Trakt (start / pause / stop) when signed in.
             if (TraktAccount.signedIn && TraktAccount.scrobbleOn && durationMs > 0) {
                 try {
@@ -3160,6 +3186,40 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 } catch (_: Throwable) {
                 }
             }
+        }
+    }
+
+    /**
+     * Binged shows go on your Trakt watchlist by themselves (Plex only; Live TV never counts): 2 episodes of a show
+     * finished within 7 days (or 3 in all, in Settings › Trakt). Each show is added once, so removing it later sticks.
+     */
+    private suspend fun autoWatchlist(ep: PlexItem) {
+        if (!Opt.bool(AUTO_WL, true) || !TraktAccount.signedIn || Profiles.kids) return
+        val show = ep.showKey ?: return
+        val done = Opt.str("auto_wl_done", "").split(",").filter { it.isNotEmpty() }.toSet()
+        if (show in done) return
+        val log = runCatching { JSONObject(Opt.str("auto_wl_eps", "{}")) }.getOrDefault(JSONObject())
+        val eps = log.optJSONObject(show) ?: JSONObject()
+        eps.put(ep.ratingKey ?: return, System.currentTimeMillis())
+        log.put(show, eps); Opt.set("auto_wl_eps", log.toString())
+        val now = System.currentTimeMillis()
+        val times = eps.keys().asSequence().map { eps.optLong(it) }.toList()
+        val hit = if (Opt.str(AUTO_WL_RULE, "2in7") == "3") times.size >= 3 else times.count { now - it < 7 * 86_400_000L } >= 2
+        if (!hit) return
+        val ctx = getApplication<Application>()
+        val token = TraktAccount.token(ctx) ?: return
+        val key = traktKey()
+        val showItem = runCatching { listing("/library/metadata/$show", 1).firstOrNull() }.getOrNull() ?: return
+        val (imdb, tmdb) = externalIds(showItem)
+        if (imdb == null && tmdb == null) return
+        val id = TraktId(showItem.title, imdb, tmdb, null, true)
+        Opt.set("auto_wl_done", (done + show).joinToString(","))
+        // Already on the watchlist, or hidden from progress on trakt.tv: nothing to do.
+        val onList = runCatching { TraktApi.watchlist(key, token, "shows").any { (imdb != null && it.id.imdb == imdb) || (tmdb != null && it.id.tmdb == tmdb) } }.getOrDefault(false)
+        val hidden = runCatching { TraktApi.isHidden(key, token, id) }.getOrDefault(false)
+        if (onList || hidden) return
+        runCatching { TraktApi.setWatchlist(key, token, id, true) }.onSuccess {
+            withContext(Dispatchers.Main) { Alerts.post("✓", Ui.tr("Auto-added {0} to My List").replace("{0}", showItem.title), Ui.tr("You've been watching it a lot."), seconds = 6) }
         }
     }
 
@@ -3451,6 +3511,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        const val AI_QUALITY = "ai_quality_gate"
+        const val AI_MIN_IMDB = "ai_min_imdb"
+        const val AUTO_WL = "auto_watchlist_binged"
+        const val AUTO_WL_RULE = "auto_watchlist_rule"   // "2in7" (default) or "3"
         const val PAGE_SIZE = 60
         /**
          * For reading titles into the saved list: leave out what it doesn't keep (file and stream details, cast, crew,

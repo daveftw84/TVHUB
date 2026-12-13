@@ -79,6 +79,8 @@ object MyChannels {
     }).toString())
 
     fun upsert(d: Def) { all = if (all.any { it.id == d.id }) all.map { if (it.id == d.id) d else it } else all + d; built.remove(d.id); save() }
+    /** Forget built schedules so they're made again. */
+    fun rebuild(ids: Collection<String>) { synchronized(built) { ids.forEach { built.remove(it) } }; guideVersion++ }
     fun remove(id: String) { all = all.filter { it.id != id }; built.remove(id); save() }
     fun newId() = "c" + System.currentTimeMillis().toString(36)
 
@@ -87,6 +89,11 @@ object MyChannels {
     /** The channel's programmes in play order (blocking; kept for 12 hours). */
     fun slots(ctx: Context, plex: PlexViewModel, live: List<Channel>, d: Def): List<Slot> {
         synchronized(built) { built[d.id]?.let { (at, l) -> if (System.currentTimeMillis() - at < 12 * 3600_000L && l.isNotEmpty()) return l } }
+        if (SmartChannels.isSmart(d)) {
+            val l = runCatching { SmartChannels.slots(ctx, plex, d) }.getOrDefault(emptyList())
+            synchronized(built) { built[d.id] = System.currentTimeMillis() to l }
+            return l
+        }
         val groups = d.sources.flatMap { s -> runCatching { fill(ctx, plex, live, s) }.getOrDefault(emptyList()) }
             .filter { it.durationMs > 60_000 }.groupBy { it.group }.values.toMutableList()
         val list = if (!d.shuffle) groups.flatten() else {
@@ -196,7 +203,9 @@ object MyChannels {
     var guideVersion by mutableIntStateOf(0)
     /** Set by the app: open a channel picked in Live TV / the Guide. */
     var watchFromLive: ((Def) -> Unit)? = null
-    fun asLive(): List<Channel> = all.map { Channel(it.name, SCHEME + it.id, GROUP, null, "mych:" + it.id) }
+    /** Channels for this profile: smart channels made for other profiles are left out. */
+    val mine: List<Def> get() = all.filter { !SmartChannels.isSmart(it) || it.id.endsWith("_" + AutoChannels.profileId()) }
+    fun asLive(): List<Channel> = mine.map { Channel(it.name, SCHEME + it.id, GROUP, null, "mych:" + it.id) }
     fun defOf(ch: Channel): Def? = if (ch.url.startsWith(SCHEME)) all.firstOrNull { it.id == ch.url.removePrefix(SCHEME) } else null
     fun guide(d: Def): List<Programme> {
         val slots = synchronized(built) { built[d.id]?.second } ?: return emptyList()
@@ -285,8 +294,8 @@ fun MyChannelsScreen(plex: PlexViewModel, onClose: () -> Unit) {
             Text("Make a channel from anything: Plex genres, studios, collections, a language, your Trakt lists, YouTube channels and playlists. It plays on a schedule like real TV and shows up in Live TV and the Guide under 📺 My Channels.",
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
         }
-        if (MyChannels.all.isEmpty()) item { Text("No channels yet.", modifier = Modifier.padding(top = 12.dp)) }
-        items(MyChannels.all, key = { it.id }) { d ->
+        if (MyChannels.mine.isEmpty()) item { Text("No channels yet.", modifier = Modifier.padding(top = 12.dp)) }
+        items(MyChannels.mine, key = { it.id }) { d ->
             var next by remember(d) { mutableStateOf<List<Pair<Long, MyChannels.Slot>>?>(null) }
             LaunchedEffect(d) { next = withContext(Dispatchers.IO) { MyChannels.upcoming(d, MyChannels.slots(ctx, plex, liveList, d), 4) } }
             val fmt = remember { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT) }

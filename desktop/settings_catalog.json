@@ -296,6 +296,22 @@
  },
  {
   "section": "Media Player",
+  "title": "Auto-create Smart TV Channels from AI & Watch History",
+  "kind": "switch",
+  "key": "smart_channels_auto",
+  "default": "true",
+  "subtitle": "For You TV, Binge Catch-Up, Comfort Rewatch and a channel from your top AI row (and each kid's own TV), in My Channels and Live TV"
+ },
+ {
+  "section": "Media Player",
+  "title": "Use time-of-day block scheduling on Smart Channels",
+  "kind": "switch",
+  "key": "smart_channels_blocks",
+  "default": "true",
+  "subtitle": "Light shows in the morning, sitcoms in the afternoon, dramas at night; calm, short shows before a kid's bedtime"
+ },
+ {
+  "section": "Media Player",
   "title": "Video upscaling",
   "kind": "choice",
   "key": "video_upscale",

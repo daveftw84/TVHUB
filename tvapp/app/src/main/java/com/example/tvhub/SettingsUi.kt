@@ -317,6 +317,10 @@ fun LibraryLookSettings() {
                 if (Taste.picked) TextButton(onClick = { plexAi.resetTaste(); picking = true }, modifier = Modifier.focusRing()) { Text("Reset taste and start over") }
             }
         }
+        SettingsDivider()
+        SwitchRow("Filter low-rated AI picks", PlexViewModel.AI_QUALITY, true, "With an MDBList key: AI rows and Ask leave out titles below the IMDb score you pick (unless you ask for guilty pleasures), and cards show IMDb and Rotten Tomatoes scores")
+        SettingsDivider()
+        ChoiceRow("Minimum IMDb score", PlexViewModel.AI_MIN_IMDB, "6.0", listOf("6.0" to "6.0+", "6.5" to "6.5+", "7.0" to "7.0+", "7.5" to "7.5+"))
         if (picking) androidx.compose.ui.window.Dialog(onDismissRequest = { picking = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             TasteScreen(plexAi) { picking = false }

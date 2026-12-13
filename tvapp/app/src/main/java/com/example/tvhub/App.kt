@@ -163,6 +163,15 @@ private fun AppContent() {
                 kotlinx.coroutines.delay(6000)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { AutoChannels.updateFavorites(plex); AutoChannels.firstRun(plex) } }
             }
+            // Smart channels (For You TV, Binge Catch-Up, a kid's own TV...): made once the library, AI rows or kids'
+            // shows are in, and checked every hour so day-scheduled ones start each new day at midnight.
+            LaunchedEffect(plex.libraries, Profiles.active?.id, plex.hubAi.firstOrNull()?.title, plex.kidsShows.size) {
+                kotlinx.coroutines.delay(8000)
+                while (true) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { SmartChannels.update(plex) } }
+                    kotlinx.coroutines.delay(3600_000L)
+                }
+            }
             // A title started from Home goes back to Home when the player closes.
             var playFromHome by remember { mutableStateOf(false) }
             var crash by remember { mutableStateOf(CrashLog.read(ctx)) }

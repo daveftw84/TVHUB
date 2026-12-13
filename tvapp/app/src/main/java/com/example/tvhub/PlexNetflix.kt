@@ -238,7 +238,7 @@ fun NetflixHome(vm: PlexViewModel) {
         vm.hubAi.forEach { row ->
             val cards = vm.aiCards(keep(row.cards))
             // A mixed row on the Movies or TV Shows page keeps only its own kind: too few left and it's skipped.
-            if (cards.size >= 4) item(key = "ai:" + row.title) { NfRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason) { items(cards) { t -> NfPoster(t, cardW, badge = vm.watchedBadge(t), caption = true) { Habits.picked(row.title, t.title); openTitle(t) } } } }
+            if (cards.size >= 4) item(key = "ai:" + row.title) { NfRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason) { items(cards) { t -> NfPoster(t, cardW, badge = vm.aiBadge(t), caption = true) { Habits.picked(row.title, t.title); openTitle(t) } } } }
         }
         // The season's rows and today's rotating picks (new every visit).
         vm.hubDynamic.forEach { (title, all) ->

@@ -507,6 +507,14 @@ object TraktApi {
         if (c.responseCode !in 200..299) throw IOException("Trakt returned HTTP ${c.responseCode}")
     }
 
+    /** Whether a show is hidden from progress on trakt.tv (dropped). */
+    fun isHidden(clientId: String, token: String, id: TraktId): Boolean {
+        val a = JSONArray(get(clientId, "/users/hidden/progress_watched?type=show&limit=500", token))
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optJSONObject("show")?.optJSONObject("ids") }.any { o ->
+            (id.imdb != null && o.optString("imdb") == id.imdb) || (id.tmdb != null && o.optInt("tmdb").toString() == id.tmdb)
+        }
+    }
+
     fun setWatchlist(clientId: String, token: String, id: TraktId, add: Boolean) =
         send(clientId, token, if (add) "/sync/watchlist" else "/sync/watchlist/remove", syncBody(id))
 

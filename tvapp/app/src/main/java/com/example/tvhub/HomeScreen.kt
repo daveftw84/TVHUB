@@ -383,7 +383,7 @@ fun HomeScreen(
         }
         if (vod && show(HomeCategory.AI_PICKS)) plex.hubAi.forEach { row ->
             val cards = plex.aiCards(row.cards)
-            if (cards.isNotEmpty()) item(key = "ai:" + row.title) { HubRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason, cards.size, all = cards) { items(cards) { t -> PosterCard(t, posterW, badge = plex.watchedBadge(t)) { Habits.picked(row.title, t.title); onTitle(t) } } } }
+            if (cards.isNotEmpty()) item(key = "ai:" + row.title) { HubRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason, cards.size, all = cards) { items(cards) { t -> PosterCard(t, posterW, badge = plex.aiBadge(t)) { Habits.picked(row.title, t.title); onTitle(t) } } } }
         }
         // The season's rows (Holiday in December...) and today's rotating picks: new every visit.
         if (vod && show(HomeCategory.TRENDING_ROWS)) plex.hubDynamic.forEach { (title, cards) ->
@@ -461,9 +461,9 @@ fun HomeScreen(
         }
 
         // My Channels: the user's own channels with what's on now.
-        if (full && MyChannels.all.isNotEmpty()) item {
+        if (full && MyChannels.mine.isNotEmpty()) item {
             HubRow("My Channels") {
-                items(MyChannels.all, key = { "mc:" + it.id }) { d ->
+                items(MyChannels.mine, key = { "mc:" + it.id }) { d ->
                     var now by remember(d.id) { mutableStateOf<MyChannels.Slot?>(null) }
                     LaunchedEffect(d.id) { now = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         runCatching { MyChannels.slots(ctx, plex, MyChannels.liveSource(), d).let { l -> l.getOrNull(MyChannels.now(d, l).first) } }.getOrNull() } }

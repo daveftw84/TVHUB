@@ -80,6 +80,7 @@ fun KidsGuideScreen(live: LiveViewModel, onWatch: (Channel) -> Unit, onClose: ()
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); tick++ } }
     val fav = MyChannels.all.firstOrNull { it.id == "fav_" + AutoChannels.profileId() }
+    val smart = MyChannels.all.firstOrNull { it.id == SmartChannels.kidsId() }
     val chans = remember(live.channels, filter, tick, live.favorites) {
         live.channels.distinctBy { it.key }.filter { Kids.isKidsChannel(it) && KidsTv.matches(filter, it, live.favorites) }.take(120)
     }
@@ -94,7 +95,15 @@ fun KidsGuideScreen(live: LiveViewModel, onWatch: (Channel) -> Unit, onClose: ()
                 items(KidsTv.Filter.entries.toList()) { f -> PillChip(Ui.tr(f.label), filter == f) { filter = f } }
             }
             LazyColumn(contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // Their own channel always first.
+                // Their own channels always first: their non-stop TV, then their favorite shows.
+                if (smart != null && "plex" in Kids.allowed && filter in setOf(KidsTv.Filter.ALL, KidsTv.Filter.FAVS)) item(key = "smart") {
+                    Row(Modifier.fillMaxWidth().height(130.dp).focusRing(RoundedCornerShape(22.dp), 1.02f).clip(RoundedCornerShape(22.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF7C4DFF), Color(0xFFFF6BCB), Color(0xFFFFB347))))
+                        .clickable { MyChannels.watchFromLive?.invoke(smart) }.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("✨", fontSize = 56.sp)
+                        Text(smart.name, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 16.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 if (fav != null && "plex" in Kids.allowed && filter in setOf(KidsTv.Filter.ALL, KidsTv.Filter.FAVS)) item(key = "fav") {
                     Row(Modifier.fillMaxWidth().height(130.dp).focusRing(RoundedCornerShape(22.dp), 1.02f).clip(RoundedCornerShape(22.dp))
                         .background(Brush.horizontalGradient(listOf(Color(0xFFFF6B6B), Color(0xFFFFB347), Color(0xFFFFE066))))

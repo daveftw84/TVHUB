@@ -386,6 +386,17 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**4.88.** Smart channels (Settings › Live TV, on by default, with "Regenerate Smart Channels"): ✨ For You TV (your next
+episodes plus good unwatched AI picks, IMDb 6.5+), 📺 Binge Catch-Up (next episodes in order), 🎭 Comfort Rewatch (shows
+you finished or rated 8+ on Trakt) and a channel from your top AI row. Kids get "✨ <Name>'s TV": their approved shows and
+YouTube channels non-stop, repeats welcome, weighted to what they watch most, skipping shows they turned off twice; it's
+first in Cartoons On Now and the kids TV guide. With time-of-day block scheduling (on by default) the schedule is one day
+from midnight: light shows mornings, sitcoms afternoons, dramas and next episodes at night (good movies Fri–Sun), calm
+short shows in a kid's last 45 minutes before bedtime. Binged shows (2 episodes in 7 days, or 3 episodes, watched on Plex,
+never Live TV) are added to your Trakt watchlist once; remove one and it stays removed. With an MDBList key, AI rows and
+Ask drop titles under your chosen IMDb score (6.0 default) unless you ask for guilty pleasures, and AI cards show IMDb and
+Rotten Tomatoes scores (kept 7 days).
+
 **4.87.** Championship cards count down to kickoff (days, hours, minutes, seconds). Kids Mode: "📺 Cartoons On Now"
 starts with the kid's own channel; a picture-first "What's on TV" guide (big channel logo, the show's picture and
 title logo, a progress bar, Up Next picture; pills for All, Favorites, Cartoons, Animals & Learning, Spanish; channels

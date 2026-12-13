@@ -147,6 +147,22 @@ fun SettingsScreen(live: LiveViewModel) {
                         SettingsDivider()
                         SwitchRow("Real time live streams", "realtime_live", false, "Will reduce loading time and delay of the stream (next start)")
                         SettingsDivider()
+                        SwitchRow("Auto-create Smart TV Channels from AI & Watch History", SmartChannels.AUTO, true,
+                            "For You TV, Binge Catch-Up, Comfort Rewatch and a channel from your top AI row (and each kid's own TV), in My Channels and Live TV") {
+                            Thread { MyChannels.plexRef?.let { p -> runCatching { SmartChannels.update(p, force = true) } } }.start()
+                        }
+                        SettingsDivider()
+                        SwitchRow("Use time-of-day block scheduling on Smart Channels", SmartChannels.BLOCKS, true,
+                            "Light shows in the morning, sitcoms in the afternoon, dramas at night; calm, short shows before a kid's bedtime") {
+                            Thread { MyChannels.plexRef?.let { p -> runCatching { SmartChannels.update(p, force = true) } } }.start()
+                        }
+                        Column(Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) {
+                            androidx.compose.material3.TextButton(onClick = {
+                                Thread { MyChannels.plexRef?.let { p -> runCatching { SmartChannels.update(p, force = true) } } }.start()
+                                android.widget.Toast.makeText(ctx, Ui.tr("Smart channels are being made again"), android.widget.Toast.LENGTH_SHORT).show()
+                            }, modifier = Modifier.focusRing()) { Text("Regenerate Smart Channels") }
+                        }
+                        SettingsDivider()
                         ChoiceRow("Video upscaling", Upscale.KEY, "off", listOf("off" to "Off", "fsr" to "AMD FSR 1 (upscale + sharpen)"),
                             note = "Upscales movies, shows and live TV to your screen's resolution on the graphics chip (FSR 1, works on any device; best on a Shield). " +
                                 "Turns off tunneled playback. DLSS and FSR 4 need PC graphics cards, so they aren't available on TV devices. Applies to the next video.")
@@ -285,6 +301,17 @@ fun TraktAccountSection(scope: kotlinx.coroutines.CoroutineScope) {
             // Plex <-> Trakt watched sync (like PlexTraktSync).
             val plexVm: PlexViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
             Button(onClick = { plexVm.syncPlexTrakt() }, modifier = Modifier.focusRing(ButtonShape)) { Text("⇄ Sync watched: Plex ↔ Trakt") }
+            // Binged shows go on the watchlist by themselves (Plex only, never Live TV).
+            var autoWl by remember { mutableStateOf(Opt.bool(PlexViewModel.AUTO_WL, true)) }
+            var wlRule by remember { mutableStateOf(Opt.str(PlexViewModel.AUTO_WL_RULE, "2in7")) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { autoWl = !autoWl; Opt.set(PlexViewModel.AUTO_WL, autoWl) }, modifier = Modifier.focusRing(ButtonShape)) {
+                    Text(Ui.tr(if (autoWl) "Auto-add binged shows to Trakt Watchlist: on" else "Auto-add binged shows to Trakt Watchlist: off"))
+                }
+                if (autoWl) Button(onClick = { wlRule = if (wlRule == "3") "2in7" else "3"; Opt.set(PlexViewModel.AUTO_WL_RULE, wlRule) }, modifier = Modifier.focusRing(ButtonShape)) {
+                    Text(Ui.tr(if (wlRule == "3") "After 3 episodes" else "After 2 episodes in 7 days"))
+                }
+            }
             // Netflix, Hulu, Prime Video, Disney+... on Trakt too.
             val sp = remember { ctx.getSharedPreferences("tvhub", android.content.Context.MODE_PRIVATE) }
             var appsOn by remember { mutableStateOf(sp.getBoolean(StreamScrobbler.KEY, true)) }

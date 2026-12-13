@@ -32,6 +32,12 @@ object AutoChannels {
         }
     }
 
+    /** This profile's show plays: show key -> times watched. */
+    fun playCounts(): Map<String, Int> = runCatching {
+        val mine = JSONObject(Opt.str(PLAYS, "{}")).optJSONObject(profileId()) ?: return emptyMap()
+        mine.keys().asSequence().associateWith { mine.optInt(it) }
+    }.getOrDefault(emptyMap())
+
     private fun topShows(n: Int = 12): List<String> = runCatching {
         val mine = JSONObject(Opt.str(PLAYS, "{}")).optJSONObject(profileId()) ?: return emptyList()
         mine.keys().asSequence().map { it to mine.optInt(it) }.filter { it.second >= 2 }.sortedByDescending { it.second }.take(n).map { it.first }.toList()

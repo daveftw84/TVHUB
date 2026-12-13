@@ -102,7 +102,9 @@ fun KidsHome(
     val top10 = remember(everything) { everything.filter { it.viewCount + it.viewedLeafCount > 0 }.sortedByDescending { it.viewCount + it.viewedLeafCount }.take(10) }
     // Newest on the server: they get a "New" label.
     val fresh = remember(plex.kidsShows, plex.kidsMovies) { (plex.kidsShows.take(12) + plex.kidsMovies.take(12)).mapNotNull { it.ratingKey }.toSet() }
-    val favChannel = MyChannels.all.firstOrNull { it.id == "fav_" + AutoChannels.profileId() }
+    val smartChannel = MyChannels.all.firstOrNull { it.id == SmartChannels.kidsId() }
+    val favChannel = smartChannel ?: MyChannels.all.firstOrNull { it.id == "fav_" + AutoChannels.profileId() }
+    val favShows = MyChannels.all.firstOrNull { it.id == "fav_" + AutoChannels.profileId() }
     // Favourite characters: the shows they watch most, each a big round button that opens everything with that character.
     val characters = remember(plex.kidsShows) { plex.kidsShows.sortedByDescending { it.viewedLeafCount + it.viewCount }.take(10) }
     var hub by remember { mutableStateOf<PlexItem?>(null) }
@@ -196,7 +198,7 @@ fun KidsHome(
                     Bouncy("⭐", if (tv) 46.sp else 36.sp)
                     Column(Modifier.weight(1f).padding(start = 16.dp)) {
                         Text(favChannel.name, color = Color(0xFF3A1C00), fontWeight = FontWeight.Black, fontSize = if (tv) 26.sp else 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Your favorite shows, playing one after another", color = Color(0xCC3A1C00), fontSize = if (tv) 16.sp else 13.sp)
+                        Text(if (favChannel == smartChannel) "Your shows, non-stop, picked for this time of day" else "Your favorite shows, playing one after another", color = Color(0xCC3A1C00), fontSize = if (tv) 16.sp else 13.sp)
                     }
                     Text("▶ Watch", color = Color.White, fontWeight = FontWeight.Black, fontSize = if (tv) 22.sp else 17.sp,
                         modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF3A1C8C)).padding(horizontal = 18.dp, vertical = 8.dp))
@@ -219,8 +221,11 @@ fun KidsHome(
             if ("live" in Kids.allowed) item {
                 KidRow(if (Kids.focus.isNotEmpty()) "📺 ${Kids.focus} on TV right now" else Ui.tr("📺 Cartoons On Now"), pad) {
                     // Their own channel first, then the picture guide.
-                    if (favChannel != null && "plex" in Kids.allowed) item {
-                        KidPoster(null, "⭐ " + favChannel.name, tv, wide = true) { MyChannels.watchFromLive?.invoke(favChannel) }
+                    if (smartChannel != null && "plex" in Kids.allowed) item {
+                        KidPoster(null, smartChannel.name, tv, wide = true) { MyChannels.watchFromLive?.invoke(smartChannel) }
+                    }
+                    if (favShows != null && "plex" in Kids.allowed) item {
+                        KidPoster(null, "⭐ " + favShows.name, tv, wide = true) { MyChannels.watchFromLive?.invoke(favShows) }
                     }
                     if (chans.isNotEmpty()) item { KidPoster(null, "🗺 " + Ui.tr("See all"), tv, wide = true) { KidsTv.guideOpen = true } }
                     if (chans.isEmpty()) item { KidEmpty(when {
