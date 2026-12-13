@@ -386,6 +386,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**4.89.** Built-in keys: TMDB, MDBList, the Trakt Client Secret, Gemini, Groq, OpenRouter, YouTube and TheSportsDB are now built into the app, so posters, ratings, Trakt sign-in, free AI, the reviews row and live sports data work without typing keys. A key typed in Settings still wins.
+
 **4.88.** Smart channels (Settings › Live TV, on by default, with "Regenerate Smart Channels"): ✨ For You TV (your next
 episodes plus good unwatched AI picks, IMDb 6.5+), 📺 Binge Catch-Up (next episodes in order), 🎭 Comfort Rewatch (shows
 you finished or rated 8+ on Trakt) and a channel from your top AI row. Kids get "✨ <Name>'s TV": their approved shows and
