@@ -1,2 +1,2 @@
 # Trakt Client ID (built into the app so every device shows the Trakt menus).
-rtyOBWsHW5upjQYSRTzH3i0dJjmtbLez0o-OWxVOl6g
+E_KrnR_ON8bGXDXm6DkpbZ7LK054DTlZIDi_o0h4LlU
