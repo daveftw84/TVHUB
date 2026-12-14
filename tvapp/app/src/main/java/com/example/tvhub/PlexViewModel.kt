@@ -812,7 +812,12 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     val keys = (row.ids.mapNotNull { pool.getOrNull(it)?.ratingKey } + namedKeys(row.names, row.kind)).distinct().take(40)
                     AiRow(row.title, row.reason, cardsFor(keys))
                 }
-                val out = (trendRow + picked).filter { it.cards.size >= 4 }
+                // An AI row that's mostly the same titles as "Trending online now" is dropped (no near-copies).
+                val trendKeys = trendRow.flatMap { r -> r.cards.mapNotNull { it.item?.ratingKey } }.toSet()
+                val out = (trendRow + picked.filter { r ->
+                    val keys = r.cards.mapNotNull { it.item?.ratingKey }
+                    keys.isEmpty() || keys.count { it in trendKeys } * 2 < keys.size
+                }).filter { it.cards.size >= 4 }
                 hubAi = out
                 scoreCards(out.flatMap { it.cards })
                 aiStatus = if (out.isEmpty()) "Claude didn't find good picks this time." else null

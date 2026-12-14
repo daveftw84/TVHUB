@@ -64,6 +64,8 @@ fun BoxScope.TopTenTag() {
 @Composable
 fun BoxScope.CardLabel(text: String, muted: Boolean = false) {
     Text(text, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1,
-        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).clip(RoundedCornerShape(3.dp)).background(if (muted) Color(0xCC333338) else Color(0xFFE50914))
+        // Score badges go top left: many Plex posters carry their own rating strip along the bottom (Kometa overlays).
+        modifier = (if (text.startsWith("IMDb") || text.startsWith("RT ")) Modifier.align(Alignment.TopStart).padding(5.dp)
+            else Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)).clip(RoundedCornerShape(3.dp)).background(if (muted) Color(0xCC333338) else Color(0xFFE50914))
             .padding(horizontal = 6.dp, vertical = 2.dp))
 }

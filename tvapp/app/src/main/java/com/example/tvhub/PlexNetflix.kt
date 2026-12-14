@@ -451,7 +451,8 @@ private fun NfPoster(t: HubTitle, width: Dp, badge: String? = null, caption: Boo
         t.poster?.let { AsyncImage(model = it, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         badge?.let {
             Text(it, color = Color(0xFF0A0A0A), fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).clip(RoundedCornerShape(3.dp)).background(Accent)
+                // Top left: many Plex posters carry their own rating strip along the bottom (Kometa overlays).
+                modifier = Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(3.dp)).background(Accent)
                     .padding(horizontal = 6.dp, vertical = 2.dp))
         } ?: if (t.progress <= 0f) CardBadges.of(t)?.let { CardLabel(it) } else Unit
         if (t.item != null && CardBadges.isTop(t)) TopTenTag()
