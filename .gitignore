@@ -11,6 +11,7 @@ local.properties
 __pycache__/
 tvapp/app/src/main/assets/tmdb_key.txt
 tvapp/app/src/main/assets/mdblist_key.txt
+tvapp/app/src/main/assets/fanart_key.txt
 tvapp/app/src/main/assets/gemini_key.txt
 tvapp/app/src/main/assets/groq_key.txt
 tvapp/app/src/main/assets/openrouter_key.txt

@@ -129,7 +129,7 @@ object TvHomeRows {
 
     // ------------------------------------------------------------------ cards from TV Hub's own data
 
-    private fun art(t: HubTitle): String? = (t.traktId?.imdb ?: t.item?.imdb)?.let { Cinemeta.poster(it) } ?: t.poster
+    private fun art(t: HubTitle): String? = (t.traktId?.imdb ?: t.item?.imdb)?.let { Cinemeta.poster(it) } ?: TmdbPosters.plain(t.poster)
 
     /** A title: plays from Plex when it's there (at its resume point), else opens its page in TV Hub. */
     fun titleCard(t: HubTitle): Card {

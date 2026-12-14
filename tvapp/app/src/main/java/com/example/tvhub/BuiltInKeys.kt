@@ -19,6 +19,8 @@ object BuiltInKeys {
     var youtube = ""; private set
     /** TheSportsDB v2 (premium) key (Actions secret THESPORTSDB_API_KEY). v2 has no free key, so without one these extras stay off. */
     var sportsdb = ""; private set
+    /** Fanart.tv personal/project key (Actions secret FANART_API_KEY): title logos and backgrounds. */
+    var fanart = ""; private set
     private var loaded = false
 
     fun load(ctx: Context) {
@@ -32,5 +34,6 @@ object BuiltInKeys {
         openrouter = asset("openrouter_key.txt")
         youtube = asset("youtube_key.txt")
         sportsdb = asset("sportsdb_key.txt")
+        fanart = asset("fanart_key.txt")
     }
 }

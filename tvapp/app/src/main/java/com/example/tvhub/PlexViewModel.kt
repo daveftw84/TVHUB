@@ -3156,8 +3156,12 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun poster(item: PlexItem, width: Int = 360): String? =
-        server?.let { s -> (item.posterThumb ?: item.thumb)?.let { PlexApi.imageUrl(s, it, width, width * 3 / 2) } }
+    /** A title's poster: TMDB's (fast worldwide image network) for movies and shows, the Plex server's otherwise or as a fallback. */
+    fun poster(item: PlexItem, width: Int = 360): String? {
+        val plex = server?.let { s -> (item.posterThumb ?: item.thumb)?.let { PlexApi.imageUrl(s, it, width, width * 3 / 2) } }
+        if (item.type != "movie" && item.type != "show") return plex
+        return TmdbPosters.url(item.type == "show", item.tmdb, item.imdb, width, plex)
+    }
 
     fun landscape(item: PlexItem, width: Int = 720): String? =
         server?.let { s ->
@@ -3181,8 +3185,12 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     fun image(path: String, w: Int, h: Int): String? =
         if (path.startsWith("http")) path else server?.let { s -> PlexApi.imageUrl(s, path, w, h) }
 
-    fun backdrop(item: PlexItem): String? =
-        server?.let { s -> (item.art ?: item.thumb)?.let { PlexApi.imageUrl(s, it, 1920, 1080) } }
+    /** A title's big background: TMDB's for movies and shows (fast), the Plex server's otherwise or as a fallback. */
+    fun backdrop(item: PlexItem): String? {
+        val plex = server?.let { s -> (item.art ?: item.thumb)?.let { PlexApi.imageUrl(s, it, 1920, 1080) } }
+        if (item.type != "movie" && item.type != "show") return plex
+        return TmdbPosters.url(item.type == "show", item.tmdb, item.imdb, 1280, plex, backdrop = true)
+    }
 
     fun report(item: PlexItem, state: String, timeMs: Long, durationMs: Long) {
         val s = server ?: return

@@ -14,7 +14,9 @@ object Fanart {
     const val KEY = "fanart_key"
     data class Art(val logo: String?, val background: String?)
     private val cache = HashMap<String, Art?>()
-    val configured: Boolean get() = Opt.str(KEY, "").isNotBlank()
+    /** Your own key from Settings, else the one built into the app. */
+    private val key: String get() = Opt.str(KEY, "").trim().ifEmpty { BuiltInKeys.fanart }
+    val configured: Boolean get() = key.isNotBlank()
 
     private fun best(o: JSONObject, vararg keys: String): String? {
         val want = listOf(if (Ui.spanish) "es" else LangMode.lang ?: "en", "en", "00", "")
@@ -29,13 +31,13 @@ object Fanart {
 
     /** Art for a movie (TMDB or IMDb number) or show (TVDB number); null without a key or when Fanart.tv has none. */
     suspend fun art(isShow: Boolean, imdb: String?, tmdb: String?, tvdb: String?): Art? {
-        val key = Opt.str(KEY, "").trim().ifEmpty { return null }
+        val k = key.ifEmpty { return null }
         val id = (if (isShow) tvdb else tmdb ?: imdb) ?: return null
         val ck = (if (isShow) "tv/" else "movies/") + id
         synchronized(cache) { if (ck in cache) return cache[ck] }
         val art = withContext(Dispatchers.IO) {
             runCatching {
-                val o = JSONObject(Net.cachedText("https://webservice.fanart.tv/v3/$ck?api_key=$key", 7 * 86_400_000L, "Fanart.tv"))
+                val o = JSONObject(Net.cachedText("https://webservice.fanart.tv/v3/$ck?api_key=$k", 7 * 86_400_000L, "Fanart.tv"))
                 if (isShow) Art(best(o, "hdtvlogo", "clearlogo"), best(o, "showbackground"))
                 else Art(best(o, "hdmovielogo", "movielogo"), best(o, "moviebackground"))
             }.getOrNull()

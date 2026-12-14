@@ -49,6 +49,7 @@ jobs:
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           MDBLIST_API_KEY: ${{ secrets.MDBLIST_API_KEY }}
+          FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
           TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
@@ -59,6 +60,7 @@ jobs:
           [ -n "$TRAKT_CLIENT_SECRET" ] && printf '%s' "$TRAKT_CLIENT_SECRET" > tvapp/app/src/main/assets/trakt_client_secret.txt || true
           [ -n "$TMDB_API_KEY" ] && printf '%s' "$TMDB_API_KEY" > tvapp/app/src/main/assets/tmdb_key.txt || true
           [ -n "$MDBLIST_API_KEY" ] && printf '%s' "$MDBLIST_API_KEY" > tvapp/app/src/main/assets/mdblist_key.txt || true
+          [ -n "$FANART_API_KEY" ] && printf '%s' "$FANART_API_KEY" > tvapp/app/src/main/assets/fanart_key.txt || true
           [ -n "$GEMINI_API_KEY" ] && printf '%s' "$GEMINI_API_KEY" > tvapp/app/src/main/assets/gemini_key.txt || true
           [ -n "$GROQ_API_KEY" ] && printf '%s' "$GROQ_API_KEY" > tvapp/app/src/main/assets/groq_key.txt || true
           [ -n "$OPENROUTER_API_KEY" ] && printf '%s' "$OPENROUTER_API_KEY" > tvapp/app/src/main/assets/openrouter_key.txt || true
