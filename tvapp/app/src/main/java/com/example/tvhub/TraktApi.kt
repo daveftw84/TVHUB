@@ -502,9 +502,19 @@ object TraktApi {
         return JSONObject().put(if (id.isShow) "shows" else "movies", JSONArray().put(item))
     }
 
+    /** POSTs [body]; waits and retries when Trakt says slow down (429, allowed about 1 write a second) or has a hiccup (5xx). */
     private fun send(clientId: String, token: String, path: String, body: JSONObject) {
-        val c = call(clientId, path, "POST", body, token)
-        if (c.responseCode !in 200..299) throw IOException("Trakt returned HTTP ${c.responseCode}")
+        var tries = 0
+        while (true) {
+            val c = call(clientId, path, "POST", body, token)
+            val code = c.responseCode
+            if (code in 200..299) return
+            if ((code == 429 || code >= 500) && tries++ < 5) {
+                val wait = c.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(1, 60) ?: (2L shl tries)
+                Thread.sleep(wait * 1000); continue
+            }
+            throw IOException("Trakt returned HTTP $code")
+        }
     }
 
     /** Whether a show is hidden from progress on trakt.tv (dropped). */
@@ -749,6 +759,7 @@ object TraktApi {
             send(clientId, token, "/sync/history", JSONObject().put("movies", JSONArray(chunk.map { (id, at) ->
                 JSONObject().put("ids", idsJson(id)).put("watched_at", if (at > 0) iso(at) else "released")
             })))
+            Thread.sleep(1100)   // Trakt allows about one write a second
         }
         shows.entries.chunked(20).forEach { chunk ->
             val arr = JSONArray(chunk.map { (show, plays) ->
@@ -759,6 +770,7 @@ object TraktApi {
                 }))
             })
             send(clientId, token, "/sync/history", JSONObject().put("shows", arr))
+            Thread.sleep(1100)
         }
     }
 

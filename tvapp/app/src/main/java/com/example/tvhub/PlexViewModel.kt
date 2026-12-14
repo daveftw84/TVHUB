@@ -1192,6 +1192,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 fun idKey(i: TraktId) = listOfNotNull(i.imdb, i.tmdb?.let { "tmdb:$it" }, i.tvdb?.let { "tvdb:$it" })
                 fun plexKeys(p: PlexItem) = listOfNotNull(p.imdb, p.tmdb?.let { "tmdb:$it" }, p.tvdb?.let { "tvdb:$it" })
                 var toPlexN = 0
+                var noIds = 0   // Plex items with no IMDb/TMDB/TVDB number (local or "Personal media" agent): Trakt can't match them
                 syncStatus = Ui.tr("Reading your Trakt history…")
                 val traktMovies = TraktApi.watchedMovies(key, token).flatMap { idKey(it) }.toSet()
                 val traktShows = TraktApi.watchedShows(key, token)
@@ -1222,16 +1223,16 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                         for (lib in libs) {
                             syncStatus = Ui.tr("Reading Plex: {0} · {1} ({2} of {3})", srv.name, lib.title, "${n + 1}", "${targets.size}")
                             if (lib.type == "movie") {
-                                for (m in all(srv, "/library/sections/${lib.id}/all?type=1&viewCount%3E%3E=1&includeGuids=1")) {
-                                    val keys = plexKeys(m); if (keys.isEmpty() || keys.any { it in traktMovies }) continue
+                                for (m in all(srv, "/library/sections/${lib.id}/all?type=1&viewCount%3E%3E=0&includeGuids=1")) {
+                                    val keys = plexKeys(m); if (keys.isEmpty()) { noIds++; continue }; if (keys.any { it in traktMovies }) continue
                                     val k = keys.first()
                                     if (k !in addMovies) addMovies[k] = TraktId(m.title, m.imdb, m.tmdb, m.tvdb, false) to m.lastViewedAt
                                 }
                             } else {
                                 val shows = all(srv, "/library/sections/${lib.id}/all?type=2&includeGuids=1").associateBy { it.ratingKey }
-                                for (ep in all(srv, "/library/sections/${lib.id}/all?type=4&viewCount%3E%3E=1")) {
+                                for (ep in all(srv, "/library/sections/${lib.id}/all?type=4&viewCount%3E%3E=0")) {
                                     val show = shows[ep.showKey] ?: continue
-                                    val keys = plexKeys(show); if (keys.isEmpty() || ep.season <= 0) continue
+                                    val keys = plexKeys(show); if (keys.isEmpty()) { noIds++; continue }; if (ep.season <= 0) continue
                                     val se = ep.season to ep.index
                                     if (keys.any { k -> se in byKey[k].orEmpty() }) continue
                                     val entry = addShows.getOrPut(keys.first()) { TraktId(show.title, show.imdb, show.tmdb, show.tvdb, true) to HashMap() }
@@ -1264,13 +1265,14 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     TraktApi.addHistoryDated(key, token, addMovies.values.toList(),
                         addShows.values.associate { (id, m) -> id to m.map { (se, at) -> TraktApi.Play(se.first, se.second, at) } })
                 }
-                Ui.tr("Synced ✓ · {0} movies and {1} episodes added to Trakt · {2} marked watched on Plex", "${addMovies.size}", "$eps", "$toPlexN")
+                Ui.tr("Synced ✓ · {0} movies and {1} episodes added to Trakt · {2} marked watched on Plex", "${addMovies.size}", "$eps", "$toPlexN") +
+                    (if (noIds > 0) " · " + Ui.tr("{0} watched items have no IMDb/TMDB number on Plex, so Trakt can't match them", "$noIds") else "")
             }
-            val first = !prefs.getBoolean("trakt_synced_once", false)
+            val first = !prefs.getBoolean("trakt_synced_v2", false)
             syncStatus = r.getOrElse { Ui.tr("Sync failed: {0}", it.message ?: "") }
             if (first) notice = Ui.tr("Plex history → Trakt: {0}", syncStatus ?: "")
             // Only a sync that worked waits a day; a failed one tries again next time.
-            if (r.isSuccess) prefs.edit().putLong("trakt_sync_at", System.currentTimeMillis()).putBoolean("trakt_synced_once", true).apply()
+            if (r.isSuccess) prefs.edit().putLong("trakt_sync_at", System.currentTimeMillis()).putBoolean("trakt_synced_v2", true).apply()
             refreshHome()
         }
     }
@@ -1535,7 +1537,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // Plex <-> Trakt watched sync once a day.
                 // The first time Plex and Trakt are both signed in, your whole Plex history goes to Trakt right away; then daily.
-                if (token != null && (!prefs.getBoolean("trakt_synced_once", false) || System.currentTimeMillis() - prefs.getLong("trakt_sync_at", 0) > 24 * 3_600_000L)) syncPlexTrakt()
+                if (token != null && (!prefs.getBoolean("trakt_synced_v2", false) || System.currentTimeMillis() - prefs.getLong("trakt_sync_at", 0) > 24 * 3_600_000L)) syncPlexTrakt()
                 // New episodes first, then what's airing soon, then movies coming soon.
                 if (token != null) loadEpisodeRows(key, token) else { hubNewEpisodes = emptyList(); hubUpcoming = emptyList() }
                 if (key.isNotEmpty()) { loadTrendingRows(key); loadDynamicRows(key); loadServiceRows(key); loadComingSoon(key, token) }
@@ -1921,7 +1923,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             if (key.isNotEmpty()) {
                 slot(1) {
                     // Because you watched: Trakt's "more like this" for what you watched last here.
-                    val last = plex("/library/sections/${lib.id}/all?sort=lastViewedAt:desc&includeGuids=1&viewCount%3E%3E=1", 3).firstOrNull { it.imdb != null } ?: return@slot null
+                    val last = plex("/library/sections/${lib.id}/all?sort=lastViewedAt:desc&includeGuids=1&viewCount%3E%3E=0", 3).firstOrNull { it.imdb != null } ?: return@slot null
                     OurRow("Because You Watched ${last.displayTitle}", "Trakt", fromTrakt({ _ -> TraktApi.related(key, kind, last.imdb!!, 100) }))
                 }
                 slot(3) { OurRow("Top 10 in ${lib.title} Today", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "trending", 100, p) }, 10), "top10") }
