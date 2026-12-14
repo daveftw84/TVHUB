@@ -3159,8 +3159,18 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     /** A title's poster: TMDB's (fast worldwide image network) for movies and shows, the Plex server's otherwise or as a fallback. */
     fun poster(item: PlexItem, width: Int = 360): String? {
         val plex = server?.let { s -> (item.posterThumb ?: item.thumb)?.let { PlexApi.imageUrl(s, it, width, width * 3 / 2) } }
-        if (item.type != "movie" && item.type != "show") return plex
-        return TmdbPosters.url(item.type == "show", item.tmdb, item.imdb, width, plex)
+        // Episodes and seasons show their show's poster. Lists like Home and Recently Added often come without the
+        // TMDB/IMDb numbers, so they're taken from the library copy.
+        val (isShow, key) = when (item.type) {
+            "movie" -> false to item.ratingKey
+            "show" -> true to item.ratingKey
+            "episode" -> true to item.showKey
+            "season" -> true to item.showKey
+            else -> return plex
+        }
+        val own = item.type == "movie" || item.type == "show"
+        val ids = index.ids(key)
+        return TmdbPosters.url(isShow, (if (own) item.tmdb else null) ?: ids?.first, (if (own) item.imdb else null) ?: ids?.second, width, plex)
     }
 
     fun landscape(item: PlexItem, width: Int = 720): String? =
@@ -3189,7 +3199,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     fun backdrop(item: PlexItem): String? {
         val plex = server?.let { s -> (item.art ?: item.thumb)?.let { PlexApi.imageUrl(s, it, 1920, 1080) } }
         if (item.type != "movie" && item.type != "show") return plex
-        return TmdbPosters.url(item.type == "show", item.tmdb, item.imdb, 1280, plex, backdrop = true)
+        val ids = index.ids(item.ratingKey)
+        return TmdbPosters.url(item.type == "show", item.tmdb ?: ids?.first, item.imdb ?: ids?.second, 1280, plex, backdrop = true)
     }
 
     fun report(item: PlexItem, state: String, timeMs: Long, durationMs: Long) {

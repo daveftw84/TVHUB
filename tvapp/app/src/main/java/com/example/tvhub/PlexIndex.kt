@@ -76,6 +76,30 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_library.db",
         readableDatabase.rawQuery("SELECT COUNT(*) FROM items WHERE type IN ('movie', 'show') AND (views > 0 OR viewed > 0)", null)
             .use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
+    /** Plex number → (TMDB, IMDb) for every title that has one, kept in memory (artwork lookups); refreshed every 10 minutes. */
+    @Volatile private var idMap: Map<String, Pair<String?, String?>> = emptyMap()
+    @Volatile private var idMapAt = 0L
+    @Volatile private var idMapLoading = false
+
+    /** The TMDB and IMDb numbers the library copy has for [ratingKey]. Never blocks: loads in the background the first time. */
+    fun ids(ratingKey: String?): Pair<String?, String?>? {
+        if (ratingKey == null) return null
+        if (System.currentTimeMillis() - idMapAt > 600_000L && !idMapLoading) {
+            idMapLoading = true
+            Thread {
+                runCatching {
+                    val m = HashMap<String, Pair<String?, String?>>()
+                    readableDatabase.rawQuery("SELECT rk, tmdb, imdb FROM items WHERE tmdb IS NOT NULL OR imdb IS NOT NULL", null).use { c ->
+                        while (c.moveToNext()) m[c.getString(0)] = c.getString(1) to c.getString(2)
+                    }
+                    idMap = m
+                }
+                idMapAt = System.currentTimeMillis(); idMapLoading = false
+            }.start()
+        }
+        return idMap[ratingKey]
+    }
+
     /** Just these titles, by Plex number. */
     fun byKeys(keys: Collection<String>): List<PlexItem> =
         keys.distinct().chunked(500).flatMap { part ->
