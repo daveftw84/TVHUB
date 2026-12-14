@@ -145,7 +145,10 @@ fun NetflixHome(vm: PlexViewModel) {
                     Text(if (hero.type == "show") "S E R I E S" else "F I L M", color = Accent, fontWeight = FontWeight.Black, fontSize = 12.sp)
                     var fanLogo by remember(hero) { mutableStateOf<String?>(null) }
                     if (Fanart.anyConfigured) LaunchedEffect(hero) { fanLogo = Fanart.bestForItem(hero)?.logo }
-                    val logo = fanLogo ?: hero.clearLogo?.let { vm.image(it, 600, 240) }
+                    // Title logo: Fanart.tv, then TMDB, then Plex's own.
+                    var tmdbLogo by remember(hero) { mutableStateOf<String?>(null) }
+                    if (fanLogo == null) LaunchedEffect(hero) { tmdbLogo = runCatching { Tmdb.forItem(hero)?.logo }.getOrNull() }
+                    val logo = fanLogo ?: tmdbLogo ?: hero.clearLogo?.let { vm.image(it, 600, 240) }
                     if (logo != null) AsyncImage(model = logo, contentDescription = hero.displayTitle, contentScale = ContentScale.Fit,
                         alignment = if (tv) Alignment.CenterStart else Alignment.Center,
                         modifier = Modifier.padding(vertical = 6.dp).height(if (compact) 64.dp else if (tv) 90.dp else 80.dp).fillMaxWidth())
@@ -155,6 +158,10 @@ fun NetflixHome(vm: PlexViewModel) {
                         hero.duration.takeIf { it > 0 && hero.type == "movie" }?.let { "${it / 3_600_000}h ${(it / 60_000) % 60}m" },
                         hero.genres.take(3).joinToString(" • ").ifEmpty { null }).joinToString("  ·  ")
                     if (meta.isNotEmpty()) Text(meta, color = Color(0xFFDDDDDD), style = MaterialTheme.typography.bodyMedium)
+                    // Scores (IMDb, Rotten Tomatoes, Metacritic) when Plex or MDBList has them.
+                    val scores = hero.ratings.filter { it.source == "imdb" || it.source == "rt" || it.source == "metacritic" }.distinctBy { it.source }
+                        .joinToString("   ") { it.label }
+                    if (scores.isNotEmpty()) Text(scores, color = Color(0xFFF5C518), fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
                     if (tv) storyIn(when (hero.type) { "movie" -> "movies"; "show" -> "shows"; else -> null }, hero.imdb, hero.summary)?.let {
                         Text(it, color = Color(0xFFCCCCCC), maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)) }
@@ -163,6 +170,10 @@ fun NetflixHome(vm: PlexViewModel) {
                             if (hero.playable) vm.play(hero) else vm.open(hero)
                         }
                         HeroButton("ⓘ  More Info") { vm.open(hero) }
+                        if (TraktAccount.signedIn && !Profiles.kids && (hero.type == "movie" || hero.type == "show")) {
+                            val ht = HubTitle(hero.displayTitle, "", null, hero, traktId = TraktId(hero.title, hero.imdb, hero.tmdb, hero.tvdb, hero.type == "show"))
+                            HeroButton(if (vm.inMyList(ht)) "✓  " + Ui.tr("In My List") else "+  " + Ui.tr("My List")) { vm.toggleMyList(ht) }
+                        }
                     }
                     if (featured.size > 1 && !compact) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         featured.indices.forEach { i ->
@@ -175,6 +186,17 @@ fun NetflixHome(vm: PlexViewModel) {
     }
     val rows: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
         val cont = keep(vm.hubContinue)
+        // No title twice down the page: rows below skip what's already shown above (a row keeps all its titles if
+        // removing repeats would leave it too short).
+        val shown = HashSet<String>()
+        fun idKey(t: HubTitle) = t.item?.ratingKey ?: t.traktId?.let { it.imdb ?: it.tmdb?.let { n -> "tmdb$n" } } ?: t.title.lowercase()
+        fun fresh(l: List<HubTitle>): List<HubTitle> {
+            val left = l.filter { idKey(it) !in shown }
+            val use = if (left.size >= 3) left else l
+            use.forEach { shown += idKey(it) }
+            return use
+        }
+        cont.forEach { shown += idKey(it) }
         if (cont.isNotEmpty()) item {
             NfRow("Continue Watching") {
                 items(cont) { t -> WideCard(vm, t, tv) { openTitle(t) } }
@@ -194,7 +216,9 @@ fun NetflixHome(vm: PlexViewModel) {
         // Rows from the titles you picked ("Pick 3 you like"), or an invite to pick some.
         if (!Profiles.kids) {
             vm.personalRows.forEach { row ->
+                // Titles on your Plex first.
                 val cards = vm.aiCards(keep(row.cards)).let { l -> if (vm.plexOnly) l.filter { it.item != null } else l }
+                    .sortedByDescending { it.item != null }.let { if (it.size >= 3) fresh(it) else it }
                 if (cards.size >= 3) item(key = "mine:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
             }
             if (!Taste.picked) item(key = "tastecta") {
@@ -256,7 +280,7 @@ fun NetflixHome(vm: PlexViewModel) {
             }
         }
         vm.hubAi.forEach { row ->
-            val cards = vm.aiCards(keep(row.cards))
+            val cards = vm.aiCards(keep(row.cards)).let { if (it.size >= 3) fresh(it) else it }
             // A mixed row on the Movies or TV Shows page keeps only its own kind: too few left and it's skipped.
             if (cards.size >= 3) item(key = "ai:" + row.title) { NfRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason) { items(cards) { t -> NfPoster(t, cardW, badge = vm.aiBadge(t), caption = true) { Habits.picked(row.title, t.title); openTitle(t) } } } }
         }

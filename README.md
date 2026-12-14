@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.15.** The big picture at the top of Movies and TV Shows gets the title logo from TMDB when Fanart.tv has none, shows IMDb, Rotten Tomatoes and Metacritic scores, and has a + My List button (your Trakt watchlist) next to Play and More Info. Rows no longer repeat titles shown above them: your personal, MDBList and AI rows skip anything already in Continue Watching or an earlier row (a row keeps its titles if removing repeats would leave it too short), and titles on your Plex come first in personal and list rows.
+
 **5.14.** Your own MDBList lists (with your key in Settings › Services › MDBList) show on Movies and TV Shows more reliably: up to 10 of your lists instead of 3, dynamic lists that report 0 items are no longer skipped, and a list row needs 3 titles instead of 4 after watched titles are hidden.
 
 **5.13.** AI picks on Movies and TV Shows no longer vanish. Your last picks stay on screen while new ones are made, and stay if making them fails, which used to leave the page with no AI rows and no message. When there are none yet, a line says what's happening or what went wrong, with a Try again button. A row now needs 3 titles instead of 4 after watched and low-scored titles are taken out, so rows split between Movies and TV Shows aren't dropped as often.
