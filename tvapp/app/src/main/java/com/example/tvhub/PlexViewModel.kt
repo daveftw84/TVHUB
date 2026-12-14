@@ -1354,6 +1354,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         if (syncJob?.isActive == true) return
         syncJob = viewModelScope.launch {
+            var failedParts = 0
             val r = io {
                 val key = traktKey()
                 val token = TraktAccount.token(ctx) ?: throw IllegalStateException("Sign in to Trakt first.")
@@ -1386,25 +1387,62 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         return out
                     }
+                    fun addMovie(id: TraktId, keys: List<String>, at: Long) {
+                        if (keys.isEmpty() || keys.any { it in traktMovies }) return
+                        val k = keys.first(); val old = addMovies[k]
+                        if (old == null || (at > 0 && (old.second <= 0 || at < old.second))) addMovies[k] = id to at   // first time you watched it
+                    }
+                    fun addEpisode(id: TraktId, keys: List<String>, season: Int, episode: Int, at: Long) {
+                        if (keys.isEmpty() || season <= 0 || episode <= 0) return
+                        val se = season to episode
+                        if (keys.any { k -> se in byKey[k].orEmpty() }) return
+                        val m = addShows.getOrPut(keys.first()) { id to HashMap() }.second
+                        val old = m[se]
+                        if (old == null || (at > 0 && (old <= 0 || at < old))) m[se] = at
+                    }
+                    // Servers you own also keep a play history that survives deleted titles and reset watch marks.
+                    val owned = others.filter { it.owned }.map { it.name }.toSet()
+                    val resolved = HashMap<String, TraktId?>(); var lookups = 0
+                    fun resolve(title: String, year: Int, show: Boolean): TraktId? {
+                        val k = "$show|$title|$year"
+                        if (resolved.containsKey(k)) return resolved[k]
+                        return (if (lookups++ >= 600) null else tmdbResolve(title, year, show)).also { resolved[k] = it }
+                    }
                     targets.distinctBy { it.name }.forEachIndexed { n, srv ->
                         val libs = runCatching { PlexApi.libraries(srv, clientId) }.getOrNull().orEmpty().filter { it.type == "movie" || it.type == "show" }
+                        val moviesByRk = HashMap<String, PlexItem>(); val showsByRk = HashMap<String, PlexItem>()
                         for (lib in libs) {
                             syncStatus = Ui.tr("Reading Plex: {0} · {1} ({2} of {3})", srv.name, lib.title, "${n + 1}", "${targets.size}")
                             if (lib.type == "movie") {
-                                for (m in all(srv, "/library/sections/${lib.id}/all?type=1&viewCount%3E%3E=0&includeGuids=1")) {
-                                    val keys = plexKeys(m); if (keys.isEmpty()) { noIds++; continue }; if (keys.any { it in traktMovies }) continue
-                                    val k = keys.first()
-                                    if (k !in addMovies) addMovies[k] = TraktId(m.title, m.imdb, m.tmdb, m.tvdb, false) to m.lastViewedAt
+                                for (m in all(srv, "/library/sections/${lib.id}/all?type=1&includeGuids=1")) {
+                                    m.ratingKey?.let { moviesByRk[it] = m }
+                                    if (m.viewCount <= 0) continue
+                                    val keys = plexKeys(m); if (keys.isEmpty()) { noIds++; continue }
+                                    addMovie(TraktId(m.title, m.imdb, m.tmdb, m.tvdb, false), keys, m.lastViewedAt)
                                 }
                             } else {
                                 val shows = all(srv, "/library/sections/${lib.id}/all?type=2&includeGuids=1").associateBy { it.ratingKey }
+                                shows.forEach { (rk, sh) -> if (rk != null) showsByRk[rk] = sh }
                                 for (ep in all(srv, "/library/sections/${lib.id}/all?type=4&viewCount%3E%3E=0")) {
                                     val show = shows[ep.showKey] ?: continue
-                                    val keys = plexKeys(show); if (keys.isEmpty()) { noIds++; continue }; if (ep.season <= 0) continue
-                                    val se = ep.season to ep.index
-                                    if (keys.any { k -> se in byKey[k].orEmpty() }) continue
-                                    val entry = addShows.getOrPut(keys.first()) { TraktId(show.title, show.imdb, show.tmdb, show.tvdb, true) to HashMap() }
-                                    entry.second.putIfAbsent(se, ep.lastViewedAt)
+                                    val keys = plexKeys(show); if (keys.isEmpty()) { noIds++; continue }
+                                    addEpisode(TraktId(show.title, show.imdb, show.tmdb, show.tvdb, true), keys, ep.season, ep.index, ep.lastViewedAt)
+                                }
+                            }
+                        }
+                        if (srv.name in owned) {
+                            syncStatus = Ui.tr("Reading Plex play history: {0}", srv.name)
+                            val plays = runCatching { PlexApi.history(srv, clientId) }.getOrNull().orEmpty()
+                            for (p in plays) {
+                                val at = p.viewedAt * 1000
+                                if (p.type == "movie") {
+                                    val m = p.ratingKey?.let { moviesByRk[it] }
+                                    val id = if (m != null && plexKeys(m).isNotEmpty()) TraktId(m.title, m.imdb, m.tmdb, m.tvdb, false) else resolve(p.title, p.year, false)
+                                    if (id != null) addMovie(id, idKey(id), at)
+                                } else if (p.type == "episode") {
+                                    val sh = p.showKey?.let { showsByRk[it] }
+                                    val id = if (sh != null && plexKeys(sh).isNotEmpty()) TraktId(sh.title, sh.imdb, sh.tmdb, sh.tvdb, true) else resolve(p.showTitle, 0, true)
+                                    if (id != null) addEpisode(id, idKey(id), p.season, p.episode, at)
                                 }
                             }
                         }
@@ -1428,19 +1466,26 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 val eps = addShows.values.sumOf { it.second.size }
+                var res = TraktApi.HistoryResult(0, 0, 0, 0)
                 if (toTrakt && (addMovies.isNotEmpty() || eps > 0)) {
                     syncStatus = Ui.tr("Sending {0} movies and {1} episodes to Trakt…", "${addMovies.size}", "$eps")
-                    TraktApi.addHistoryDated(key, token, addMovies.values.toList(),
-                        addShows.values.associate { (id, m) -> id to m.map { (se, at) -> TraktApi.Play(se.first, se.second, at) } })
+                    res = TraktApi.addHistoryDated(key, token, addMovies.values.toList(),
+                        addShows.values.associate { (id, m) -> id to m.map { (se, at) -> TraktApi.Play(se.first, se.second, at) } }) { i, total ->
+                        syncStatus = Ui.tr("Sending to Trakt: part {0} of {1}…", "$i", "$total")
+                    }
                 }
-                Ui.tr("Synced ✓ · {0} movies and {1} episodes added to Trakt · {2} marked watched on Plex", "${addMovies.size}", "$eps", "$toPlexN") +
+                failedParts = res.failed
+                if (res.failed > 0 && res.movies + res.episodes == 0) throw java.io.IOException(Ui.tr("Trakt didn't accept the history. Try again later."))
+                Ui.tr("Synced ✓ · {0} movies and {1} episodes added to Trakt · {2} marked watched on Plex", "${res.movies}", "${res.episodes}", "$toPlexN") +
+                    (if (res.notFound > 0) " · " + Ui.tr("{0} titles Trakt couldn't find", "${res.notFound}") else "") +
+                    (if (res.failed > 0) " · " + Ui.tr("{0} parts failed; they'll be retried next sync", "${res.failed}") else "") +
                     (if (noIds > 0) " · " + Ui.tr("{0} watched items have no IMDb/TMDB number on Plex, so Trakt can't match them", "$noIds") else "")
             }
-            val first = !prefs.getBoolean("trakt_synced_v2", false)
+            val first = !prefs.getBoolean("trakt_synced_v3", false)
             syncStatus = r.getOrElse { Ui.tr("Sync failed: {0}", it.message ?: "") }
             if (first) notice = Ui.tr("Plex history → Trakt: {0}", syncStatus ?: "")
             // Only a sync that worked waits a day; a failed one tries again next time.
-            if (r.isSuccess) prefs.edit().putLong("trakt_sync_at", System.currentTimeMillis()).putBoolean("trakt_synced_v2", true).apply()
+            if (r.isSuccess) prefs.edit().putLong("trakt_sync_at", System.currentTimeMillis() - (if (failedParts > 0) 23 * 3_600_000L else 0L)).putBoolean("trakt_synced_v3", true).apply()   // failed parts: retry in about an hour
             refreshHome()
         }
     }
@@ -1871,7 +1916,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // Plex <-> Trakt watched sync once a day.
                 // The first time Plex and Trakt are both signed in, your whole Plex history goes to Trakt right away; then daily.
-                if (token != null && (!prefs.getBoolean("trakt_synced_v2", false) || System.currentTimeMillis() - prefs.getLong("trakt_sync_at", 0) > 24 * 3_600_000L)) syncPlexTrakt()
+                if (token != null && (!prefs.getBoolean("trakt_synced_v3", false) || System.currentTimeMillis() - prefs.getLong("trakt_sync_at", 0) > 24 * 3_600_000L)) syncPlexTrakt()
                 // New episodes first, then what's airing soon, then movies coming soon.
                 if (token != null) loadEpisodeRows(key, token) else { hubNewEpisodes = emptyList(); hubUpcoming = emptyList() }
                 if (key.isNotEmpty()) { loadTrendingRows(key); loadDynamicRows(key); loadServiceRows(key); loadComingSoon(key, token) }

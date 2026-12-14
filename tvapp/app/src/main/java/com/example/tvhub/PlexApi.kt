@@ -207,6 +207,30 @@ object PlexApi {
         return PlexPageResult(items, container.optInt("totalSize", start + items.size))
     }
 
+    /** One play from the server's own history (kept even after the title is deleted from the library). */
+    data class HistoryPlay(val type: String, val title: String, val showTitle: String, val showKey: String?, val ratingKey: String?,
+                           val season: Int, val episode: Int, val year: Int, val viewedAt: Long)
+
+    /** Every play the server owner made on this server, oldest first. Only works on a server you own. */
+    fun history(s: PlexServer, clientId: String): List<HistoryPlay> {
+        val out = ArrayList<HistoryPlay>(); var start = 0
+        while (start < 200_000) {
+            val url = "${s.url}/status/sessions/history/all?accountID=1&sort=viewedAt:asc&X-Plex-Container-Start=$start&X-Plex-Container-Size=1000"
+            val a = JSONObject(request(url, s.token, clientId, timeout = 30_000)).getJSONObject("MediaContainer").optJSONArray("Metadata") ?: break
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                out += HistoryPlay(o.optString("type"), o.optString("title"), o.optString("grandparentTitle"),
+                    o.optString("grandparentKey").substringAfterLast('/').ifBlank { null }, o.optString("ratingKey").ifBlank { null },
+                    o.optInt("parentIndex"), o.optInt("index"),
+                    o.optInt("year").takeIf { it > 0 } ?: o.optString("originallyAvailableAt").take(4).toIntOrNull() ?: 0,
+                    o.optLong("viewedAt"))
+            }
+            start += a.length()
+            if (a.length() < 1000) break
+        }
+        return out
+    }
+
     /** A library's filter values (studio, network, genre...): (key, name) pairs. */
     fun directories(s: PlexServer, clientId: String, path: String): List<Pair<String, String>> {
         val c = JSONObject(request(s.url + path, s.token, clientId)).getJSONObject("MediaContainer")

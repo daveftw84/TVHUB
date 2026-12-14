@@ -44,11 +44,11 @@ object TraktApi {
     data class DeviceCode(val deviceCode: String, val userCode: String, val url: String, val interval: Int, val expiresIn: Int)
     data class Tokens(val access: String, val refresh: String, val expiresAtMs: Long)
 
-    private fun call(clientId: String, path: String, method: String = "GET", body: JSONObject? = null, token: String? = null): HttpURLConnection {
+    private fun call(clientId: String, path: String, method: String = "GET", body: JSONObject? = null, token: String? = null, readMs: Int = 20_000): HttpURLConnection {
         val c = URL("https://api.trakt.tv$path").openConnection() as HttpURLConnection
         c.requestMethod = method
         c.connectTimeout = 15_000
-        c.readTimeout = 20_000
+        c.readTimeout = readMs
         c.setRequestProperty("Content-Type", "application/json")
         c.setRequestProperty("trakt-api-version", "2")
         c.setRequestProperty("trakt-api-key", clientId)
@@ -503,6 +503,21 @@ object TraktApi {
     }
 
     /** POSTs [body]; waits and retries when Trakt says slow down (429, allowed about 1 write a second) or has a hiccup (5xx). */
+    /** Like send, but returns Trakt's answer (what it added and what it couldn't find). */
+    private fun sendRead(clientId: String, token: String, path: String, body: JSONObject): JSONObject {
+        var tries = 0
+        while (true) {
+            val c = runCatching { call(clientId, path, "POST", body, token, readMs = 90_000) }.getOrNull()
+            val code = runCatching { c?.responseCode }.getOrNull() ?: -1
+            if (code in 200..299) return runCatching { JSONObject(c!!.inputStream.bufferedReader().use { it.readText() }) }.getOrDefault(JSONObject())
+            if ((code == 429 || code >= 500 || code == -1) && tries++ < 5) {
+                val wait = c?.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(1, 60) ?: (2L shl tries)
+                Thread.sleep(wait * 1000); continue
+            }
+            throw IOException("Trakt returned HTTP $code")
+        }
+    }
+
     private fun send(clientId: String, token: String, path: String, body: JSONObject) {
         var tries = 0
         while (true) {
@@ -754,24 +769,42 @@ object TraktApi {
      * Adds plays with their real watch dates (watched_at), so old Plex history lands on the right days instead of today.
      * Sent in batches of 100 titles.
      */
-    fun addHistoryDated(clientId: String, token: String, movies: List<Pair<TraktId, Long>>, shows: Map<TraktId, List<Play>>) {
-        movies.chunked(100).forEach { chunk ->
-            send(clientId, token, "/sync/history", JSONObject().put("movies", JSONArray(chunk.map { (id, at) ->
+    data class HistoryResult(val movies: Int, val episodes: Int, val notFound: Int, val failed: Int)
+
+    fun addHistoryDated(clientId: String, token: String, movies: List<Pair<TraktId, Long>>, shows: Map<TraktId, List<Play>>,
+                        progress: (Int, Int) -> Unit = { _, _ -> }): HistoryResult {
+        var m = 0; var e = 0; var nf = 0; var failed = 0
+        // Batches of about 250 plays: big enough to be quick, small enough that Trakt answers before timing out.
+        val batches = ArrayList<JSONObject>()
+        movies.chunked(250).forEach { chunk ->
+            batches += JSONObject().put("movies", JSONArray(chunk.map { (id, at) ->
                 JSONObject().put("ids", idsJson(id)).put("watched_at", if (at > 0) iso(at) else "released")
-            })))
-            Thread.sleep(1100)   // Trakt allows about one write a second
+            }))
         }
-        shows.entries.chunked(20).forEach { chunk ->
-            val arr = JSONArray(chunk.map { (show, plays) ->
-                JSONObject().put("ids", idsJson(show)).put("seasons", JSONArray(plays.groupBy { it.season }.map { (sn, list) ->
+        var cur = JSONArray(); var size = 0
+        fun flush() { if (cur.length() > 0) batches += JSONObject().put("shows", cur); cur = JSONArray(); size = 0 }
+        for ((show, plays) in shows) {
+            for (part in plays.chunked(250)) {
+                if (size + part.size > 250) flush()
+                cur.put(JSONObject().put("ids", idsJson(show)).put("seasons", JSONArray(part.groupBy { it.season }.map { (sn, list) ->
                     JSONObject().put("number", sn).put("episodes", JSONArray(list.map {
                         JSONObject().put("number", it.episode).put("watched_at", if (it.at > 0) iso(it.at) else "released")
                     }))
-                }))
-            })
-            send(clientId, token, "/sync/history", JSONObject().put("shows", arr))
-            Thread.sleep(1100)
+                })))
+                size += part.size
+            }
         }
+        flush()
+        batches.forEachIndexed { i, body ->
+            progress(i + 1, batches.size)
+            val res = runCatching { sendRead(clientId, token, "/sync/history", body) }.getOrNull()
+            if (res == null) failed++ else {
+                res.optJSONObject("added")?.let { m += it.optInt("movies"); e += it.optInt("episodes") }
+                res.optJSONObject("not_found")?.let { o -> nf += (o.optJSONArray("movies")?.length() ?: 0) + (o.optJSONArray("shows")?.length() ?: 0) + (o.optJSONArray("episodes")?.length() ?: 0) }
+            }
+            Thread.sleep(1100)   // Trakt allows about one write a second
+        }
+        return HistoryResult(m, e, nf, failed)
     }
 
     private fun addTo(path: String, clientId: String, token: String, movies: List<TraktId>, shows: Map<TraktId, Set<Pair<Int, Int>>>) {
