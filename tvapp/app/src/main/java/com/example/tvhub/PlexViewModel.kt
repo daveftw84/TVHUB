@@ -759,7 +759,14 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 if (hubAi.isNotEmpty()) { scoreCards(hubAi.flatMap { it.cards }); return@launch }
             }
             if ((io { index.count() }.getOrNull() ?: 0) == 0) return@launch
-            aiStatus = "Claude is picking titles for you…"
+            // Older picks stay on screen while new ones are made (and if making them fails).
+            if (hubAi.isEmpty() && saved != null) runCatching {
+                val a = org.json.JSONArray(saved)
+                hubAi = (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+                    AiRow(o.getString("t"), o.optString("r"), cardsFor(o.getJSONArray("k").let { k -> (0 until k.length()).map { k.getString(it) } }))
+                }.filter { it.cards.size >= 3 }
+            }
+            aiStatus = "Making AI picks for you…"
             // Everything we know about your taste (titles and habits only).
             val key = traktKey()
             val token = if (TraktAccount.signedIn) io { TraktAccount.token(ctx) }.getOrNull() else null
@@ -828,15 +835,15 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 val out = (trendRow + picked.filter { r ->
                     val keys = r.cards.mapNotNull { it.item?.ratingKey }
                     keys.isEmpty() || keys.count { it in trendKeys } * 2 < keys.size
-                }).filter { it.cards.size >= 4 }
-                hubAi = out
+                }).filter { it.cards.size >= 3 }
+                if (out.isNotEmpty()) hubAi = out
                 scoreCards(out.flatMap { it.cards })
-                aiStatus = if (out.isEmpty()) "Claude didn't find good picks this time." else null
+                aiStatus = if (out.isEmpty()) "The AI didn't find good picks this time." else null
                 AiLog.note(AiModels.Task.PICKS, Ui.tr("Made {0} rows: {1}", out.size, out.joinToString(", ") { it.title }))
                 val a = org.json.JSONArray()
                 out.forEach { row -> a.put(org.json.JSONObject().put("t", row.title).put("r", row.reason).put("k", org.json.JSONArray(row.cards.mapNotNull { it.item?.ratingKey }))) }
                 prefs.edit().putString("ai_rows_v2", a.toString()).putLong("ai_rows_v2_at", System.currentTimeMillis()).apply()
-            }.onFailure { aiStatus = it.message }
+            }.onFailure { aiStatus = Ui.tr("AI picks couldn't be made: {0}", it.message ?: "") }
         }
     }
 

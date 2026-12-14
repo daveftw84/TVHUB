@@ -247,10 +247,18 @@ fun NetflixHome(vm: PlexViewModel) {
                 Pill(if (vm.hideWatchedAi) "✓ " + Ui.tr("Hide watched in AI rows") else Ui.tr("Hide watched in AI rows")) { vm.toggleHideWatchedAi() }
             }
         }
+        // While picks are being made, or when making them failed: say so, with a way to try again.
+        if (vm.hubAi.isEmpty() && vm.aiStatus != null && AiPicks.on && !Profiles.kids) item(key = "aistatus") {
+            Row(Modifier.padding(horizontal = if (rememberIsTv()) 48.dp else 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("✨ " + Ui.tr(vm.aiStatus ?: ""), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(12.dp))
+                Pill(Ui.tr("Try again")) { vm.loadAiPicks(emptyList(), force = true) }
+            }
+        }
         vm.hubAi.forEach { row ->
             val cards = vm.aiCards(keep(row.cards))
             // A mixed row on the Movies or TV Shows page keeps only its own kind: too few left and it's skipped.
-            if (cards.size >= 4) item(key = "ai:" + row.title) { NfRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason) { items(cards) { t -> NfPoster(t, cardW, badge = vm.aiBadge(t), caption = true) { Habits.picked(row.title, t.title); openTitle(t) } } } }
+            if (cards.size >= 3) item(key = "ai:" + row.title) { NfRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason) { items(cards) { t -> NfPoster(t, cardW, badge = vm.aiBadge(t), caption = true) { Habits.picked(row.title, t.title); openTitle(t) } } } }
         }
         // The season's rows and today's rotating picks (new every visit).
         vm.hubDynamic.forEach { (title, all) ->
