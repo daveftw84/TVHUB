@@ -968,9 +968,29 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         DynamicRows.forVisit(false, visit, 2).firstNotNullOfOrNull { row("shows", it) }?.let { out += ("🎲 Today's Pick: " + it.first) to it.second; hubDynamic = out.toList() }
     }
 
+    /** TMDB /trending/{movie|tv}/day, two pages, as Trakt-style titles (TMDB id, poster, overview). Empty without a TMDB key. */
+    private fun tmdbTrending(show: Boolean): List<TraktApi.Title> {
+        if (!Tmdb.configured) return emptyList()
+        val out = ArrayList<TraktApi.Title>()
+        for (page in 1..2) {
+            val r = Tmdb.get("/trending/" + (if (show) "tv" else "movie") + "/day?page=$page&language=" + Tmdb.lang(), 3 * 3_600_000L)
+                .optJSONArray("results") ?: break
+            for (i in 0 until r.length()) {
+                val o = r.optJSONObject(i) ?: continue
+                val title = o.optString(if (show) "name" else "title").ifBlank { continue }
+                val year = o.optString(if (show) "first_air_date" else "release_date").take(4).toIntOrNull() ?: 0
+                val poster = o.optString("poster_path").ifEmpty { null }?.let { "https://image.tmdb.org/t/p/w342$it" }
+                out += TraktApi.Title(TraktId(title, null, o.optLong("id").takeIf { it > 0 }?.toString(), null, show), year,
+                    o.optString("overview").ifEmpty { null }, poster)
+            }
+        }
+        return out.distinctBy { it.id.tmdb }.take(40)
+    }
+
     private suspend fun loadTrendingRows(key: String) {
         for (kind in listOf("movies", "shows")) {
-            val list = io { TraktApi.trending(key, kind, 40) }.getOrNull().orEmpty()
+            // TMDB's trending-today chart first (what people are actually watching); Trakt only without a TMDB key.
+            val list = io { tmdbTrending(kind == "shows") }.getOrNull().orEmpty().ifEmpty { io { TraktApi.trending(key, kind, 40) }.getOrNull().orEmpty() }
             val have = io { matchAll(list.map { it.id }) }.getOrNull() ?: list.map { null }
             val cards = list.mapIndexed { i, t ->
                 val item = have.getOrNull(i)

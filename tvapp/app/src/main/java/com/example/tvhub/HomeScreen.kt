@@ -398,10 +398,10 @@ fun HomeScreen(
                 }
             }
             if (plex.hubTrendingMovies.isNotEmpty()) item {
-                HubRow("Trending Movies", "on Trakt today", plex.hubTrendingMovies.size, all = plex.hubTrendingMovies) { items(plex.hubTrendingMovies) { t -> PosterCard(t, posterW) { onTitle(t) } } }
+                HubRow("Trending Movies", "on TMDB today", plex.hubTrendingMovies.size, all = plex.hubTrendingMovies) { items(plex.hubTrendingMovies) { t -> PosterCard(t, posterW) { onTitle(t) } } }
             }
             if (plex.hubTrendingShows.isNotEmpty()) item {
-                HubRow("Trending TV Shows", "on Trakt today", plex.hubTrendingShows.size, all = plex.hubTrendingShows) { items(plex.hubTrendingShows) { t -> PosterCard(t, posterW) { onTitle(t) } } }
+                HubRow("Trending TV Shows", "on TMDB today", plex.hubTrendingShows.size, all = plex.hubTrendingShows) { items(plex.hubTrendingShows) { t -> PosterCard(t, posterW) { onTitle(t) } } }
             }
         }
 

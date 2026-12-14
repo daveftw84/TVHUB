@@ -247,10 +247,10 @@ fun NetflixHome(vm: PlexViewModel) {
         }
         // Trending right now (Trakt): what's on Plex plays, the rest can be added or requested.
         if (sec != "show" && vm.hubTrendingMovies.isNotEmpty()) item {
-            NfRow("Trending Movies", "today on Trakt") { items(vm.hubTrendingMovies) { t -> NfPoster(t, cardW) { openTitle(t) } } }
+            NfRow("Trending Movies", "today on TMDB") { items(vm.hubTrendingMovies) { t -> NfPoster(t, cardW) { openTitle(t) } } }
         }
         if (sec != "movie" && vm.hubTrendingShows.isNotEmpty()) item {
-            NfRow("Trending TV Shows", "today on Trakt") { items(vm.hubTrendingShows) { t -> NfPoster(t, cardW) { openTitle(t) } } }
+            NfRow("Trending TV Shows", "today on TMDB") { items(vm.hubTrendingShows) { t -> NfPoster(t, cardW) { openTitle(t) } } }
         }
         val trendMore = keep(vm.hubTrending.drop(10))
         if (trendMore.isNotEmpty()) item {
