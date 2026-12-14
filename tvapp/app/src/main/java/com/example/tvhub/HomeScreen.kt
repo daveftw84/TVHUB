@@ -491,34 +491,7 @@ fun HomeScreen(
                 }
             }
         }
-        // Netflix, Hulu, Prime Video, Crunchyroll...: one press away.
-        if (show(HomeCategory.STREAMING) && !Profiles.kids) item {
-            HubRow("Streaming Apps") {
-                items(StreamingApps.forMode, key = { "sa:" + it.name }) { a ->
-                    val have = remember(a.name) { StreamingApps.installed(ctx, a) != null }
-                    Box(Modifier.width(if (tv) 170.dp else 130.dp).aspectRatio(16f / 9f).focusRing(CardShape, 1.06f).clip(CardShape)
-                        .background(Color(a.color)).clickable { StreamingApps.open(ctx, a)?.let { m -> android.widget.Toast.makeText(ctx, Ui.tr(m), android.widget.Toast.LENGTH_SHORT).show() } },
-                        contentAlignment = Alignment.Center) {
-                        Text(a.name, color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
-                        if (!have) Text("Get", color = Color.White, style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x66000000)).padding(horizontal = 6.dp))
-                    }
-                }
-            }
-        }
-        // New & Popular on each service: on your Plex it plays here, otherwise it opens in that service's own app.
-        if (vod && show(HomeCategory.SERVICE_ROWS) && !Profiles.kids) plex.hubServices.forEach { (service, cards) ->
-            item(key = "svc:$service") {
-                HubRow("New & Popular on $service", "opens in the $service app", all = cards) {
-                    items(cards) { t ->
-                        PosterCard(t, posterW) {
-                            val item = t.item
-                            if (item != null) onOpenPlex(item) else resolve(t, false)   // on Plex after all? Else watch on the service, or add it on Trakt
-                        }
-                    }
-                }
-            }
-        }
+        // Streaming apps and New & Popular on each service live in Movies and TV Shows now.
         // Launcher mode: your other apps.
         if (show(HomeCategory.APPS) && launcherOn) item {
             HubRow("Apps", count = apps.size) {
@@ -1776,5 +1749,26 @@ fun LiveChannelRows(live: LiveViewModel, title: @Composable (String, String) -> 
                 items(top, key = { "tw:" + it.first.key }) { (ch, _) -> ChannelCard(ch, live.nowNext(ch).first?.title, tv) { LiveNav.watch?.invoke(ch) } }
             }
         }
+    }
+}
+
+
+/** Netflix, Hulu, Prime Video, Crunchyroll...: one press away ("Get" when the app isn't installed). Items for a row. */
+fun androidx.compose.foundation.lazy.LazyListScope.streamingAppItems() {
+    if (Profiles.kids) return
+    items(StreamingApps.forMode, key = { "sa:" + it.name }) { a -> StreamingAppTile(a) }
+}
+
+@Composable
+fun StreamingAppTile(a: StreamingApps.App) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val tv = rememberIsTv()
+    val have = remember(a.name) { StreamingApps.installed(ctx, a) != null }
+    Box(Modifier.width(if (tv) 170.dp else 130.dp).aspectRatio(16f / 9f).focusRing(CardShape, 1.06f).clip(CardShape)
+        .background(Color(a.color)).clickable { StreamingApps.open(ctx, a)?.let { m -> android.widget.Toast.makeText(ctx, Ui.tr(m), android.widget.Toast.LENGTH_SHORT).show() } },
+        contentAlignment = Alignment.Center) {
+        Text(a.name, color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
+        if (!have) Text("Get", color = Color.White, style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x66000000)).padding(horizontal = 6.dp))
     }
 }

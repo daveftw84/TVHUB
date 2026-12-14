@@ -207,6 +207,14 @@ fun NetflixHome(vm: PlexViewModel) {
                 NfRow(row.name) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } }
             }
         }
+        // Streaming apps, then New & Popular on each service (titles on your Plex play here; others open the service's app).
+        if ((sec == "movie" || sec == "show") && !Profiles.kids) item(key = "streamapps") { NfRow("Streaming Apps") { streamingAppItems() } }
+        if ((sec == "movie" || sec == "show") && !Profiles.kids) vm.hubServices.forEach { (service, all) ->
+            val cards = keep(all)
+            if (cards.isNotEmpty()) item(key = "svc:$service") {
+                NfRow("New & Popular on $service") { items(cards) { t -> NfPoster(t, cardW) { openTitle(t) } } }
+            }
+        }
         // Your shows on Live TV (tonight, on now and starting soon), with their artwork.
         if (sec == "show") item(key = "liveshows") {
             val live: LiveViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
