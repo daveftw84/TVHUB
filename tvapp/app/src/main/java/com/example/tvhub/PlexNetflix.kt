@@ -185,7 +185,9 @@ fun NetflixHome(vm: PlexViewModel) {
             }
     }
     val rows: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
-        val cont = keep(vm.hubContinue)
+        // Continue Watching & New Episodes: what you're in the middle of, shows with a new episode first, then new
+        // episodes of other shows you follow and this week's (on the Movies page, only movies are left).
+        val cont = keep(if (sec == "movie") vm.hubContinue else vm.hubUpNext)
         // No title twice down the page: rows below skip what's already shown above (a row keeps all its titles if
         // removing repeats would leave it too short).
         val shown = HashSet<String>()
@@ -198,8 +200,8 @@ fun NetflixHome(vm: PlexViewModel) {
         }
         cont.forEach { shown += idKey(it) }
         if (cont.isNotEmpty()) item {
-            NfRow("Continue Watching") {
-                items(cont) { t -> WideCard(vm, t, tv) { openTitle(t) } }
+            NfRow(if (sec == "movie") "Continue Watching" else "Continue Watching & New Episodes") {
+                items(cont) { t -> WideCard(vm, t, tv, badge = vm.upNextBadge(t)) { openTitle(t) } }
             }
         }
         // Ask for something (like the big apps' voice prompts): your request becomes a row from your Plex.
@@ -278,9 +280,11 @@ fun NetflixHome(vm: PlexViewModel) {
                 }
             }
         }
-        if (sec != "movie" && vm.hubNewEpisodes.isNotEmpty()) item {
+        // New episodes not already up top (usually the ones not on your Plex yet).
+        val newEps = vm.hubNewEpisodes.filter { idKey(it) !in shown && (it.item == null || cont.none { c -> c.item?.ratingKey == it.item.ratingKey }) }
+        if (sec != "movie" && newEps.isNotEmpty()) item {
             NfRow("New Episodes", "of shows you watch") {
-                items(vm.hubNewEpisodes) { t -> NfPoster(t, cardW, badge = if (t.resume) "NEW EPISODE" else null) { openTitle(t) } }
+                items(newEps) { t -> NfPoster(t, cardW, badge = if (t.resume) "NEW EPISODE" else null) { openTitle(t) } }
             }
         }
         val top = keep(vm.hubTrending + vm.hubTrendingMovies + vm.hubTrendingShows).filter { it.item != null }.distinctBy { it.item?.ratingKey }.take(10)
@@ -539,7 +543,7 @@ private fun NfPoster(t: HubTitle, width: Dp, badge: String? = null, caption: Boo
 
 /** Continue Watching: a wide picture with the episode and a red progress bar, like Netflix. */
 @Composable
-private fun WideCard(vm: PlexViewModel, t: HubTitle, tv: Boolean, onClick: () -> Unit) {
+private fun WideCard(vm: PlexViewModel, t: HubTitle, tv: Boolean, badge: String? = null, onClick: () -> Unit) {
     val w = if (tv) 240.dp else 200.dp
     val shape = RoundedCornerShape(6.dp)
     Column(Modifier.width(w)) {
@@ -550,7 +554,10 @@ private fun WideCard(vm: PlexViewModel, t: HubTitle, tv: Boolean, onClick: () ->
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000)))))
             Text("▶", color = Color.White, fontSize = 22.sp, modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(50))
                 .background(Color(0x66000000)).padding(horizontal = 12.dp, vertical = 4.dp))
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66FFFFFF))) {
+            // "NEW EPISODE" (aired in the last 10 days) or "Airs Tue 9 PM" (this week, nothing to play yet).
+            badge?.let { Text(it, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(3.dp)).background(Accent).padding(horizontal = 6.dp, vertical = 2.dp)) }
+            if (t.progress > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66FFFFFF))) {
                 Box(Modifier.fillMaxWidth(t.progress.coerceIn(0.02f, 1f)).fillMaxHeight().background(Accent))
             }
         }

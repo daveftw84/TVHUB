@@ -328,6 +328,14 @@ fun LibraryLookSettings() {
             TasteScreen(plexAi) { picking = false }
         }
         SettingsDivider()
+        // Every step that builds the Movies and TV Shows rows, and whether it's working.
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) {
+            Text("Where your rows come from", style = MaterialTheme.typography.labelMedium)
+            plexAi.pipelineStatus().forEach { (ok, line) ->
+                Text((if (ok) "✓ " else "✗ ") + line, style = MaterialTheme.typography.bodySmall, color = if (ok) Color(0xFF8BD18B) else Color(0xFFE0A060))
+            }
+        }
+        SettingsDivider()
         // Makes the AI visible: what it reads, what's buzzing online, and every request it made.
         Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) {
             Text("What AI picks reads", style = MaterialTheme.typography.labelMedium)

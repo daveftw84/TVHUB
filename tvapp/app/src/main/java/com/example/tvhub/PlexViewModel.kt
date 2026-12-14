@@ -644,6 +644,29 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     private var cmCount by mutableStateOf(0)
+
+    /**
+     * Each step that builds the Movies and TV Shows rows, and whether it's working right now (Settings › AI):
+     * (working, what it says). Read on the main thread; nothing is fetched.
+     */
+    fun pipelineStatus(): List<Pair<Boolean, String>> {
+        val seeds = Taste.seeds().size
+        val syncedAt = prefs.getLong("trakt_sync_at", 0)
+        fun ago(t: Long) = android.text.format.DateUtils.getRelativeTimeSpanString(t).toString()
+        val ownLists = listRows.count { it.reason == Ui.tr("Your MDBList list") }
+        return listOf(
+            (server != null) to (if (server != null) Ui.tr("Plex: {0} libraries", libraries.size.toString()) else Ui.tr("Plex: not signed in")),
+            (seeds >= 3) to Ui.tr("Your picks: {0} titles", seeds.toString()),
+            TraktAccount.signedIn to (if (!TraktAccount.signedIn) Ui.tr("Trakt: not signed in") else if (syncedAt == 0L) Ui.tr("Trakt: signed in, Plex history not synced yet")
+                else Ui.tr("Trakt: Plex history synced {0}", ago(syncedAt))),
+            couchMoneyFound to (if (couchMoneyFound) Ui.tr("CouchMoney: {0} lists found on your Trakt", cmCount.toString()) else Ui.tr("CouchMoney: no lists on your Trakt (connect it at couchmoney.tv)")),
+            MdbList.key.isNotEmpty() to (if (MdbList.ownKey.isEmpty()) Ui.tr("MDBList: built-in key (scores and public lists; add your own key for your lists)")
+                else Ui.tr("MDBList: your key, {0} of your lists shown", ownLists.toString())),
+            Tmdb.configured to (if (Tmdb.configured) Ui.tr("TMDB: posters, backdrops, logos and trailers") else Ui.tr("TMDB: no key")),
+            (Ai.any && hubAi.isNotEmpty()) to (if (!Ai.any) Ui.tr("AI: no provider available") else if (hubAi.isNotEmpty()) Ui.tr("AI: {0} rows made", hubAi.size.toString())
+                else aiStatus?.let { Ui.tr(it) } ?: Ui.tr("AI: no rows yet")),
+        )
+    }
     /**
      * "Hide watched in AI rows" (on by default): titles you've seen on Plex or Trakt leave AI and personal rows. Off, they
      * stay with a "✓ Watched" label.
