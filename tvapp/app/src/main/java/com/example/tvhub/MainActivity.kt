@@ -52,8 +52,8 @@ class MainActivity : ComponentActivity() {
         Alerts.start(this)     // corner pop-ups: score changes for favorite teams
     }
 
-    override fun onStart() { super.onStart(); AppVisible.foreground = true }
-    override fun onStop() { super.onStop(); AppVisible.foreground = false }
+    override fun onStart() { super.onStart(); AppVisible.foreground = true; RingDoor.screenStarted() }
+    override fun onStop() { super.onStop(); AppVisible.foreground = false; RingDoor.screenStopped(this) }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)

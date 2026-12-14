@@ -70,6 +70,27 @@ object RingDoor {
     fun anyPlaying(): Boolean = synchronized(players) { players.toList() }.any { runCatching { it.isPlaying || (it.playWhenReady && it.playbackState == Player.STATE_BUFFERING) }.getOrDefault(false) }
     /** Pauses every TV Hub player, with nothing resumed later (Kid Mode bedtime). Main thread. */
     fun pauseTracked() { synchronized(players) { players.toList() }.forEach { runCatching { if (it.playWhenReady) it.pause() } } }
+
+    // Leaving the app (Home, another app, screen off) pauses the videos; coming back carries on.
+    // Music and casting keep going, and so does picture-in-picture (the screen isn't stopped then).
+    private val keepGoing = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Player, Boolean>())
+    private val bgPaused = ArrayList<Player>()
+    private var started = 0
+    /** A player that should keep playing while TV Hub is in the background. */
+    fun backgroundOk(p: Player) { synchronized(players) { keepGoing += p } }
+    /** Call from each video screen's onStart (main thread). */
+    fun screenStarted() {
+        if (started++ > 0) return
+        val again = bgPaused.toList(); bgPaused.clear()
+        again.forEach { runCatching { it.play() } }
+    }
+    /** Call from each video screen's onStop (main thread). */
+    fun screenStopped(a: android.app.Activity) {
+        started = (started - 1).coerceAtLeast(0)
+        if (started > 0 || a.isChangingConfigurations) return
+        val all = synchronized(players) { players.filter { it !in keepGoing } }
+        for (p in all) runCatching { if (p.playWhenReady) { p.pause(); bgPaused += p } }
+    }
     private var focus: AudioFocusRequest? = null
 
     fun start(ctx: Context) {

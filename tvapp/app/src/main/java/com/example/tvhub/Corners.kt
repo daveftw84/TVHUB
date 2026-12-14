@@ -75,7 +75,7 @@ object Corners {
         if (slots.any { it.url == url }) return null
         if (full) return "Up to $MAX corner windows. Close one first."
         val id = nextId++
-        val p = ExoPlayer.Builder(ctx.applicationContext).build().apply {
+        val p = ExoPlayer.Builder(ctx.applicationContext).setMediaSourceFactory(Net.mediaSources(ctx.applicationContext)).build().apply {
             volume = 0f
             if (source != null) setMediaSource(source) else setMediaItem(MediaItem.fromUri(url))
             if (plex != null && plex.viewOffset > 0) seekTo(plex.viewOffset)

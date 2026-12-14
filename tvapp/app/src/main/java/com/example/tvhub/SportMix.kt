@@ -99,9 +99,10 @@ fun SportMixScreen(k: SportMix.Kind, live: LiveViewModel, onClose: () -> Unit) {
     FullVideoOn()
     // The main Live TV picture would be a 5th stream: pause it while the mix plays.
     DisposableEffect(Unit) {
+        val wasPlaying = live.player.playWhenReady
         live.player.playWhenReady = false
         SportMix.active = true
-        onDispose { SportMix.active = false; players.forEach { it.release() } }
+        onDispose { SportMix.active = false; players.forEach { it.release() }; if (wasPlaying) live.player.playWhenReady = true }
     }
     // Which player shows in each frame: promoting a game to the big frame swaps players, so nothing reconnects.
     val slot = remember { mutableStateListOf(0, 1, 2, 3) }

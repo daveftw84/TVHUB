@@ -225,8 +225,9 @@ fun PreviewVideo(trailer: Previews.Trailer, modifier: Modifier = Modifier, sound
             if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && player.playbackState != Player.STATE_ENDED) player.play()
         }
         owner.lifecycle.addObserver(obs)
-        onDispose { owner.lifecycle.removeObserver(obs); player.release() }
+        onDispose { owner.lifecycle.removeObserver(obs) }
     }
+    DisposableEffect(player) { onDispose { player.release() } }
     AndroidView(factory = { c -> PlayerView(c).apply {
         useController = false; this.player = player; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
         isFocusable = false; isFocusableInTouchMode = false

@@ -66,6 +66,9 @@ class VideoActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() { super.onStart(); RingDoor.screenStarted() }
+    override fun onStop() { super.onStop(); RingDoor.screenStopped(this) }
+
     // Home while a web or add-on video plays: it keeps going in a small window, like Live TV and Plex.
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()

@@ -84,7 +84,7 @@ object MusicPlayer {
                     }
                 })
             }
-        exo?.let { RingDoor.track(it) }
+        exo?.let { RingDoor.track(it); RingDoor.backgroundOk(it) }
         recent = load("music_recent")
         liked = load("music_liked")
     }

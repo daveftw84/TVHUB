@@ -1609,7 +1609,9 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
         onDispose {
             player.removeListener(listener)
             vm.report(media, "stopped", player.currentPosition, duration())
-            Party.unbind(player); player.release()
+            Party.unbind(player)
+            if (SceneContext.plexPlayer === player) SceneContext.plexPlayer = null
+            player.release()
         }
     }
     LaunchedEffect(Unit) {

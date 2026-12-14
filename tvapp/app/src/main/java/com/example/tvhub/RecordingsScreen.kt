@@ -100,6 +100,7 @@ fun SimplePlayer(uri: Uri, headers: Map<String, String> = emptyMap(), ua: String
         // Web videos: sent with the page's Referer and the browser's user agent, like the page itself asks for them.
         if (headers.isNotEmpty() || ua != null) b.setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
             androidx.media3.datasource.DefaultDataSource.Factory(context, Net.dataSource(ua ?: USER_AGENT).setDefaultRequestProperties(headers))))
+        else b.setMediaSourceFactory(Net.mediaSources(context))
         b.build().also { RingDoor.track(it); VoiceControl.track(it); PlayerExtras.track(it) }.apply {
             // Audio in your language when the file has several (the device's language by default).
             AppPrefs.lang(AppPrefs(context).audioLang)?.let { trackSelectionParameters = trackSelectionParameters.buildUpon().setPreferredAudioLanguage(it).build() }

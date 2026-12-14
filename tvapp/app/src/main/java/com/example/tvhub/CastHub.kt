@@ -297,7 +297,7 @@ object CastHub {
     }
 
     fun playCast(url: String, title: String, startMs: Long = 0) {
-        val p = castPlayer ?: ExoPlayer.Builder(app).build().also { castPlayer = it; RingDoor.track(it); VoiceControl.track(it) }
+        val p = castPlayer ?: ExoPlayer.Builder(app).build().also { castPlayer = it; RingDoor.track(it); RingDoor.backgroundOk(it); VoiceControl.track(it) }
         p.setMediaItem(MediaItem.Builder().setUri(url).setMediaMetadata(MediaMetadata.Builder().setTitle(title).build()).build())
         p.prepare()
         if (startMs > 0) p.seekTo(startMs)
