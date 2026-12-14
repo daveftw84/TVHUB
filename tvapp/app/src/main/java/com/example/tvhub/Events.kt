@@ -180,7 +180,8 @@ object EventEpg {
         // Not an ESPN game (boxing, wrestling, MMA cards, motorsport): AI's reading of the name, asked in the background.
         val ai = if (m == null) EventAi.cached(event).also { if (it == null) EventAi.ask(event) } else null
         val combat = m == null && FightNight.marquee(event)
-        val art = if (combat) Combat.cachedArt(ai?.title ?: event) else null
+        // Pictures for events ESPN doesn't have: fights and wrestling always, anything else once it's been recognized.
+        val art = if (combat || (m == null && ai != null)) Combat.cachedArt(ai?.title ?: event) else null
         val start = m?.start ?: startOf(event) ?: ai?.start
         val list = if (start == null) {
             val day = now / (6 * HOUR) * (6 * HOUR)
@@ -194,7 +195,7 @@ object EventEpg {
             val desc = listOfNotNull(m?.league, m?.status?.takeIf { it.isNotBlank() },
                 m?.let { g -> listOfNotNull(g.away?.score?.let { "${g.away.short.ifEmpty { g.away.name }} $it" }, g.home?.score?.let { "${g.home.short.ifEmpty { g.home.name }} $it" }).joinToString(" – ").ifEmpty { null } },
                 m?.note?.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty {
-                    listOfNotNull(ai?.sport?.takeIf { it.isNotBlank() }, art?.overview?.takeIf { it.isNotBlank() }?.take(300),
+                    listOfNotNull(ai?.sport?.takeIf { it.isNotBlank() }, art?.overview?.takeIf { it.isNotBlank() }?.take(300) ?: ai?.desc?.takeIf { it.isNotBlank() },
                         if (ai != null && startOf(event) == null) Ui.tr("Times estimated by AI from the channel's name.") else null)
                         .joinToString(" · ").ifEmpty { "From the channel's name." } }
             val icon = m?.home?.logo ?: m?.away?.logo ?: art?.poster ?: art?.backdrop

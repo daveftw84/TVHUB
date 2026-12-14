@@ -265,7 +265,7 @@ object LeagueStats {
  * times as estimated.
  */
 object EventAi {
-    data class Info(val sport: String, val title: String, val start: Long, val end: Long)
+    data class Info(val sport: String, val title: String, val start: Long, val end: Long, val desc: String = "")
     private const val HOUR = 3_600_000L
     private val known = java.util.Collections.synchronizedMap(HashMap<String, Info?>())
     private val waiting = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
@@ -340,8 +340,9 @@ object EventAi {
         val refs = (espn + sdb).distinctBy { it.first.lowercase() }.sortedBy { it.third }.take(160)
         val schema = schemaOf(mapOf("events" to mapOf("type" to "array", "items" to mapOf("type" to "object", "properties" to mapOf(
             "i" to mapOf("type" to "integer"), "ref" to mapOf("type" to "integer"), "sport" to mapOf("type" to "string"),
-            "title" to mapOf("type" to "string"), "start" to mapOf("type" to "string"), "hours" to mapOf("type" to "number")),
-            "required" to listOf("i", "ref", "sport", "title", "start", "hours"), "additionalProperties" to false))), listOf("events"))
+            "title" to mapOf("type" to "string"), "start" to mapOf("type" to "string"), "hours" to mapOf("type" to "number"),
+            "desc" to mapOf("type" to "string")),
+            "required" to listOf("i", "ref", "sport", "title", "start", "hours", "desc"), "additionalProperties" to false))), listOf("events"))
         val params = MessageCreateParams.builder().forTask(AiModels.Task.EVENTS).maxTokens(3000L)
             .outputConfig(OutputConfig.builder().format(JsonOutputFormat.builder().schema(schema).build()).build())
             .system("You identify IPTV event channels. Now: " + SimpleDateFormat("EEEE d MMMM yyyy HH:mm", Locale.US).format(java.util.Date(now)) +
@@ -351,9 +352,11 @@ object EventAi {
                 "For each channel line (i|name): if it is clearly one of the real events, set ref to that event's number and copy its title. " +
                 "Otherwise set ref to -1 and give the sport, a clean title from the name (\"UFC 312: Du Plessis vs Strickland 2\"; never invent " +
                 "fighters or teams that aren't in the name), the start as HH:mm in time zone ${tz.id} only if the name gives a time (else empty), " +
-                "and the usual length in hours. Skip placeholders (\"No event\", \"Offline\", bare numbers).")
+                "and the usual length in hours. For every channel also write desc: one or two plain sentences for a TV guide saying what the event " +
+                "is (the league or promotion, the kind of event, who is in it when the name or the real event says so). Only facts you are sure of; " +
+                "never results, scores or predictions; empty if unsure. Skip placeholders (\"No event\", \"Offline\", bare numbers).")
             .addUserMessage(left.mapIndexed { i, e -> "$i|$e" }.joinToString("\n")).build()
-        val text = runCatching { Ai.text(params, "eventai2:" + (left.joinToString("\n") + refs.size).hashCode(), HOUR) }.getOrNull()
+        val text = runCatching { Ai.text(params, "eventai3:" + (left.joinToString("\n") + refs.size).hashCode(), HOUR) }.getOrNull()
         val a = text?.let { runCatching { JSONObject(it).getJSONArray("events") }.getOrNull() }
         if (a == null) {   // failed: try these again in 10 minutes rather than never
             left.forEach { retryAt[it] = now + 10 * 60_000L }
@@ -376,7 +379,8 @@ object EventAi {
             }
             if (start == null) { known[event] = null; continue }
             val title = ref?.first ?: o.optString("title").ifBlank { event }
-            known[event] = Info(o.optString("sport").ifBlank { ref?.second.orEmpty() }, title, start, start + (hours * HOUR).toLong())
+            known[event] = Info(o.optString("sport").ifBlank { ref?.second.orEmpty() }, title, start, start + (hours * HOUR).toLong(),
+                o.optString("desc").trim().take(400))
         }
         // Names the AI skipped as placeholders stay unknown; ask again later in case the provider renames the channel.
         left.filter { it !in answered }.forEach { retryAt[it] = now + 60 * 60_000L }
@@ -466,13 +470,16 @@ object Combat {
         if (SportsDb.on) SportsDb.searchEvents(q).firstOrNull()?.let { e ->
             poster = e.first; backdrop = e.second; overview = e.third
         }
+        // A search hit must share a real word with the event ("Raw" for "WWE Raw"), so a random film never becomes its picture.
+        val want = q.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 && it !in setOf("the", "and", "live", "ppv", "event") }.toSet()
+        fun related(name: String) = want.isEmpty() || name.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).any { it in want }
         // Then TMDB: a show (Raw, SmackDown, Dynamite) or a special, with a 16:9 backdrop.
         if ((poster == null || backdrop == null) && Tmdb.configured) {
             val y = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
             val enc = java.net.URLEncoder.encode(q, "UTF-8")
             val r = (Tmdb.get("/search/multi?query=$enc&year=$y", 7 * 86_400_000L).optJSONArray("results")?.optJSONObject(0)
                 ?: Tmdb.get("/search/multi?query=$enc", 7 * 86_400_000L).optJSONArray("results")?.optJSONObject(0))
-            r?.let {
+            r?.takeIf { related(it.optString("name") + " " + it.optString("title")) }?.let {
                 val img = "https://image.tmdb.org/t/p/"
                 if (poster == null) poster = it.optString("poster_path").ifEmpty { null }?.let { p -> img + "w500" + p }
                 if (backdrop == null) backdrop = it.optString("backdrop_path").ifEmpty { null }?.let { p -> img + "w1280" + p }
