@@ -15,8 +15,7 @@ object EventName {
     fun split(name: String): Parts {
         val clean = name.replace(prefix, "").replace("⊗", "").replace("ⓧ", "").trim()
         // The first colon that isn't inside a time ("PPV 01 | 11:15AM Soro v Liddard" has no slot colon).
-        val i = Regex(":").findAll(clean).map { it.range.first }
-            .firstOrNull { k -> !(k > 0 && clean[k - 1].isDigit() && k + 1 < clean.length && clean[k + 1].isDigit()) } ?: -1
+        val i = clean.indices.firstOrNull { k -> clean[k] == ':' && !(k > 0 && clean[k - 1].isDigit() && k + 1 < clean.length && clean[k + 1].isDigit()) } ?: -1
         if (i in 1..30) {
             val slot = clean.substring(0, i).trim()
             val event = clean.substring(i + 1).trim()
@@ -24,16 +23,19 @@ object EventName {
             if (slot.length <= 24 && slot.any { it.isDigit() } && event.isNotEmpty()) return Parts(slot, event)
         }
         // "NFL 14 - Rams vs 49ers" / "NFL 14 | Rams vs 49ers"
-        Regex("^(.{2,24}?\\d+)\\s+[-|–]\\s+(.+)$").find(clean)?.let { return Parts(it.groupValues[1].trim(), it.groupValues[2].trim()) }
+        slotDashRx.find(clean)?.let { return Parts(it.groupValues[1].trim(), it.groupValues[2].trim()) }
         return Parts(clean, null)
     }
 
     // Stream tags providers add ("(1080p)", "[HD]", "60FPS", "4K", "UHD", "Home Feed"), stripped from the event text.
     private val qualityRx = Regex("(?i)[\\[(]?\\b(4K|UHD|FHD|HD|SD|1080[pi]?|720p|2160p|60\\s?FPS|50\\s?FPS|HEVC|H\\.?265|backup|home feed|away feed)\\b[\\])]?")
     // "No Event Scheduled", "Offline", "Off air"... inside a short name.
+    private val fillerRx = Regex("(?i)\\b(event|events|ppv|channel|stream|live|today|scheduled)\\b|[^\\p{L}]")
     private val placeholder = Regex("(?i)\\b(no events?( scheduled| today)?|not scheduled|offline|off air|stand ?by|coming soon|tba|tbd)\\b")
 
-    private fun tidy(e: String) = e.replace(qualityRx, " ").replace(Regex("\\s{2,}"), " ").trim(' ', '-', '|', '·')
+    private val spacesRx = Regex("\\s{2,}")
+    private val slotDashRx = Regex("^(.{2,24}?\\d+)\\s+[-|–]\\s+(.+)$")
+    private fun tidy(e: String) = e.replace(qualityRx, " ").replace(spacesRx, " ").trim(' ', '-', '|', '·')
 
     // Times and dates at the front or back of a name ("11:15AM ", "12:00PM 12/2PM ", " (DEC 12)"), for showing the title.
     private val leadTimes = Regex("(?i)^((\\d{1,2}([:.]\\d{2})?\\s?[ap]\\.?m\\.?|\\d{1,2}/\\d{1,2}\\s?[ap]\\.?m\\.?|\\d{1,2}/\\d{1,2}|(ET|EST|EDT|PT|PST|PDT|CT|CST|MT|GMT|BST|UK)\\b)[\\s/|,·-]*)+")
@@ -54,7 +56,7 @@ object EventName {
 
     // A placeholder only when nothing real is left once the placeholder words go ("UFC 312 Prelims TBA" is a real event).
     private fun isPlaceholder(e: String) = offline.matches(e) || (placeholder.containsMatchIn(e) &&
-        e.replace(placeholder, "").replace(Regex("(?i)\\b(event|events|ppv|channel|stream|live|today|scheduled)\\b|[^\\p{L}]"), "").length < 3)
+        e.replace(placeholder, "").replace(fillerRx, "").length < 3)
 
     /** True when the channel says it has no event today. */
     fun isOffline(name: String): Boolean = split(name).event?.let { isPlaceholder(tidy(it)) } == true
@@ -70,5 +72,7 @@ object EventName {
 
     /** A channel from a playlist category named for events ("Events", "PPV Events", "Live Events"), or named like one ("PPV 04: …"). */
     fun isEventChannel(ch: Channel): Boolean = ch.group.contains("event", true) || ch.group.contains("ppv", true) ||
-        Regex("(?i)^\\s*(\\w{2,4}\\s*[|:]\\s*)?(ppv|event)s?\\s*\\d").containsMatchIn(ch.name)
+        eventNameRx.containsMatchIn(ch.name)
+
+    private val eventNameRx = Regex("(?i)^\\s*(\\w{2,4}\\s*[|:]\\s*)?(ppv|event)s?\\s*\\d")
 }

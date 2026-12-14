@@ -83,6 +83,7 @@ fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _
             }
         }
 
+        val catchupMode = Opt.str(Opt.CATCHUP, "auto")
         LazyColumn(Modifier.fillMaxSize()) {
             items(vm.visibleChannels) { ch ->
                 GuideOnDemand(vm, ch)
@@ -106,7 +107,7 @@ fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _
                             if (e <= s) continue
                             if (s > cursor) Spacer(Modifier.width(msToDp(s - cursor)))
                             val past = p.end <= now
-                            val archived = past && Catchup.providerHas(ch, p, Opt.str(Opt.CATCHUP, "auto"))
+                            val archived = past && Catchup.providerHas(ch, p, catchupMode)
                             val isLive = p.start <= now && p.end > now
                             GuideCell((if (archived) "↺ " else "") + p.title, msToDp(e - s), live = isLive,
                                 sport = Sports.isSportsProgramme(p), plex = (past || isLive) && PlexGuide.has(p),

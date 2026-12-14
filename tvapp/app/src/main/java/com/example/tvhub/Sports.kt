@@ -51,14 +51,17 @@ object Sports {
 
     fun isSportsChannel(name: String): Boolean = SPORTS_CHANNEL.containsMatchIn(name)
 
+    // Built once: these run for every programme in the guide (was a new pattern per league per programme).
+    private val leagueRx = LEAGUES.map { (league, sport) -> Triple(Regex("(?i)\\b${Regex.escape(league)}\\b"), league, sport) }
+    private val anyLeagueRx = Regex("(?i)\\b(" + LEAGUES.keys.joinToString("|") { Regex.escape(it) } + ")\\b")
+
     fun isSportsProgramme(p: Programme): Boolean =
-        p.categories.any { SPORTS_CATEGORY.containsMatchIn(it) } ||
-            LEAGUES.keys.any { Regex("(?i)\\b${Regex.escape(it)}\\b").containsMatchIn(p.title) }
+        p.categories.any { SPORTS_CATEGORY.containsMatchIn(it) } || anyLeagueRx.containsMatchIn(p.title)
 
     /** League and sport named in a title or categories, if any. */
     fun classify(title: String, categories: List<String>): Pair<String?, String> {
-        for ((league, sport) in LEAGUES) {
-            if (Regex("(?i)\\b${Regex.escape(league)}\\b").containsMatchIn(title)) return league to sport
+        for ((rx, league, sport) in leagueRx) {
+            if (rx.containsMatchIn(title)) return league to sport
         }
         val cat = categories.firstOrNull { SPORTS_CATEGORY.containsMatchIn(it) && !it.equals("sports", true) && !it.equals("sport", true) }
         return null to (cat ?: "Sports")
@@ -87,7 +90,8 @@ object Sports {
         }.sortedBy { it.start }
     }
 
-    private fun normTitle(t: String) = t.lowercase().replace(Regex("^(live:?|en vivo:?)\\s*"), "").filter { it.isLetterOrDigit() }
+    private val liveLeadRx = Regex("^(live:?|en vivo:?)\\s*")
+    private fun normTitle(t: String) = t.lowercase().replace(liveLeadRx, "").filter { it.isLetterOrDigit() }
 
     // --- TheSportsDB TV listings (needs your key: thesportsdb.com > Patreon) ---
 

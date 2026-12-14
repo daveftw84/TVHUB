@@ -86,7 +86,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                     if (cur != null && backupTry < alts.size) {
                         val alt = alts[backupTry++]
                         player.setMediaItem(MediaItem.fromUri(alt)); player.prepare(); player.playWhenReady = playbackAllowed
-                        android.widget.Toast.makeText(getApplication(), Ui.tr("Trying backup link $backupTry of ${alts.size}"), android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(getApplication(), Ui.tr("Trying backup link {0} of {1}", backupTry, alts.size), android.widget.Toast.LENGTH_SHORT).show()
                         return
                     }
                     // https failed? Try the same link over http once.
@@ -107,7 +107,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                             if (alt != null && current == cur) {
                                 playError = null
                                 player.setMediaItem(MediaItem.fromUri(alt.url)); player.prepare(); player.playWhenReady = playbackAllowed
-                                android.widget.Toast.makeText(getApplication(), Ui.tr("Playing a free backup of " + cur.name), android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(getApplication(), Ui.tr("Playing a free backup of {0}", cur.name), android.widget.Toast.LENGTH_SHORT).show()
                             } else { playError = describe(error); if (Opt.bool(Opt.LIVE_RECONNECT, true)) reconnect() }
                         }
                         return
@@ -116,7 +116,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                     if (Opt.bool(Opt.LIVE_RECONNECT, true)) reconnect()
                 }
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    if (isPlaying) playError = null
+                    if (isPlaying) { playError = null; reconnects = 0 }
                 }
                 // Auto frame rate: match the TV's refresh rate to the channel.
                 override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
@@ -178,10 +178,19 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             android.widget.Toast.makeText(getApplication(), Ui.tr(if (why == "frozen") "Picture froze: switched to another link" else "Buffering: switched to another link"), android.widget.Toast.LENGTH_SHORT).show()
         } else if (stalls >= 2 && nextFeed()) Unit else reconnect()
     }
+    /** Reconnect attempts for the channel on screen; reset when it plays or another channel starts. */
+    private var reconnects = 0
+    private var reconnectJob: kotlinx.coroutines.Job? = null
+    /** Tries the channel again, waiting longer each time (1, 2, 4, 8, 16, 30 s), then gives up so a dead channel isn't hammered. */
     private fun reconnect() {
-        viewModelScope.launch {
-            delay(1_000)
+        if (reconnectJob?.isActive == true) return
+        if (reconnects >= 6) { if (playError == null) playError = Ui.tr("This channel isn't responding. Try again later or pick another channel."); return }
+        val wait = minOf(30_000L, 1_000L shl reconnects++)
+        val forCh = current
+        reconnectJob = viewModelScope.launch {
+            delay(wait)
             val cur = current ?: return@launch
+            if (cur != forCh) return@launch
             player.setMediaItem(MediaItem.fromUri(cur.url))
             player.prepare()
             player.playWhenReady = playbackAllowed
@@ -235,16 +244,22 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     // --- Recently added channels (new since earlier loads) ---
     var recentlyAdded by mutableStateOf<List<Channel>>(emptyList())
         private set
+    /** Remembers when each channel first appeared (in the background: big playlists have tens of thousands). */
     private fun markNew(list: List<Channel>) {
-        val p = getApplication<Application>().getSharedPreferences("tvhub", android.content.Context.MODE_PRIVATE)
         val key = "seen_" + (Playlists.active?.id ?: "x")
-        val seen = try { org.json.JSONObject(p.getString(key, "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
-        val first = seen.length() == 0
-        val now = System.currentTimeMillis()
-        for (c in list) if (!seen.has(c.key)) seen.put(c.key, if (first) 0L else now)
-        p.edit().putString(key, seen.toString()).apply()
-        val week = now - 7 * 86_400_000L
-        recentlyAdded = list.filter { seen.optLong(it.key) > week }.distinctBy { it.key }.sortedByDescending { seen.optLong(it.key) }.take(30)
+        viewModelScope.launch {
+            recentlyAdded = withContext(Dispatchers.Default) {
+                val p = getApplication<Application>().getSharedPreferences("tvhub", android.content.Context.MODE_PRIVATE)
+                val seen = try { org.json.JSONObject(p.getString(key, "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+                val first = seen.length() == 0
+                val now = System.currentTimeMillis()
+                var changed = false
+                for (c in list) if (!seen.has(c.key)) { seen.put(c.key, if (first) 0L else now); changed = true }
+                if (changed) p.edit().putString(key, seen.toString()).apply()
+                val week = now - 7 * 86_400_000L
+                list.filter { seen.optLong(it.key) > week }.distinctBy { it.key }.sortedByDescending { seen.optLong(it.key) }.take(30)
+            }
+        }
     }
 
     /** Every channel from the playlist, before your order and hidden choices. */
@@ -912,7 +927,9 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private var liveSession: LiveSession? = null
     private val matchCache = HashMap<String, JSONObject?>()
 
-    private fun norm(s: String) = s.lowercase().replace(Regex("[^a-z0-9]"), "")
+    private val nonAlnumRx = Regex("[^a-z0-9]")
+    private val titlePrefixRx = Regex("(?i)^(new|movie|film|premiere)\\s*:\\s*")
+    private fun norm(s: String) = s.lowercase().replace(nonAlnumRx, "")
 
     /**
      * Finds the guide programme on Trakt. Episodes need season and episode numbers in the guide;
@@ -921,7 +938,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private fun matchOnTrakt(p: Programme): JSONObject? {
         val ctx = getApplication<Application>()
         val id = TraktAccount.clientId(ctx).ifEmpty { return null }
-        val title = p.title.replace(Regex("(?i)^(new|movie|film|premiere)\\s*:\\s*"), "").trim()
+        val title = p.title.replace(titlePrefixRx, "").trim()
         if (title.isEmpty()) return null
         val cacheKey = "${norm(title)}|${p.season}|${p.episode}|${p.year}"
         synchronized(matchCache) { if (matchCache.containsKey(cacheKey)) return matchCache[cacheKey] }
@@ -1106,7 +1123,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         playError = null
         if (gameFeeds.none { it.key == ch.key }) { gameFeeds = emptyList(); gameTitle = null }
         Kids.logWatch("Live TV: " + nameOf(ch))
-        triedHttp = false; triedFree = false; backupTry = 0; stalls = 0; feedTries = 0
+        triedHttp = false; triedFree = false; backupTry = 0; stalls = 0; feedTries = 0; reconnects = 0; reconnectJob?.cancel()
         updateCornerChoices()
         catchupOf = null
         if (current?.url != ch.url) last = current
@@ -1237,7 +1254,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Channels offered when adding a corner window from a game: recent and favorites first. */
     private fun updateCornerChoices() {
-        Corners.channelChoices = (recentChannels + favoriteChannels + channels).distinctBy { it.key }.take(400)
+        Corners.channelChoices = (recentChannels + favoriteChannels + channels.take(400)).distinctBy { it.key }.take(400)
     }
 
     override fun onCleared() { player.release() }
@@ -1306,7 +1323,16 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             .distinctBy { normalizeTitle(it.second.title) + it.second.start }.take(max)
     }
 
-    private fun normalizeTitle(t: String) = t.lowercase().replace(Regex("\\(.*?\\)|\\[.*?]|\\b(new|live|hd)\\b"), "").filter { it.isLetterOrDigit() }
+    private val titleNoiseRx = Regex("\\(.*?\\)|\\[.*?]|\\b(new|live|hd)\\b")
+    private val normTitles = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** Guide titles repeat thousands of times, so each is worked out once. */
+    private fun normalizeTitle(t: String): String {
+        normTitles[t]?.let { return it }
+        if (normTitles.size > 50_000) normTitles.clear()
+        val n = t.lowercase().replace(titleNoiseRx, "").filter { it.isLetterOrDigit() }
+        normTitles[t] = n
+        return n
+    }
 
     companion object { const val HOUR = 3_600_000L; const val GUIDE_MAX_AGE = 4 * HOUR; const val EXTRA_GUIDES = "extra_guides"; const val HOURLY = "playlist_hourly"; const val EVENT_SYNC = "event_title_sync" }
 

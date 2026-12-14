@@ -187,12 +187,15 @@ private fun SportsPanel(vm: LiveViewModel) {
     val fmt = remember { java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault()) }
     var sport by remember { mutableStateOf("All") }
     val all = vm.sportsEvents
-    val sports = listOf("All", "Your teams") + all.map { it.sport }.distinct().sorted()
-    val shown = when (sport) {
-        "All" -> all
-        "Your teams" -> all.filter { Sports.isFavorite(it, vm.sportsFavorites) }
-        else -> all.filter { it.sport == sport }
-    }.sortedWith(compareBy({ !Sports.isFavorite(it, vm.sportsFavorites) }, { !it.live }, { it.start }))
+    val favs = vm.sportsFavorites
+    val sports = remember(all) { listOf("All", "Your teams") + all.map { it.sport }.distinct().sorted() }
+    val shown = remember(all, sport, favs) {
+        when (sport) {
+            "All" -> all
+            "Your teams" -> all.filter { Sports.isFavorite(it, favs) }
+            else -> all.filter { it.sport == sport }
+        }.sortedWith(compareBy({ !Sports.isFavorite(it, favs) }, { !it.live }, { it.start }))
+    }
     LazyColumn {
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 6.dp)) {

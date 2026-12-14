@@ -69,13 +69,17 @@ object PlaylistMix {
     fun dedupKey(name: String): String {
         var n = name
         repeat(2) { n = n.replace(prefix, "") }
-        n = n.replace(tags, " ").lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        n = n.replace(tags, " ").lowercase().replace(nonWordRx, " ").trim()
         // Numbered event feeds ("ESPN+ 03", "PPV 12") and anything with a time in it are separate channels.
-        if (n.length < 2 || Regex("\\d{1,2}:\\d{2}").containsMatchIn(name)) return ""
+        if (n.length < 2 || clockRx.containsMatchIn(name)) return ""
         return n
     }
-    private fun quality(n: String) = when { Regex("4k|uhd", RegexOption.IGNORE_CASE).containsMatchIn(n) -> 0; Regex("fhd|1080", RegexOption.IGNORE_CASE).containsMatchIn(n) -> 1
-        Regex("\\bhd\\b|720", RegexOption.IGNORE_CASE).containsMatchIn(n) -> 2; else -> 3 }
+    private val nonWordRx = Regex("[^\\p{L}\\p{N}]+")
+    private val clockRx = Regex("\\d{1,2}:\\d{2}")
+    private val q4kRx = Regex("4k|uhd", RegexOption.IGNORE_CASE)
+    private val qFhdRx = Regex("fhd|1080", RegexOption.IGNORE_CASE)
+    private val qHdRx = Regex("\\bhd\\b|720", RegexOption.IGNORE_CASE)
+    private fun quality(n: String) = when { q4kRx.containsMatchIn(n) -> 0; qFhdRx.containsMatchIn(n) -> 1; qHdRx.containsMatchIn(n) -> 2; else -> 3 }
 
     // ---------------------------------------------------------------- categories
     private val rules = listOf(
