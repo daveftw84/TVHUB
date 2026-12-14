@@ -390,7 +390,7 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
-**5.01.** Streaming Apps (Netflix, Hulu, Prime Video…) and the New & Popular on each service rows moved from Home to the Movies and TV Shows pages; each page shows only its own kind of title. Titles on your Plex still play here; others open in that service's app.
+**5.01.** Streaming Apps (Netflix, Hulu, Prime Video…) and the New & Popular on each service rows are now also on the Movies and TV Shows pages (they stay on Home too); each page shows only its own kind of title. Titles on your Plex still play here; others open in that service's app.
 
 **5.00.** Plex → Trakt history sync now sends everything you've watched. It was asking Plex only for titles watched more than once, so anything watched a single time was skipped. Trakt's write limit is respected (waits and retries instead of stopping half way), the full sync runs again once after updating, and the result says how many watched items Trakt can't match because Plex has no IMDb/TMDB number for them.
 
