@@ -104,6 +104,7 @@ object Espn {
         return c.inputStream.bufferedReader().use { it.readText() }
     }
 
+    private val notNumberRx = Regex("[^0-9.\\-]")
     private fun parseTime(iso: String): Long = try {
         val f = java.text.SimpleDateFormat(if (iso.length > 17) "yyyy-MM-dd'T'HH:mm:ss" else "yyyy-MM-dd'T'HH:mm", java.util.Locale.US)
         f.timeZone = java.util.TimeZone.getTimeZone("UTC")
@@ -250,7 +251,7 @@ object Espn {
                 // Best first: points, then wins.
                 val pi = want.indexOf("points").takeIf { it >= 0 } ?: want.indexOf("winPercent").takeIf { it >= 0 } ?: want.indexOf("wins")
                 out += Table(node.optString("name").ifEmpty { league.name }, headers,
-                    rows.sortedByDescending { it.second.getOrNull(pi)?.replace(Regex("[^0-9.\\-]"), "")?.toDoubleOrNull() ?: 0.0 })
+                    rows.sortedByDescending { it.second.getOrNull(pi)?.replace(notNumberRx, "")?.toDoubleOrNull() ?: 0.0 })
             }
             node.optJSONArray("children")?.let { c -> for (i in 0 until c.length()) c.optJSONObject(i)?.let { read(it) } }
         }

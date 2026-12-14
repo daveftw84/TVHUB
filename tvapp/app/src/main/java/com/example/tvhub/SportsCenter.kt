@@ -155,8 +155,9 @@ object SportsCenter {
         if (mode == "off" || !playing || ch == null) return
         val cur = live.gameTitle?.let { t -> games.firstOrNull { it.title == t } }
             ?: withContext(Dispatchers.IO) { runCatching { EventEpg.gameOn(ch) }.getOrNull() }?.let { g -> games.firstOrNull { it.id == g.id } }
-        fun feedsOf(g: Espn.Match) = rankFeeds(knownChannels(live, g))
-        fun best(except: String?): Triple<Espn.Match, Int, List<Channel>>? = games.filter { it.live && it.id != except }
+        // Off the main thread: matching a game to your channels reads the whole lineup and guide.
+        suspend fun feedsOf(g: Espn.Match) = withContext(Dispatchers.Default) { rankFeeds(knownChannels(live, g)) }
+        suspend fun best(except: String?): Triple<Espn.Match, Int, List<Channel>>? = games.filter { it.live && it.id != except }
             .map { it to excitement(it, favs) }.sortedByDescending { it.second }.take(6)
             .firstNotNullOfOrNull { (g, sc) -> feedsOf(g).takeIf { it.isNotEmpty() }?.let { Triple(g, sc, it) } }
         fun name(g: Espn.Match) = listOfNotNull(g.away?.nick?.ifEmpty { null } ?: g.away?.name, g.home?.nick?.ifEmpty { null } ?: g.home?.name)
@@ -240,7 +241,7 @@ object SportsCenter {
         val soon = withContext(Dispatchers.IO) { runCatching { Espn.todayCached() }.getOrNull() }?.values?.flatten()?.flatMap { it.second }
             ?.filter { it.state == "pre" && it.start - now in 0..10 * 60_000L }?.distinctBy { it.id }
             ?.sortedBy { if (Tentpole.of(it)) 0 else if (isFavorite(it, favs)) 1 else 2 }?.take(4) ?: return
-        for (m in soon) for (ch in rankFeeds(knownChannels(live, m)).take(2)) {
+        for (m in soon) for (ch in withContext(Dispatchers.Default) { rankFeeds(knownChannels(live, m)) }.take(2)) {
             if (health[ch.url]?.let { now - it.at < 20 * 60_000L } == true) continue
             if (withContext(Dispatchers.Main) { RingDoor.anyPlaying() }) return
             health[ch.url] = withContext(Dispatchers.IO) { probe(ch) }
@@ -293,22 +294,30 @@ object SportsCenter {
         "LAT" to "LATAM", "LATAM" to "LATAM", "IN" to "IN")
 
     /** What a feed is, from its channel name: quality, frame rate, country, home or away broadcast, language, backup. */
-    fun feedTags(name: String): List<String> {
+    private val q4k = Regex("\\b(4K|UHD|2160P?)\\b"); private val qFhd = Regex("\\b(FHD|1080P?)\\b")
+    private val qHd = Regex("\\b(HD|720P?)\\b"); private val qSd = Regex("\\bSD\\b")
+    private val fpsRx = Regex("\\b(60|50)\\s?FPS\\b"); private val hevcRx = Regex("\\b(HEVC|H\\.?265)\\b")
+    private val regionRx = Regex("^\\W*([A-Z]{2,5})\\s*[:|\\-]")
+    private val homeRx = Regex("\\bHOME\\b"); private val awayRx = Regex("\\bAWAY\\b")
+    private val spanishRx = Regex("ESPAÑOL|ESPANOL|SPANISH|\\bESP\\b"); private val backupRx = Regex("\\b(BACKUP|ALT|RAW)\\b")
+    private val tagMemo = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    fun feedTags(name: String): List<String> = tagMemo[name] ?: computeTags(name).also { if (tagMemo.size > 20_000) tagMemo.clear(); tagMemo[name] = it }
+    private fun computeTags(name: String): List<String> {
         val n = name.uppercase()
         val out = ArrayList<String>()
         when {
-            Regex("\\b(4K|UHD|2160P?)\\b").containsMatchIn(n) -> out += "4K"
-            Regex("\\b(FHD|1080P?)\\b").containsMatchIn(n) -> out += "FHD"
-            Regex("\\b(HD|720P?)\\b").containsMatchIn(n) -> out += "HD"
-            Regex("\\bSD\\b").containsMatchIn(n) -> out += "SD"
+            q4k.containsMatchIn(n) -> out += "4K"
+            qFhd.containsMatchIn(n) -> out += "FHD"
+            qHd.containsMatchIn(n) -> out += "HD"
+            qSd.containsMatchIn(n) -> out += "SD"
         }
-        if (Regex("\\b(60|50)\\s?FPS\\b").containsMatchIn(n)) out += "60 FPS"
-        if (Regex("\\b(HEVC|H\\.?265)\\b").containsMatchIn(n)) out += "HEVC"
-        Regex("^\\W*([A-Z]{2,5})\\s*[:|\\-]").find(n)?.groupValues?.get(1)?.let { regions[it] }?.let { out += it }
-        if (Regex("\\bHOME\\b").containsMatchIn(n)) out += "Home feed"
-        if (Regex("\\bAWAY\\b").containsMatchIn(n)) out += "Away feed"
-        if (Regex("ESPAÑOL|ESPANOL|SPANISH|\\bESP\\b").containsMatchIn(n)) out += "Español"
-        if (Regex("\\b(BACKUP|ALT|RAW)\\b").containsMatchIn(n)) out += "Backup"
+        if (fpsRx.containsMatchIn(n)) out += "60 FPS"
+        if (hevcRx.containsMatchIn(n)) out += "HEVC"
+        regionRx.find(n)?.groupValues?.get(1)?.let { regions[it] }?.let { out += it }
+        if (homeRx.containsMatchIn(n)) out += "Home feed"
+        if (awayRx.containsMatchIn(n)) out += "Away feed"
+        if (spanishRx.containsMatchIn(n)) out += "Español"
+        if (backupRx.containsMatchIn(n)) out += "Backup"
         return out.distinct()
     }
 

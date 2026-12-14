@@ -380,8 +380,9 @@ object Combat {
     }
 
     /** "WWE Raw 12/8 8PM ET" → "WWE Raw". */
-    fun clean(t: String) = t.replace(Regex("(?i)\\b\\d{1,2}(:\\d{2})?\\s*(am|pm)\\b.*$|\\b\\d{1,2}/\\d{1,2}(/\\d{2,4})?\\b|\\b(ET|PT|CT|GMT|UK)\\b"), " ")
-        .replace(Regex("\\s{2,}"), " ").trim(' ', '-', '|', ':')
+    private val timeDateRx = Regex("(?i)\\b\\d{1,2}(:\\d{2})?\\s*(am|pm)\\b.*$|\\b\\d{1,2}/\\d{1,2}(/\\d{2,4})?\\b|\\b(ET|PT|CT|GMT|UK)\\b")
+    private val spaces2Rx = Regex("\\s{2,}")
+    fun clean(t: String) = t.replace(timeDateRx, " ").replace(spaces2Rx, " ").trim(' ', '-', '|', ':')
 
     private fun lookup(title: String): Art? {
         val q = clean(title)

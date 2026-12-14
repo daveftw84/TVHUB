@@ -187,9 +187,10 @@ object Sports {
     }
 
     /** Titles share their team names ("Chiefs vs Bills" ~ "NFL Football: Kansas City Chiefs at Buffalo Bills"). */
+    private val similarStop = setOf("vs", "v", "at", "the", "fc", "live", "nfl", "nba", "nhl", "mlb", "football", "basketball", "hockey", "baseball", "soccer")
+    private val similarSplitRx = Regex("[^a-z0-9]+")
     private fun similar(a: String, b: String): Boolean {
-        val stop = setOf("vs", "v", "at", "the", "fc", "live", "nfl", "nba", "nhl", "mlb", "football", "basketball", "hockey", "baseball", "soccer")
-        fun words(s: String) = s.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length > 2 && it !in stop }.toSet()
+        fun words(s: String) = s.lowercase().split(similarSplitRx).filter { it.length > 2 && it !in similarStop }.toSet()
         val wa = words(a)
         val wb = words(b)
         return (wa intersect wb).size >= 2 || (wa.isNotEmpty() && wb.containsAll(wa))

@@ -117,21 +117,38 @@ object EventEpg {
         return out
     }
 
-    private fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }.toSet()
+    private val nonWordRx = Regex("[^\\p{L}\\p{N}]+")
+    private fun words(s: String) = s.lowercase().split(nonWordRx).filter { it.length > 2 }.toSet()
+    private val leagueHints = listOf("NFL" to "football/nfl", "NBA" to "basketball/nba", "WNBA" to "basketball/wnba", "MLB" to "baseball/mlb",
+        "NHL" to "hockey/nhl", "MLS" to "soccer/usa.1", "NCAAF" to "football/college", "NCAAB" to "basketball/mens-college")
+        .map { (k, v) -> Regex("\\b$k\\b") to v }
+    /** Answers per event name, kept while today's games are the same list (Sports asks for every channel and every game). */
+    private val matchMemo = HashMap<String, Pair<Espn.League, Espn.Match>?>()
+    private var memoFor: List<Pair<Espn.League, Espn.Match>>? = null
 
     /** The real game this event is (both teams named, or one team plus a start time within 3 hours). */
     fun matchFor(event: String): Pair<Espn.League, Espn.Match>? {
         if (games.isEmpty()) { loadSoon(); return null }
+        val all = games
+        synchronized(matchMemo) {
+            if (memoFor !== all) { matchMemo.clear(); memoFor = all }
+            if (event in matchMemo) return matchMemo[event]
+        }
+        val found = findMatch(event, all)
+        synchronized(matchMemo) { if (memoFor === all) { if (matchMemo.size > 5_000) matchMemo.clear(); matchMemo[event] = found } }
+        return found
+    }
+
+    private fun findMatch(event: String, games: List<Pair<Espn.League, Espn.Match>>): Pair<Espn.League, Espn.Match>? {
         val w = words(event)
         if (w.isEmpty()) return null
         val start = startOf(event)
         // Names count in any case; 2-4 letter codes ("LAL", "BOS") only as capital whole words, so short words never collide.
         fun hit(t: Espn.Team?) = t != null && (listOf(t.nick, t.name.substringAfterLast(' '), t.name).any { it.length > 3 && (it.lowercase() in w || event.contains(it, true)) } ||
-            (t.short.length in 2..4 && Regex("(^|[^A-Za-z])" + Regex.escape(t.short.uppercase()) + "([^A-Za-z]|$)").containsMatchIn(event)))
+            (t.short.length in 2..4 && event.contains(t.short, true) && Regex("(^|[^A-Za-z])" + Regex.escape(t.short.uppercase()) + "([^A-Za-z]|$)").containsMatchIn(event)))
         // A league named in the event ("NBA 02: …") limits the search to that league.
-        val leagueHint = mapOf("NFL" to "football/nfl", "NBA" to "basketball/nba", "WNBA" to "basketball/wnba", "MLB" to "baseball/mlb",
-            "NHL" to "hockey/nhl", "MLS" to "soccer/usa.1", "NCAAF" to "football/college", "NCAAB" to "basketball/mens-college")
-            .entries.firstOrNull { Regex("\\b${it.key}\\b").containsMatchIn(event.uppercase()) }?.value
+        val up = event.uppercase()
+        val leagueHint = leagueHints.firstOrNull { it.first.containsMatchIn(up) }?.second
         val games = if (leagueHint == null) games else games.filter { (l, _) -> l.path.startsWith(leagueHint) }.ifEmpty { games }
         return games.firstOrNull { (_, m) -> hit(m.away) && hit(m.home) }
             ?: games.firstOrNull { (_, m) -> (hit(m.away) || hit(m.home)) && start != null && kotlin.math.abs(m.start - start) < 3 * HOUR }

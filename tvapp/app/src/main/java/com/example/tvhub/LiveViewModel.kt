@@ -928,6 +928,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private val matchCache = HashMap<String, JSONObject?>()
 
     private val nonAlnumRx = Regex("[^a-z0-9]")
+    private val spaceRx = Regex("\\s+")
     private val titlePrefixRx = Regex("(?i)^(new|movie|film|premiere)\\s*:\\s*")
     private fun norm(s: String) = s.lowercase().replace(nonAlnumRx, "")
 
@@ -1059,8 +1060,9 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         }
         val t = q.trim().lowercase()
         if (t.length < 2) return emptyList<Channel>() to emptyList()
-        val words = t.split(Regex("\\s+"))
-        fun hit(s: String) = s.lowercase().let { low -> words.all { low.contains(it) } }
+        val words = t.split(spaceRx)
+        // No lowercase copy of every guide title: this runs over the whole guide (Sports asks once per game).
+        fun hit(s: String) = words.all { s.contains(it, ignoreCase = true) }
         val chans = channels.filter { hit(nameOf(it)) || hit(it.name) }.take(40)
         val now = System.currentTimeMillis()
         val progs = ArrayList<ProgrammeHit>()

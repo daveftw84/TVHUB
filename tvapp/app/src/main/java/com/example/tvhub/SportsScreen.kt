@@ -129,8 +129,31 @@ class SportsViewModel(app: Application) : AndroidViewModel(app) {
 private val STREAMING = setOf("peacock", "prime video", "amazon prime video", "max", "netflix", "apple tv", "youtube tv", "youtube",
     "fubotv", "sling tv", "dazn", "nfl+", "nba league pass", "mlb.tv", "nhl.tv", "espn app", "fox one", "victory+")
 
+/** Lookups over your lineup, built once per channel list instead of once per game (big lineups have tens of thousands). */
+private object LineupIndex {
+    @Volatile private var src: List<Channel>? = null
+    var lineup: List<Channel> = emptyList(); private set
+    var byNorm: Map<String, List<Channel>> = emptyMap(); private set
+    var byPrefix: Map<String, List<Channel>> = emptyMap(); private set
+    /** Event channels ("NFL 04: Chiefs vs Bills") with the event part of their name. */
+    var events: List<Pair<Channel, String>> = emptyList(); private set
+    @Synchronized fun of(channels: List<Channel>): LineupIndex {
+        if (src === channels) return this
+        val l = channels.distinctBy { it.key }
+        lineup = l
+        byNorm = l.groupBy { normalizeChannelName(it.name) }
+        byPrefix = l.filter { ':' in it.name }.groupBy { it.name.substringBefore(':').trim().lowercase() }
+        events = l.mapNotNull { ch -> EventName.event(ch.name)?.let { ch to it } }
+        src = channels
+        return this
+    }
+}
+private val placeholderRx = Regex("(?i)\\b(no (event|game)s?|offline|coming soon|standby|off air)\\b")
+private val versusRx = Regex("(?i)\\s(@|vs\\.?|v)\\s")
+
 fun knownChannels(live: LiveViewModel, m: Espn.Match): List<Channel> {
-    val lineup = live.channels.distinctBy { it.key }
+    val idx = LineupIndex.of(live.channels)
+    val lineup = idx.lineup
     val out = LinkedHashSet<Channel>()
     for (net in m.channels) {
         // Streaming services (ESPN+, Disney+, Peacock...) aren't channels: "Disney+" was matching Disney Jr and Disney XD.
@@ -138,16 +161,16 @@ fun knownChannels(live: LiveViewModel, m: Espn.Match): List<Channel> {
         val n = normalizeChannelName(net)
         if (n.length < 2) continue
         // The network's own channel ("US: ESPN2 HD")…
-        lineup.filter { normalizeChannelName(it.name) == n }.forEach { out += it }
+        idx.byNorm[n]?.forEach { out += it }
         // …and local affiliates named after it ("ABC: CA LOS ANGELES KABC"), your favorites and recent ones first.
-        val local = lineup.filter { it.name.substringBefore(':').trim().equals(net.trim(), true) }
-        local.sortedBy { ch -> if (ch.key in live.favorites) 0 else if (live.recentChannels.any { it.key == ch.key }) 1 else 2 }.forEach { out += it }
+        val local = idx.byPrefix[net.trim().lowercase()].orEmpty()
+        val recent = live.recentChannels.mapTo(HashSet()) { it.key }
+        local.sortedBy { ch -> if (ch.key in live.favorites) 0 else if (ch.key in recent) 1 else 2 }.forEach { out += it }
     }
     // Event channels from IPTV providers are often named after the game ("NFL 04: Chiefs vs Bills"). Both teams must be
     // there, so "Chiefs Postgame Show" never counts; placeholders ("No event") never do.
-    val placeholder = Regex("(?i)\\b(no (event|game)s?|offline|coming soon|standby|off air)\\b")
     val teams = listOfNotNull(m.away?.name, m.home?.name).map { it.substringAfterLast(' ') }.filter { it.length > 2 }
-    if (teams.size == 2) lineup.filter { ch -> !placeholder.containsMatchIn(ch.name) && teams.all { ch.name.contains(it, true) } }.forEach { out += it }
+    if (teams.size == 2) lineup.filter { ch -> teams.all { ch.name.contains(it, true) } && !placeholderRx.containsMatchIn(ch.name) }.forEach { out += it }
     // Abbreviations ("NBA 04 | LAL @ BOS"): both, as whole words, on a channel named for the league or the game.
     val abbr = listOfNotNull(m.away?.short, m.home?.short).filter { it.length in 2..4 }
     if (abbr.size == 2 && abbr[0] != abbr[1]) {
@@ -155,12 +178,12 @@ fun knownChannels(live: LiveViewModel, m: Espn.Match): List<Channel> {
         val words = abbr.map { Regex("(?i)(^|[^A-Za-z])" + Regex.escape(it) + "([^A-Za-z]|$)") }
         lineup.filter { ch ->
             val n = ch.name
-            !placeholder.containsMatchIn(n) && words.all { it.containsMatchIn(n) } &&
-                (n.contains(league, true) || ch.group.contains(league, true) || Regex("(?i)\\s(@|vs\\.?|v)\\s").containsMatchIn(n))
+            abbr.all { n.contains(it, true) } && words.all { it.containsMatchIn(n) } && !placeholderRx.containsMatchIn(n) &&
+                (n.contains(league, true) || ch.group.contains(league, true) || versusRx.containsMatchIn(n))
         }.forEach { out += it }
     }
     // Your event channels, matched to this game by their name (teams, or a team and the start time).
-    lineup.filter { ch -> EventName.event(ch.name)?.let { e -> EventEpg.matchFor(e)?.second?.id == m.id } == true }.forEach { out += it }
+    idx.events.filter { (_, e) -> EventEpg.matchFor(e)?.second?.id == m.id }.forEach { out += it.first }
     // And the guide.
     if (teams.isNotEmpty()) {
         val (_, progs) = live.searchLive(teams.joinToString(" "))
