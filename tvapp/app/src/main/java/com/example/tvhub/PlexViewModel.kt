@@ -3156,7 +3156,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun poster(item: PlexItem, width: Int = 500): String? =
+    fun poster(item: PlexItem, width: Int = 360): String? =
         server?.let { s -> (item.posterThumb ?: item.thumb)?.let { PlexApi.imageUrl(s, it, width, width * 3 / 2) } }
 
     fun landscape(item: PlexItem, width: Int = 720): String? =

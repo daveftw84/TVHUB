@@ -24,6 +24,10 @@ object ImageSetup {
         val loader = ImageLoader.Builder(app)
             .memoryCache { MemoryCache.Builder(app).maxSizePercent(if (lowRam) 0.2 else 0.3).build() }
             .diskCache { DiskCache.Builder().directory(app.cacheDir.resolve("images")).maxSizeBytes(300L * 1024 * 1024).build() }
+            // Many pictures at once: the default allows only 5 per server, so a row of Plex posters waited in line.
+            .okHttpClient {
+                Net.client().newBuilder().dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 16 }).build()
+            }
             .respectCacheHeaders(false)
             .allowRgb565(lowRam)
             .crossfade(false)
