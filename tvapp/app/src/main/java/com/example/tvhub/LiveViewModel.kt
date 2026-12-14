@@ -567,19 +567,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     }
     private var themesJob: Job? = null
 
-    /**
-     * Rebuilds the guide's categories. First looks up ratings for up to 40 programmes on now that aren't saved yet
-     * (favourite and recent channels first), so "Top Rated On Now" fills in over the day.
-     */
+    /** Rebuilds the big-event categories from the guide. */
     private suspend fun themesTick() {
-        if (Opt.bool(LiveThemes.KEY, true) && !Profiles.kids) runCatching {
-            val now = System.currentTimeMillis()
-            val first = (favorites + recentKeys).toSet()
-            val onNow = channels.distinctBy { it.key }.sortedBy { if (it.key in first) 0 else 1 }
-                .mapNotNull { ch -> programmesFor(ch).firstOrNull { it.start <= now && it.end > now } }
-                .distinctBy { it.title.lowercase() }
-            GuideMeta.warm(onNow, 40)
-        }
         runCatching { LiveThemes.rebuild(this@LiveViewModel) }
     }
 

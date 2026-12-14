@@ -337,8 +337,8 @@ fun GeneralSettings(live: LiveViewModel) {
         supportingText = { Text("Filled in when you add an Xtream Codes playlist. You can still type another.") },
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).focusRing())
     SettingsCard {
-        SwitchRow("✨ Dynamic categories", LiveThemes.KEY, true, "Olympics, election night, breaking news, Christmas... made from the guide",
-            note = "Live TV gets categories for what's happening today, from the guide: big events, breaking stories, holidays, when at least 4 of your own country's channels share one. With your AI key Claude reads the guide and adds today's themes. They disappear when it's over.") {
+        SwitchRow("🏅 Big event categories", LiveThemes.KEY, true, "Olympics, World Cup, Super Bowl, election night, awards shows",
+            note = "While one of these big events is on, Live TV gets a category with every channel showing it (at least 4 of your own country's channels). It disappears when it's over.") {
             kotlin.concurrent.thread { runCatching { LiveThemes.rebuild(live) } }
         }
         SettingsDivider()
@@ -414,7 +414,6 @@ private fun LoadProgress(live: LiveViewModel, onClose: () -> Unit) {
 @Composable
 fun PlaylistMixSettings(live: LiveViewModel) {
     val scope = rememberCoroutineScope()
-    var aiMsg by remember { mutableStateOf<String?>(null) }
     SettingsHeader("Combine & organize")
     SettingsCard {
         val active = Playlists.active
@@ -437,21 +436,6 @@ fun PlaylistMixSettings(live: LiveViewModel) {
         SwitchRow("Smart categories", PlaylistMix.SMART, false,
             "Sort every group into Sports, Events & PPV, News, Movies, Kids, Music, Español...",
             note = "Your favorites and channel order are kept. Turn it off to see your provider's own groups again.") { live.reapply() }
-        SettingsDivider()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("✨ Sort with AI")
-                Text(aiMsg ?: "Claude reads your group and channel names and picks each group's category (uses your AI key).",
-                    style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
-            }
-            androidx.compose.material3.OutlinedButton(onClick = {
-                aiMsg = "Sorting…"
-                scope.launch {
-                    aiMsg = withContext(Dispatchers.IO) { runCatching { "Sorted ${PlaylistMix.aiSort(live.allChannels)} groups." }.getOrElse { it.message ?: "Failed" } }
-                    live.reapply()
-                }
-            }, modifier = Modifier.focusRing(ButtonShape)) { Text("Sort") }
-        }
     }
     Text("Rename, create, delete and arrange categories and channels in Settings › Live TV › Playlists Modifications › Groups Customizations.",
         style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA), modifier = Modifier.padding(8.dp))

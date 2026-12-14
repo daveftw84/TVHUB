@@ -1,10 +1,6 @@
 package com.example.tvhub
 
 import android.content.Context
-import com.anthropic.core.JsonValue
-import com.anthropic.models.messages.JsonOutputFormat
-import com.anthropic.models.messages.MessageCreateParams
-import com.anthropic.models.messages.OutputConfig
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -13,7 +9,7 @@ import org.json.JSONObject
  * - Combine: other playlists you tick are loaded together with the active one (M3U links, files and Xtream logins).
  * - Merge duplicates: the same channel from several sources ("ESPN HD", "US: ESPN FHD", "ESPN (backup)") becomes one
  *   channel; the others are its backup links, tried in turn when a stream fails.
- * - Smart categories: groups sorted into Sports, News, Movies, Kids... by rules, or by Claude (your AI key) for the rest.
+ * - Smart categories (off by default): groups sorted into Sports, News, Movies, Kids... by simple rules.
  * - Your edits: renamed groups, new categories and channels moved between them.
  */
 object PlaylistMix {
@@ -133,12 +129,11 @@ object PlaylistMix {
         else -> "International · " + java.util.Locale("", region).getDisplayCountry(java.util.Locale.US).ifEmpty { region }
     }
 
-    fun categoryOf(ch: Channel, ai: Map<String, String> = map(AI)): String {
+    fun categoryOf(ch: Channel): String {
         val g = ch.origGroup ?: ch.group
         // Foreign channels first: never in your Sports or Entertainment, one group per country instead.
         if (rules[0].second.containsMatchIn(g)) return "Adult"
         regionOf(ch)?.let { return foreignGroup(it) }
-        ai[g]?.let { if (it in categories && it != "International") return it }
         rules.firstOrNull { it.second.containsMatchIn(g) }?.let { return it.first }
         rules.firstOrNull { it.second.containsMatchIn(ch.name) }?.let { return it.first }
         return "Entertainment"
@@ -163,47 +158,16 @@ object PlaylistMix {
             }.sortedBy { it.first }.map { it.second }
             backups = bk
         } else backups = emptyMap()
-        val ai = map(AI)
+        // AI sorting was removed: groups it had sorted go back to your provider's own groups (once).
+        if (!Opt.bool("pl_ai_removed", false)) { if (map(AI).isNotEmpty()) { Opt.set(AI, "{}"); Opt.set(SMART, false) }; Opt.set("pl_ai_removed", true) }
         val smart = Opt.bool(SMART, false)
         val rename = map(RENAME); val move = map(MOVE)
         out = out.map { ch ->
-            val g = move[ch.key] ?: (if (smart) categoryOf(ch, ai) else ch.group).let { rename[it] ?: it }
+            val g = move[ch.key] ?: (if (smart) categoryOf(ch) else ch.group).let { rename[it] ?: it }
             if (g == ch.group) ch else ch.copy(group = g, origGroup = ch.origGroup ?: ch.group)
         }
         return out
     }
 
-    // ---------------------------------------------------------------- Claude
-    private val schema = JsonOutputFormat.Schema.builder()
-        .putAdditionalProperty("type", JsonValue.from("object"))
-        .putAdditionalProperty("properties", JsonValue.from(mapOf("c" to mapOf("type" to "array", "items" to mapOf("type" to "string", "enum" to categories)))))
-        .putAdditionalProperty("required", JsonValue.from(listOf("c")))
-        .putAdditionalProperty("additionalProperties", JsonValue.from(false))
-        .build()
-
-    /**
-     * Claude sorts your playlist's groups into categories (one request per 150 groups, with a few channel names each so
-     * "VIP 3" style groups can be understood). Turns smart categories on. Returns how many groups it sorted.
-     */
-    fun aiSort(list: List<Channel>): Int {
-        if (!Ai.any) throw Exception("Add your AI key in Settings > Accounts > Services first.")
-        val groups = list.groupBy { it.origGroup ?: it.group }
-        val result = HashMap(map(AI))
-        for (chunk in groups.keys.toList().chunked(150)) {
-            val lines = chunk.map { g -> g + " — e.g. " + groups[g].orEmpty().take(4).joinToString(", ") { it.name } }
-            val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)
-                .forTask(AiModels.Task.PLAYLIST).maxTokens(8000L)
-                .outputConfig(OutputConfig.builder().effort(AiModels.effort(AiModels.Task.PLAYLIST)).format(JsonOutputFormat.builder().schema(schema).build()).build())
-                .system("You organize IPTV playlists. For each input line (a group name and some of its channels) pick the best category. " +
-                    "Return one category per line, same order, in the array c. Events & PPV is for event-only feeds (PPV, ESPN+, DAZN, league passes, numbered event channels).")
-                .addUserMessage(JSONArray(lines).toString())
-                .build()
-            val text = Ai.text(params)
-            val a = JSONObject(text).getJSONArray("c")
-            if (a.length() == chunk.size) chunk.forEachIndexed { i, g -> result[g] = a.getString(i) }
-        }
-        putMap(AI, result); Opt.set(SMART, true)
-        return result.size
-    }
     fun clearAi() = Opt.set(AI, "{}")
 }

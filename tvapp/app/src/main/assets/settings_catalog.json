@@ -192,12 +192,12 @@
  },
  {
   "section": "Playlists",
-  "title": "✨ Dynamic categories",
+  "title": "🏅 Big event categories",
   "kind": "switch",
   "key": "live_themes",
   "default": "true",
-  "subtitle": "Olympics, election night, breaking news, Christmas... made from the guide",
-  "note": "Live TV gets categories for what's happening today, from the guide: big events, breaking stories, holidays, when at least 4 of your own country's channels share one. With your AI key Claude reads the guide and adds today's themes. They disappear when it's over."
+  "subtitle": "Olympics, World Cup, Super Bowl, election night, awards shows",
+  "note": "While one of these big events is on, Live TV gets a category with every channel showing it (at least 4 of your own country's channels). It disappears when it's over."
  },
  {
   "section": "Playlists",
