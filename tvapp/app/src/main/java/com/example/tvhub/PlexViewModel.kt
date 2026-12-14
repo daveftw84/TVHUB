@@ -673,7 +673,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     private fun tooLow(t: HubTitle, min: Double = aiMinImdb()): Boolean =
         aiQualityOn && t.item?.ratingKey?.let { aiScores[it]?.first }?.let { it < min } == true
     /** A score badge for an AI card ("IMDb 7.4 · RT 91%"), or "✓ Watched" when that's shown. */
-    fun aiBadge(t: HubTitle): String? = watchedBadge(t) ?: t.item?.ratingKey?.let { aiScores[it] }?.let { (i, r) ->
+    fun aiBadge(t: HubTitle): String? = watchedBadge(t) ?: t.item?.takeIf { it.ratings.isEmpty() }?.ratingKey?.let { aiScores[it] }?.let { (i, r) ->
         listOfNotNull(i?.let { "IMDb %.1f".format(it) }, r?.let { "RT ${it.toInt()}%" }).joinToString(" · ").ifEmpty { null } }
     /** Looks up MDBList scores for these cards (only ones with an IMDb number, never twice). Quietly skips on errors or limits. */
     private suspend fun scoreCards(cards: List<HubTitle>) {
@@ -763,12 +763,14 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             // What people are watching and talking about online today (web and social media, twice a day), on your Plex.
             val trends = io { Trends.get() }.getOrNull().orEmpty()
             val trendingOnPlex = io {
-                trends.mapNotNull { t ->
-                    index.search(t.title, 8).firstOrNull { m ->
-                        m.type == t.type && (t.year == 0 || m.year == 0 || kotlin.math.abs(m.year - t.year) <= 1) &&
+                // By TMDB number first (exact), then by name; a show's year is when it began, so only movies check the year.
+                val byId = index.matchEach(trends.map { TraktId(it.title, null, it.tmdb, null, it.type == "show") })
+                trends.mapIndexedNotNull { k, t ->
+                    (byId.getOrNull(k)?.takeIf { t.tmdb != null } ?: index.search(t.title, 8).firstOrNull { m ->
+                        m.type == t.type && (t.type == "show" || t.year == 0 || m.year == 0 || kotlin.math.abs(m.year - t.year) <= 1) &&
                             (m.title.equals(t.title, true) || m.displayTitle.equals(t.title, true))
-                    }?.let { it to t }
-                }.distinctBy { it.first.ratingKey }
+                    })?.let { it to t }
+                }.distinctBy { it.first.ratingKey }.take(40)
             }.getOrNull().orEmpty()
             val habits = io { Habits.summary() }.getOrNull().orEmpty()
             val cal = java.util.Calendar.getInstance()
@@ -977,7 +979,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 .optJSONArray("results") ?: break
             for (i in 0 until r.length()) {
                 val o = r.optJSONObject(i) ?: continue
-                val title = o.optString(if (show) "name" else "title").ifBlank { continue }
+                val title = o.optString(if (show) "name" else "title")
+                if (title.isBlank()) continue
                 val year = o.optString(if (show) "first_air_date" else "release_date").take(4).toIntOrNull() ?: 0
                 val poster = o.optString("poster_path").ifEmpty { null }?.let { "https://image.tmdb.org/t/p/w342$it" }
                 out += TraktApi.Title(TraktId(title, null, o.optLong("id").takeIf { it > 0 }?.toString(), null, show), year,

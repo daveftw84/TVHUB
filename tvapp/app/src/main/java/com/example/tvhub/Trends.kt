@@ -14,10 +14,10 @@ import org.json.JSONObject
  * picks on; the result feeds AI picks and the "Trending online now" row (titles on your Plex only).
  */
 object Trends {
-    data class Title(val title: String, val year: Int, val type: String, val buzz: String)
+    data class Title(val title: String, val year: Int, val type: String, val buzz: String, val tmdb: String? = null)
 
-    private const val KEY = "trends_json"
-    private const val AT = "trends_at"
+    private const val KEY = "trends_json2"
+    private const val AT = "trends_at2"
     private const val TTL = 12 * 3_600_000L
 
     /** When the last scan worked (0 = never). */
@@ -34,19 +34,20 @@ object Trends {
     private fun tmdbToday(): List<Title> {
         if (!Tmdb.configured) return emptyList()
         val out = ArrayList<Title>()
-        for (page in 1..2) {
-            val r = Tmdb.get("/trending/all/day?page=$page&language=" + Tmdb.lang(), 3 * 3_600_000L).optJSONArray("results") ?: break
+        // Today's movie and TV charts first, then this week's, a few pages each: enough that plenty are on your Plex.
+        for (path in listOf("movie/day", "tv/day", "movie/week", "tv/week")) for (page in 1..3) {
+            val r = runCatching { Tmdb.get("/trending/$path?page=$page&language=" + Tmdb.lang(), 3 * 3_600_000L).optJSONArray("results") }.getOrNull() ?: break
             for (i in 0 until r.length()) {
                 val o = r.optJSONObject(i) ?: continue
-                val show = o.optString("media_type") == "tv"
-                if (!show && o.optString("media_type") != "movie") continue
+                val show = path.startsWith("tv")
                 val title = o.optString(if (show) "original_name" else "original_title").takeIf { o.optString("original_language") == "en" }
                     ?: o.optString(if (show) "name" else "title")
                 val year = o.optString(if (show) "first_air_date" else "release_date").take(4).toIntOrNull() ?: 0
-                if (title.isNotBlank()) out += Title(title, year, if (show) "show" else "movie", Ui.tr("Trending today"))
+                if (title.isNotBlank()) out += Title(title, year, if (show) "show" else "movie",
+                    Ui.tr(if (path.endsWith("day")) "Trending today" else "Trending this week"), o.optLong("id").takeIf { it > 0 }?.toString())
             }
         }
-        return out.take(30)
+        return out.distinctBy { it.type + ":" + (it.tmdb ?: it.title.lowercase()) }.take(200)
     }
 
     /** Today's trending titles; reuses the last scan for 12 hours. Blocking. */
@@ -97,7 +98,7 @@ object Trends {
     }
 
     private fun toJson(l: List<Title>) = JSONArray().also { a ->
-        l.forEach { a.put(JSONObject().put("title", it.title).put("year", it.year).put("type", it.type).put("buzz", it.buzz)) }
+        l.forEach { a.put(JSONObject().put("title", it.title).put("year", it.year).put("type", it.type).put("buzz", it.buzz).put("tmdb", it.tmdb ?: "")) }
     }.toString()
 
     /** The JSON array in Claude's answer (it may be wrapped in a sentence or a code fence). */
@@ -108,7 +109,7 @@ object Trends {
         val a = runCatching { JSONArray(text.substring(start, end + 1)) }.getOrNull() ?: return emptyList()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { o ->
             val t = o.optString("title").trim().ifEmpty { return@mapNotNull null }
-            Title(t, o.optInt("year"), if (o.optString("type") == "show") "show" else "movie", o.optString("buzz").trim())
-        }.distinctBy { it.title.lowercase() }.take(30)
+            Title(t, o.optInt("year"), if (o.optString("type") == "show") "show" else "movie", o.optString("buzz").trim(), o.optString("tmdb").ifEmpty { null })
+        }.distinctBy { it.type + ":" + (it.tmdb ?: it.title.lowercase()) }.take(200)
     }
 }
