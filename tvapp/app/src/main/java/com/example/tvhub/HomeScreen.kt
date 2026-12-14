@@ -1741,7 +1741,10 @@ fun LiveShowRows(live: LiveViewModel, followed: List<String>, title: @Composable
         value = if (followed.isEmpty()) emptyList()
             else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { live.onTonight(followed) }.getOrDefault(emptyList()) }
     }
-    val onNow = remember(tick, live.guideUpdatedAt) { runCatching { live.yourShowsOnNow() }.getOrDefault(emptyList()) }
+    // Off the main thread: it walks every channel's guide (thousands on big playlists).
+    val onNow by produceState(emptyList<Pair<Channel, Programme>>(), tick, live.guideUpdatedAt) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { live.yourShowsOnNow() }.getOrDefault(emptyList()) }
+    }
     val pad = if (rememberIsTv()) 10.dp else 12.dp
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         if (tonight.isNotEmpty()) Column {

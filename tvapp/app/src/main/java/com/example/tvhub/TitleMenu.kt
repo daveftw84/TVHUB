@@ -50,13 +50,13 @@ fun Modifier.titleMenuKey(t: HubTitle): Modifier = onPreviewKeyEvent { e ->
 
 @Composable
 fun TitleMenuHost(vm: PlexViewModel, onOpen: (PlexItem) -> Unit) {
-    TitleMenu.hiddenCheck = { vm.isHidden(it) }
     val t = TitleMenu.open ?: return
     val ctx = LocalContext.current
     var page by remember(t) { mutableStateOf("main") }
     val close = { TitleMenu.open = null }
     val item = t.item
-    val id = vm.idOf(t)
+    // Episodes act on their show; titles without numbers get them from your Plex copy or TMDB.
+    val id by androidx.compose.runtime.produceState(vm.idOf(t)?.takeIf { it.tmdb != null || it.imdb != null || it.tvdb != null }, t) { value = vm.resolveId(t) }
     val signedIn = TraktAccount.signedIn
     HubSheet(onDismissRequest = close, scroll = true) {
         Text(t.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -75,7 +75,7 @@ fun TitleMenuHost(vm: PlexViewModel, onOpen: (PlexItem) -> Unit) {
                         }
                     }
                 }
-                "list" -> if (id != null) AddToTraktListDialog(vm, id) { close() }
+                "list" -> id?.let { AddToTraktListDialog(vm, it) { close() } }
                 else -> {
                     // Watching
                     if (item != null) {
@@ -89,8 +89,10 @@ fun TitleMenuHost(vm: PlexViewModel, onOpen: (PlexItem) -> Unit) {
                         }
                     }
                     // Lists
-                    if (id != null && signedIn) {
-                        MenuLine(if (vm.inMyList(t)) "✓" else "＋", if (vm.inMyList(t)) "Remove from My List" else "Add to My List") { vm.toggleMyList(t.copy(traktId = id)); close() }
+                    val tid = id?.takeIf { it.tmdb != null || it.imdb != null || it.tvdb != null }
+                    if (tid != null && signedIn) {
+                        val mine = t.copy(traktId = tid)
+                        MenuLine(if (vm.inMyList(mine)) "✓" else "＋", if (vm.inMyList(mine)) "Remove from My List" else "Add to My List") { vm.toggleMyList(mine); close() }
                         MenuLine("☰", "Add to a playlist, or make a new one") { page = "list" }
                     }
                     if (item != null && (item.type == "movie" || item.type == "show")) MenuLine("🔖", "Plex Watchlist: add or remove") { vm.togglePlexWatchlist(item); close() }

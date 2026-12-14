@@ -1011,14 +1011,15 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     // --- Endless Movies / TV Shows: more rows load as you reach the bottom (TMDB, Trakt, MDBList, services, genres, your Plex) ---
 
     data class EndlessRow(val title: String, val note: String, val cards: List<HubTitle>)
-    var endless by mutableStateOf<List<EndlessRow>>(emptyList())
+    /** Each section keeps its own rows, so switching Movies ↔ TV Shows doesn't throw them away or mix them up. */
+    private class EndlessState(var specs: List<Pair<Pair<String, String>, () -> List<TraktApi.Title>>>? = null, var next: Int = 0,
+                               val seen: HashSet<String> = HashSet())
+    private val endlessStates = HashMap<String, EndlessState>()
+    var endlessRows by mutableStateOf<Map<String, List<EndlessRow>>>(emptyMap())
         private set
-    var endlessLoading by mutableStateOf(false)
-        private set
-    private var endlessFor: String? = null
-    private var endlessNext = 0
-    private var endlessSpecs: List<Pair<Pair<String, String>, () -> List<TraktApi.Title>>> = emptyList()
-    private val endlessSeen = HashSet<String>()
+    private val endlessBusy = HashSet<String>()
+    fun endless(section: String?): List<EndlessRow> = section?.let { endlessRows[it] }.orEmpty()
+    fun endlessDone(section: String?): Boolean = section?.let { endlessStates[it] }?.let { st -> st.specs != null && st.next >= st.specs!!.size } ?: false
 
     /** TMDB results for [path] (movie or tv), as Trakt-style titles. */
     private fun tmdbList(path: String, show: Boolean, pages: Int = 2): List<TraktApi.Title> {
@@ -1098,420 +1099,34 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     /** Loads the next few rows for Movies or TV Shows; called when the bottom of the page comes into view. */
     fun loadMoreEndless(section: String?) {
         if (section != "movie" && section != "show") return
-        if (endlessLoading) return
-        endlessLoading = true
+        if (!endlessBusy.add(section)) return
+        val st = endlessStates.getOrPut(section) { EndlessState() }
         viewModelScope.launch {
             try {
-                if (endlessFor != section) {
-                    endlessFor = section; endlessNext = 0; endless = emptyList(); synchronized(endlessSeen) { endlessSeen.clear() }
-                    endlessSpecs = io { endlessSpecsFor(section) }.getOrNull().orEmpty()
-                }
+                if (st.specs == null) st.specs = io { endlessSpecsFor(section) }.getOrNull().orEmpty()
+                val specs = st.specs!!
                 var added = 0
-                while (added < 4 && endlessNext < endlessSpecs.size) {
-                    val (label, load) = endlessSpecs[endlessNext++]
+                while (added < 4 && st.next < specs.size) {
+                    val (label, load) = specs[st.next++]
                     val list = io { load() }.getOrNull().orEmpty()
                     if (list.isEmpty()) continue
                     // Your Plex first; titles not on it follow (Watch on… / Request / add to Trakt).
-                    val got = cards(list, max = 40).filter { inSection(it) }.sortedBy { if (it.item != null) 0 else 1 }
-                    val fresh = synchronized(endlessSeen) { got.filter { endlessSeen.add(it.item?.ratingKey ?: ("t:" + (it.traktId?.tmdb ?: it.title))) } }
+                    val wantShow = section == "show"
+                    val got = cards(list, max = 40).filter { c ->
+                        val isShow = c.item?.type?.let { it != "movie" } ?: c.traktId?.isShow
+                        isShow == wantShow && !isHidden(c)
+                    }.sortedBy { if (it.item != null) 0 else 1 }
+                    // One key per title whether or not it's on Plex (TMDB number first), so it can't show twice.
+                    val fresh = got.filter { st.seen.add(it.traktId?.tmdb?.let { n -> "tmdb:$n" } ?: it.item?.tmdb?.let { n -> "tmdb:$n" }
+                        ?: it.item?.ratingKey ?: ("t:" + it.title.lowercase())) }
                     if (fresh.size < 6) continue
-                    if (endlessFor != section) return@launch
-                    endless = endless + EndlessRow(label.first, label.second, fresh)
+                    endlessRows = endlessRows + (section to (endlessRows[section].orEmpty() + EndlessRow(label.first, label.second, fresh)))
                     added++
                 }
-            } finally { endlessLoading = false }
+                // Nothing more came (all left were too small): still mark the section done so the spinner goes.
+                if (added == 0 && st.next >= specs.size) endlessRows = endlessRows + (section to endlessRows[section].orEmpty())
+            } finally { endlessBusy.remove(section) }
         }
-    }
-
-    val endlessDone: Boolean get() = endlessFor != null && endlessNext >= endlessSpecs.size
-
-    /** Movies coming soon, to add to your collection or watchlist. */
-    var hubComingSoon by mutableStateOf<List<HubTitle>>(emptyList())
-        private set
-
-    // --- Your own Home rows: any Trakt list, MDBList list or genre, pinned from the Trakt page ---
-
-    data class CustomRow(val type: String, val id: String, val name: String, val kind: String = "", val genre: String = "", val years: String = "", val rotate: Boolean = false)
-
-    var customRows by mutableStateOf(loadCustomRows())
-        private set
-    private fun loadCustomRows(): List<CustomRow> = try {
-        val a = org.json.JSONArray(prefs.getString("custom_rows", "[]") ?: "[]")
-        (0 until a.length()).map { a.getJSONObject(it) }.map {
-            CustomRow(it.optString("type"), it.optString("id"), it.optString("name"), it.optString("kind"), it.optString("genre"), it.optString("years"), it.optBoolean("rotate"))
-        }
-    } catch (_: Exception) { emptyList() }
-    private fun saveCustomRows() {
-        val a = org.json.JSONArray()
-        customRows.forEach { a.put(org.json.JSONObject().put("type", it.type).put("id", it.id).put("name", it.name).put("kind", it.kind).put("genre", it.genre).put("years", it.years).put("rotate", it.rotate)) }
-        prefs.edit().putString("custom_rows", a.toString()).apply()
-    }
-    fun pinRow(row: CustomRow) {
-        if (customRows.any { it.type == row.type && it.id == row.id }) { notice = "\"${row.name}\" is already on Home."; return }
-        customRows = customRows + row; saveCustomRows(); notice = "Pinned \"${row.name}\" to Home."
-        loadCustomRowItems()
-    }
-    /** Rotating pinned rows share one Home slot that shows a different one every visit (AutoWidget's cycling group). */
-    fun toggleRotate(row: CustomRow) {
-        val items = customRowItems[row]
-        val new = row.copy(rotate = !row.rotate)
-        customRows = customRows.map { if (it == row) new else it }; saveCustomRows()
-        if (items != null) customRowItems = customRowItems - row + (new to items)
-    }
-    /** Which rotating row shows this visit. */
-    val rotatingPick: CustomRow? by lazy { customRows.filter { it.rotate }.let { r -> if (r.isEmpty()) null else r[DynamicRows.nextVisit("pinned") % r.size] } }
-
-    fun unpinRow(row: CustomRow) { customRows = customRows - row; saveCustomRows(); customRowItems = customRowItems - row }
-    fun moveRow(row: CustomRow, delta: Int) {
-        val l = customRows.toMutableList(); val i = l.indexOf(row); val j = i + delta
-        if (i < 0 || j !in l.indices) return
-        l.removeAt(i); l.add(j, row); customRows = l; saveCustomRows()
-    }
-    /** Pins what the Trakt page shows now: the open list, or the genre and decade. */
-    fun pinCurrentTraktView() {
-        val l = traktListOpen
-        when {
-            l != null -> pinRow(CustomRow(if (l.owner == "mdblist") "mdblist" else "trakt_list", l.id, l.name))
-            traktTab == TraktTab.GENRES -> {
-                val g = TraktApi.GENRES.firstOrNull { it.first == traktGenre }?.second ?: "All"
-                val d = TraktApi.DECADES.firstOrNull { it.first == traktDecade }?.second
-                val name = listOfNotNull(d, g, if (traktGenreKind == "movies") "Movies" else "Shows").joinToString(" ")
-                pinRow(CustomRow("genre", "$traktGenreKind|$traktGenre|$traktDecade", name, traktGenreKind, traktGenre ?: "", traktDecade ?: ""))
-            }
-            else -> pinRow(CustomRow("trakt_tab", traktTab.name, traktTab.label))
-        }
-    }
-
-    var customRowItems by mutableStateOf<Map<CustomRow, List<HubTitle>>>(emptyMap())
-        private set
-    fun loadCustomRowItems() {
-        val ctx = getApplication<Application>()
-        viewModelScope.launch {
-            val key = traktKey()
-            for (row in customRows) {
-                val entries = io {
-                    val token = TraktAccount.token(ctx)
-                    fun both(path: (String) -> String) = TraktApi.entries(key, path("movies"), "movies", token) + TraktApi.entries(key, path("shows"), "shows", token)
-                    when (row.type) {
-                        "trakt_list" -> TraktApi.listItems(key, token, row.id).map { titleEntry(it) }
-                        "mdblist" -> MdbList.items(row.id)
-                        "genre" -> TraktApi.browse(key, row.kind, row.genre.ifEmpty { null }, row.years.ifEmpty { null })
-                        "auto" -> emptyList()   // built from Plex below
-                        "trakt_tab" -> when (row.id) {
-                            "WATCHLIST" -> both { "/sync/watchlist/$it/added?extended=full,images" }
-                            "RECOMMENDED" -> both { "/recommendations/$it?limit=40&ignore_collected=false&extended=full,images" }
-                            "COLLECTION" -> both { "/sync/collection/$it?extended=full,images" }
-                            "FAVORITES" -> both { "/users/me/favorites/$it?extended=full,images" }
-                            "COMING_SOON" -> TraktApi.comingSoon(key, token)
-                            "NEW_SHOWS" -> TraktApi.newShows(key)
-                            else -> emptyList()
-                        }
-                        else -> emptyList()
-                    }
-                }.getOrNull().orEmpty().take(60)
-                if (row.type == "auto") {
-                    val items = autoPlaylistItems(row.kind, row.genre)
-                    customRowItems = customRowItems + (row to items.map { m -> HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m, traktId = TraktId(m.title, m.imdb, m.tmdb, m.tvdb, m.type == "show")) })
-                    if (row.years == "trakt") syncAutoToTrakt(row.name, items)
-                    continue
-                }
-                val matches = io { matchAll(entries.map { it.id }) }.getOrNull() ?: entries.map { null }
-                val cards = entries.zip(matches).map { (e, item) ->
-                    HubTitle(e.title, e.subtitle, item?.let { poster(it) } ?: e.poster, item, 0f, e.overview, traktId = e.id)
-                }.sortedByDescending { it.item != null }   // what you can play first
-                customRowItems = customRowItems + (row to cards)
-            }
-        }
-    }
-
-    // --- Kid mode: movies and shows rated for the kids' age ---
-    var kidsMovies by mutableStateOf<List<PlexItem>>(emptyList())
-        private set
-    /** Kids: rows of real episodes for the season and themes (Christmas, birthdays, snow days…). Title -> episodes. */
-    var kidsEpisodeRows by mutableStateOf<List<Pair<String, List<HubTitle>>>>(emptyList())
-        private set
-
-    private fun loadKidsEpisodeRows(shows: List<PlexItem>) {
-        val allowed = shows.flatMap { listOfNotNull(it.ratingKey, it.title) }.toSet()
-        if (allowed.isEmpty()) return
-        viewModelScope.launch {
-            val m = java.util.Calendar.getInstance().get(java.util.Calendar.MONTH)
-            val themes = buildList {
-                if (m == 11 || m == 10) add(Ui.tr("🎄 Christmas episodes") to listOf("christmas", "xmas", "santa", "holiday", "reindeer", "snowman", "navidad"))
-                if (m == 9) add(Ui.tr("🎃 Halloween episodes") to listOf("halloween", "pumpkin", "spooky", "trick or treat", "costume"))
-                if (m in 0..1 || m == 11) add(Ui.tr("❄️ Snow days") to listOf("snow", "winter", "sled", "frozen"))
-                if (m in 5..7) add(Ui.tr("🏖 Summer fun") to listOf("beach", "summer", "pool", "camping", "vacation"))
-                add(Ui.tr("🎂 Birthday episodes") to listOf("birthday"))
-                add(Ui.tr("😂 Episodes full of pranks") to listOf("prank", "april fool", "trick", "joke"))
-                add(Ui.tr("🐶 Pet episodes") to listOf("puppy", "puppies", "kitten", "doggy", "pets"))
-            }
-            val out = ArrayList<Pair<String, List<HubTitle>>>()
-            for ((title, words) in themes) {
-                val eps = io { episodesNamed(words, allowed, 40) }.getOrNull().orEmpty()
-                if (eps.size >= 4) { out += title to eps; kidsEpisodeRows = out.toList() }
-            }
-        }
-    }
-
-        var kidsShows by mutableStateOf<List<PlexItem>>(emptyList())
-        private set
-    fun loadKids() {
-        val s = server ?: return
-        viewModelScope.launch {
-            val movies = ArrayList<PlexItem>(); val shows = ArrayList<PlexItem>()
-            val ratings = java.net.URLEncoder.encode(Kids.ratingCsv(), "UTF-8")
-            val all = libraries.filter { it.type == "movie" || it.type == "show" }
-            for (lib in all.filter { Kids.libraryAllowed(it, all) }) {
-                val items = io { PlexApi.page(s, clientId, "/library/sections/${lib.id}/all?contentRating=$ratings&sort=addedAt:desc", 0, 2000).items }
-                    .getOrNull().orEmpty().filter { Kids.safe(it) }
-                if (lib.type == "movie") movies += items else shows += items
-            }
-            // "Only PBS stuff": keep titles from that studio / network (or with it in the title).
-            if (Kids.focus.isNotEmpty()) {
-                val focusKeys = autoPlaylistItems(Kids.focus, "").mapNotNull { it.ratingKey }.toSet()
-                movies.retainAll { it.ratingKey in focusKeys || it.title.contains(Kids.focus, true) }
-                shows.retainAll { it.ratingKey in focusKeys || it.title.contains(Kids.focus, true) }
-            }
-            PlexIndex.kidsKeys = (movies + shows).mapNotNull { it.ratingKey }.toSet()
-            // Spanish mode: Spanish titles first for the kids too.
-            if (LangMode.on) { movies.sortBy { if (LangMode.hasModeAudio(this@PlexViewModel, it)) 0 else 1 }; shows.sortBy { if (LangMode.hasModeAudio(this@PlexViewModel, it)) 0 else 1 } }
-            KidsGuard.boosted().takeIf { it.isNotEmpty() }?.let { up -> movies.sortBy { if (it.ratingKey in up) 0 else 1 }; shows.sortBy { if (it.ratingKey in up) 0 else 1 } }
-            kidsMovies = movies; kidsShows = shows
-            loadKidsEpisodeRows(shows)
-            // With the AI key, Claude double-checks titles it hasn't seen (mis-rated grown-up shows slip past ratings).
-            val unseen = (movies + shows).filter { Kids.aiVerdict(it.ratingKey) == null }.take(150)
-            if (unseen.isNotEmpty() && Ai.any) {
-                val verdicts = io { KidsScreen.check(unseen) }.getOrNull().orEmpty()
-                if (verdicts.isNotEmpty()) {
-                    Kids.setAiVerdicts(verdicts)
-                    val up = KidsGuard.boosted()   // what the grown-up rules ask for more of comes first
-                    kidsMovies = kidsMovies.filter { Kids.safe(it) }.sortedBy { if (it.ratingKey in up) 0 else 1 }
-                    kidsShows = kidsShows.filter { Kids.safe(it) }.sortedBy { if (it.ratingKey in up) 0 else 1 }
-                    PlexIndex.kidsKeys = (kidsMovies + kidsShows).mapNotNull { it.ratingKey }.toSet()
-                }
-            }
-        }
-    }
-
-    // --- Plex <-> Trakt watched sync (what PlexTraktSync does, from the app) ---
-
-    var syncStatus by mutableStateOf<String?>(null)
-        private set
-    private var syncJob: Job? = null
-
-    /**
-     * Makes Plex and Trakt agree on what you've watched: Trakt plays are marked watched on Plex, and
-     * Plex plays Trakt doesn't have are added to your Trakt history. Movies and every episode of shows on Plex.
-     */
-    fun syncPlexTrakt(toPlex: Boolean = true, toTrakt: Boolean = true) {
-        val s = server ?: run { syncStatus = "Sign in to Plex first."; return }
-        val ctx = getApplication<Application>()
-        if (syncJob?.isActive == true) return
-        syncJob = viewModelScope.launch {
-            val r = io {
-                val key = traktKey()
-                val token = TraktAccount.token(ctx) ?: throw IllegalStateException("Sign in to Trakt first.")
-                fun idKey(i: TraktId) = listOfNotNull(i.imdb, i.tmdb?.let { "tmdb:$it" }, i.tvdb?.let { "tvdb:$it" })
-                fun plexKeys(p: PlexItem) = listOfNotNull(p.imdb, p.tmdb?.let { "tmdb:$it" }, p.tvdb?.let { "tvdb:$it" })
-                var toPlexN = 0
-                var noIds = 0   // Plex items with no IMDb/TMDB/TVDB number (local or "Personal media" agent): Trakt can't match them
-                syncStatus = Ui.tr("Reading your Trakt history…")
-                val traktMovies = TraktApi.watchedMovies(key, token).flatMap { idKey(it) }.toSet()
-                val traktShows = TraktApi.watchedShows(key, token)
-                val byKey = HashMap<String, Set<Pair<Int, Int>>>()
-                traktShows.forEach { p -> idKey(p.first).forEach { k -> byKey[k] = (byKey[k].orEmpty() + p.second) } }
-
-                // Plex → Trakt: what you watched on every server your account reaches (yours and shared ones), read
-                // straight from each server with the date of each play.
-                val addMovies = LinkedHashMap<String, Pair<TraktId, Long>>()
-                val addShows = HashMap<String, Pair<TraktId, HashMap<Pair<Int, Int>, Long>>>()
-                if (toTrakt) {
-                    val acct = prefs.getString("plex_account_token", null) ?: prefs.getString("plex_token", null)
-                    val others = if (acct == null) emptyList() else runCatching { PlexApi.servers(acct, clientId) }.getOrNull().orEmpty()
-                    val targets = listOf(s) + others.filter { it.name != s.name }.mapNotNull { info ->
-                        runCatching { PlexApi.findServer(acct!!, clientId, info.id) }.getOrNull()
-                    }
-                    fun all(srv: PlexServer, path: String): List<PlexItem> {
-                        val out = ArrayList<PlexItem>(); var start = 0
-                        while (true) {
-                            val page = runCatching { PlexApi.page(srv, clientId, path, start, 1000, kidsFilter = false).items }.getOrNull() ?: break
-                            out += page; start += page.size
-                            if (page.size < 1000) break
-                        }
-                        return out
-                    }
-                    targets.distinctBy { it.name }.forEachIndexed { n, srv ->
-                        val libs = runCatching { PlexApi.libraries(srv, clientId) }.getOrNull().orEmpty().filter { it.type == "movie" || it.type == "show" }
-                        for (lib in libs) {
-                            syncStatus = Ui.tr("Reading Plex: {0} · {1} ({2} of {3})", srv.name, lib.title, "${n + 1}", "${targets.size}")
-                            if (lib.type == "movie") {
-                                for (m in all(srv, "/library/sections/${lib.id}/all?type=1&viewCount%3E%3E=0&includeGuids=1")) {
-                                    val keys = plexKeys(m); if (keys.isEmpty()) { noIds++; continue }; if (keys.any { it in traktMovies }) continue
-                                    val k = keys.first()
-                                    if (k !in addMovies) addMovies[k] = TraktId(m.title, m.imdb, m.tmdb, m.tvdb, false) to m.lastViewedAt
-                                }
-                            } else {
-                                val shows = all(srv, "/library/sections/${lib.id}/all?type=2&includeGuids=1").associateBy { it.ratingKey }
-                                for (ep in all(srv, "/library/sections/${lib.id}/all?type=4&viewCount%3E%3E=0")) {
-                                    val show = shows[ep.showKey] ?: continue
-                                    val keys = plexKeys(show); if (keys.isEmpty()) { noIds++; continue }; if (ep.season <= 0) continue
-                                    val se = ep.season to ep.index
-                                    if (keys.any { k -> se in byKey[k].orEmpty() }) continue
-                                    val entry = addShows.getOrPut(keys.first()) { TraktId(show.title, show.imdb, show.tmdb, show.tvdb, true) to HashMap() }
-                                    entry.second.putIfAbsent(se, ep.lastViewedAt)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Trakt → Plex: marked watched on this server.
-                if (toPlex) {
-                    syncStatus = Ui.tr("Marking Trakt plays on Plex…")
-                    for (m in index.allOfType("movie")) {
-                        val keys = plexKeys(m)
-                        if (m.viewCount == 0 && keys.any { it in traktMovies }) { runCatching { PlexApi.setWatched(s, clientId, m.ratingKey ?: return@runCatching, true) }; toPlexN++ }
-                    }
-                    for (show in index.allOfType("show")) {
-                        val trakt = plexKeys(show).flatMap { byKey[it].orEmpty() }.toSet()
-                        if (trakt.isEmpty() || (show.leafCount > 0 && show.viewedLeafCount >= show.leafCount)) continue
-                        val leaves = runCatching { PlexApi.page(s, clientId, "/library/metadata/${show.ratingKey}/allLeaves", 0, 3000).items }.getOrNull() ?: continue
-                        for (ep in leaves) if ((ep.season to ep.index) in trakt && ep.viewCount == 0) {
-                            runCatching { PlexApi.setWatched(s, clientId, ep.ratingKey ?: return@runCatching, true) }; toPlexN++
-                        }
-                    }
-                }
-                val eps = addShows.values.sumOf { it.second.size }
-                if (toTrakt && (addMovies.isNotEmpty() || eps > 0)) {
-                    syncStatus = Ui.tr("Sending {0} movies and {1} episodes to Trakt…", "${addMovies.size}", "$eps")
-                    TraktApi.addHistoryDated(key, token, addMovies.values.toList(),
-                        addShows.values.associate { (id, m) -> id to m.map { (se, at) -> TraktApi.Play(se.first, se.second, at) } })
-                }
-                Ui.tr("Synced ✓ · {0} movies and {1} episodes added to Trakt · {2} marked watched on Plex", "${addMovies.size}", "$eps", "$toPlexN") +
-                    (if (noIds > 0) " · " + Ui.tr("{0} watched items have no IMDb/TMDB number on Plex, so Trakt can't match them", "$noIds") else "")
-            }
-            val first = !prefs.getBoolean("trakt_synced_v2", false)
-            syncStatus = r.getOrElse { Ui.tr("Sync failed: {0}", it.message ?: "") }
-            if (first) notice = Ui.tr("Plex history → Trakt: {0}", syncStatus ?: "")
-            // Only a sync that worked waits a day; a failed one tries again next time.
-            if (r.isSuccess) prefs.edit().putLong("trakt_sync_at", System.currentTimeMillis()).putBoolean("trakt_synced_v2", true).apply()
-            refreshHome()
-        }
-    }
-
-    // --- Self-updating playlists (made by the assistant): every title whose studio / network / genre matches ---
-
-    /** Every movie and show on Plex whose studio or network contains [word] and/or whose genre is [genre]. */
-    suspend fun autoPlaylistItems(word: String, genre: String): List<PlexItem> {
-        val s = server ?: return emptyList()
-        val out = ArrayList<PlexItem>()
-        for (lib in libraries.filter { it.type == "movie" || it.type == "show" }) {
-            val paths = ArrayList<String>()
-            if (word.isNotBlank()) for (field in listOf("studio", "network")) {
-                io { PlexApi.directories(s, clientId, "/library/sections/${lib.id}/$field") }.getOrNull().orEmpty()
-                    .filter { it.second.contains(word, ignoreCase = true) }
-                    .forEach { (k, _) -> paths += "/library/sections/${lib.id}/all?$field=${java.net.URLEncoder.encode(k, "UTF-8")}&includeGuids=1" }
-            }
-            if (genre.isNotBlank()) {
-                val g = io { PlexApi.directories(s, clientId, "/library/sections/${lib.id}/genre") }.getOrNull().orEmpty().filter { it.second.equals(genre, true) }
-                if (word.isBlank()) g.forEach { (k, _) -> paths += "/library/sections/${lib.id}/all?genre=$k&includeGuids=1" }
-                else for (i in paths.indices) g.firstOrNull()?.let { (k, _) -> paths[i] = paths[i] + "&genre=$k" }
-            }
-            for (p in paths) out += io { PlexApi.page(s, clientId, p, 0, 2000).items }.getOrNull().orEmpty()
-        }
-        return out.distinctBy { it.ratingKey }.sortedBy { it.title.lowercase() }
-    }
-
-    /** Keeps a Trakt list with [name] holding every one of [items] (adds what's new). */
-    private suspend fun syncAutoToTrakt(name: String, items: List<PlexItem>) {
-        val ctx = getApplication<Application>()
-        io {
-            val k = traktKey(); val t = TraktAccount.token(ctx) ?: return@io
-            val list = TraktApi.ownLists(k, t).firstOrNull { it.name.equals(name, true) } ?: TraktApi.createList(k, t, name)
-            val have = TraktApi.listItems(k, t, list.id).mapNotNull { it.id.imdb ?: it.id.tmdb }.toSet()
-            val missing = items.filter { (it.imdb ?: it.tmdb) != null && (it.imdb ?: it.tmdb) !in have }
-                .map { TraktId(it.title, it.imdb, it.tmdb, it.tvdb, it.type == "show") }
-            if (missing.isNotEmpty()) TraktApi.addManyToList(k, t, list.id, missing)
-        }
-    }
-
-    /** Adds a self-updating playlist row (and Trakt list when [toTrakt]). Returns how many titles it has now. */
-    suspend fun addAutoPlaylist(name: String, word: String, genre: String, toTrakt: Boolean): Int {
-        val row = CustomRow("auto", "auto:$word|$genre|$name", name, word, genre, if (toTrakt) "trakt" else "")
-        customRows = customRows.filter { it.id != row.id } + row; saveCustomRows()
-        val items = autoPlaylistItems(word, genre)
-        customRowItems = customRowItems + (row to items.map { m -> HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m) })
-        if (toTrakt) syncAutoToTrakt(name, items)
-        return items.size
-    }
-
-    /** "My own files" open on the Library home. */
-    var showMyFiles by mutableStateOf(false)
-    /** Stremio add-ons screen, and a title opened there from elsewhere (Home's "not on Plex" card). */
-    var showAddons by mutableStateOf(false)
-    var showAnime by mutableStateOf(false)
-    var showChannels by mutableStateOf(false)
-    var addonTitle by mutableStateOf<Stremio.Meta?>(null)
-
-    /** Recently added titles per library, for the Netflix-style Library home. */
-    var recentByLibrary by mutableStateOf<List<Pair<PlexLibrary, List<PlexItem>>>>(emptyList())
-        private set
-    fun loadRecentByLibrary() {
-        val s = server ?: return
-        viewModelScope.launch {
-            val out = ArrayList<Pair<PlexLibrary, List<PlexItem>>>()
-            for (lib in libraries.filter { it.type == "movie" || it.type == "show" }) {
-                val items = io { PlexApi.page(s, clientId, "/library/sections/${lib.id}/recentlyAdded", 0, 24).items }.getOrNull().orEmpty()
-                if (items.isNotEmpty()) { out += lib to items; recentByLibrary = out.toList() }
-            }
-            CardBadges.fromRecent(out.flatMap { it.second.take(15) })
-            // Today's picture for "Who's watching?".
-            launch(Dispatchers.IO) { runCatching { PickerArt.refresh(getApplication(), this@PlexViewModel) } }
-        }
-    }
-
-    /** A show's episodes: from memory, else the copy saved on the device (6 hours), else the server (then saved). */
-    private suspend fun leaves(showRk: String, fromServer: Boolean = false): List<PlexItem>? {
-        if (!fromServer) {
-            synchronized(leavesCache) { leavesCache[showRk] }?.let { return it }
-            io { index.episodes(showRk, 6 * 3_600_000L) }.getOrNull()?.let { saved -> synchronized(leavesCache) { leavesCache[showRk] = saved }; return saved }
-        }
-        val s = server ?: return null
-        val fresh = io { PlexApi.page(s, clientId, "/library/metadata/$showRk/allLeaves", 0, 3000).items }.getOrNull() ?: return null
-        synchronized(leavesCache) { leavesCache[showRk] = fresh }
-        io { index.saveEpisodes(showRk, fresh) }
-        return fresh
-    }
-
-    /** The Plex episode for a show's season and episode number, if you have it. */
-    private suspend fun episodeOnPlex(show: PlexItem?, season: Int, episode: Int): PlexItem? {
-        val rk = show?.ratingKey ?: return null
-        // Not in the saved copy? It may have just been added: ask the server once.
-        return leaves(rk)?.firstOrNull { it.season == season && it.index == episode }
-            ?: leaves(rk, fromServer = true)?.firstOrNull { it.season == season && it.index == episode }
-    }
-
-    /** Episodes of your shows airing in the next 7 days (the tail of Continue Watching, "Airs …"). */
-    var hubAiringSoon by mutableStateOf<List<HubTitle>>(emptyList())
-        private set
-    /** Your Trakt watchlist ("My List" on Home) and your own Trakt lists, each as a Home row. */
-    var hubMyList by mutableStateOf<List<HubTitle>>(emptyList())
-        private set
-    var hubUserLists by mutableStateOf<List<AiRow>>(emptyList())
-        private set
-
-    private fun sameId(a: TraktId?, b: TraktId?) = a != null && b != null && a.isShow == b.isShow &&
-        ((a.imdb != null && a.imdb == b.imdb) || (a.tmdb != null && a.tmdb == b.tmdb) || a.title.equals(b.title, true))
-
-    /** Whether a title is on My List (your Trakt watchlist). */
-    fun inMyList(t: HubTitle): Boolean = t.traktId?.let { id -> hubMyList.any { sameId(it.traktId, id) } } == true
-
-    /** "+ My List" / "✓ In My List": adds or removes on Trakt, and the Home row follows at once. */
-    fun toggleMyList(t: HubTitle) {
-        val id = t.traktId ?: return
-        val add = !inMyList(t)
-        hubMyList = if (add) listOf(t) + hubMyList else hubMyList.filterNot { sameId(it.traktId, id) }
-        traktSetWatchlist(id, add)
     }
 
     // ------------------------------------------------------------ The title menu (long press, or hold OK)
@@ -1524,6 +1139,18 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         if (m.type == "episode" || m.type == "season") TraktId(m.showTitle ?: m.title, null, null, null, true)
         else TraktId(m.title, m.imdb, m.tmdb, m.tvdb, m.type == "show")
     }
+    /** [idOf] with real numbers: an episode looks up its show on your Plex copy, anything else asks TMDB by name. */
+    suspend fun resolveId(t: HubTitle): TraktId? {
+        val id = idOf(t) ?: return null
+        if (id.tmdb != null || id.imdb != null || id.tvdb != null) return id
+        return io {
+            val m = t.item
+            val show = if (m != null && (m.type == "episode" || m.type == "season")) m.showKey?.let { index.byKeys(listOf(it)).firstOrNull() } else null
+            if (show != null && (show.tmdb != null || show.imdb != null)) TraktId(show.title, show.imdb, show.tmdb, show.tvdb, true)
+            else tmdbResolve(id.title, if (id.isShow) 0 else (m?.year ?: 0), id.isShow)
+        }.getOrNull() ?: id
+    }
+
     private fun keysOf(t: HubTitle): Set<String> = setOfNotNull(
         t.item?.ratingKey?.let { "rk:$it" },
         (t.traktId?.tmdb ?: t.item?.tmdb)?.let { "tmdb:$it" },
@@ -1533,6 +1160,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     var hidden by mutableStateOf(prefs.getStringSet("hidden_titles", emptySet())!!.toSet())
         private set
     fun isHidden(t: HubTitle) = hidden.isNotEmpty() && keysOf(t).any { it in hidden }
+    // Cards ask through TitleMenu; set here (before any card draws) so a hidden title never shows, even on the first frame.
+    init { TitleMenu.hiddenCheck = { isHidden(it) } }
     fun hide(t: HubTitle) {
         hidden = hidden + keysOf(t); prefs.edit().putStringSet("hidden_titles", hidden).apply()
         notice = Ui.tr("Hidden. Settings › AI › Show hidden titles again brings it back.")
@@ -1580,11 +1209,11 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     /** "More like this": TMDB's recommendations for the title, shown as a full grid. */
     fun moreLike(t: HubTitle) {
-        val id = idOf(t) ?: return
         notice = Ui.tr("Finding titles like {0}…", t.title)
         viewModelScope.launch {
+            val id = resolveId(t) ?: return@launch
             val list = io {
-                val tmdb = id.tmdb ?: tmdbResolve(id.title, t.item?.year ?: 0, id.isShow)?.tmdb ?: return@io emptyList()
+                val tmdb = id.tmdb ?: return@io emptyList()
                 val k = if (id.isShow) "tv" else "movie"
                 (tmdbList("/$k/$tmdb/recommendations", id.isShow, 2) + tmdbList("/$k/$tmdb/similar", id.isShow, 1)).distinctBy { it.id.tmdb }
             }.getOrNull().orEmpty()
@@ -1595,19 +1224,21 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Adds the title to your favourites (the "Pick 3" list; 3 is only the minimum). */
-    fun addToPicks(t: HubTitle) {
-        val id = idOf(t) ?: return
+    fun addToPicks(t: HubTitle) = viewModelScope.launch {
+        val id = resolveId(t) ?: return@launch
         val now = Taste.seeds()
         if (now.any { (id.tmdb != null && it.tmdb == id.tmdb) || (id.imdb != null && it.imdb == id.imdb) || it.title.equals(id.title, true) }) {
-            notice = Ui.tr("{0} is already one of your picks.", t.title); return
+            notice = Ui.tr("{0} is already one of your picks.", id.title); return@launch
         }
-        saveTaste(now + Taste.Seed(id.tmdb, id.imdb, id.isShow, t.title, t.item?.year ?: 0, emptyList(), t.poster, t.item != null))
-        notice = Ui.tr("Added {0} to your picks. Recommendations update now.", t.title)
+        saveTaste(now + Taste.Seed(id.tmdb, id.imdb, id.isShow, id.title, if (id.isShow) 0 else t.item?.year ?: 0, emptyList(), t.poster, t.item != null))
+        notice = Ui.tr("Added {0} to your picks. Recommendations update now.", id.title)
     }
 
     /** Watched / unwatched on Plex and Trakt together. */
     fun markWatched(t: HubTitle, watched: Boolean) {
         t.item?.let { setWatched(it, watched) }
+        // An episode is marked on Plex only: on Trakt the id would be the whole show.
+        if (t.item?.type == "episode" || t.item?.type == "season") return
         idOf(t)?.takeIf { it.tmdb != null || it.imdb != null }?.let { id ->
             if (watched) traktDo(id, Ui.tr("Marked as watched on Trakt.")) { k, tok, i -> TraktApi.markWatched(k, tok, i) }
             else traktUnwatch(id)
@@ -1617,6 +1248,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     /** A 1-10 rating on Plex and Trakt together. */
     fun rate(t: HubTitle, n: Int) {
         t.item?.let { ratePlex(it, n) }
+        if (t.item?.type == "episode" || t.item?.type == "season") return
         idOf(t)?.takeIf { it.tmdb != null || it.imdb != null }?.let { id ->
             traktDo(id, Ui.tr("Rated {0}/10 on Trakt.", n.toString())) { k, tok, i -> TraktApi.rate(k, tok, i, n) }
         }

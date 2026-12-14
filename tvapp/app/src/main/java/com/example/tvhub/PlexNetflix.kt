@@ -286,14 +286,15 @@ fun NetflixHome(vm: PlexViewModel) {
         }
         // Endless: more rows (TMDB, Trakt, MDBList, streaming services, genres, decades) load as you reach the bottom.
         if (sec == "movie" || sec == "show") {
-            vm.endless.forEach { row ->
+            vm.endless(sec).forEachIndexed { i, row ->
                 val cards = keep(row.cards)
-                if (cards.size >= 6) item(key = "endless:" + row.title) {
+                if (cards.size >= 6) item(key = "endless:$i") {
                     NfRow(row.title, row.note) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } }
                 }
             }
-            if (!vm.endlessDone) item(key = "endless:more:" + vm.endless.size) {
-                LaunchedEffect(sec, vm.endless.size) { vm.loadMoreEndless(sec) }
+            val loaded = vm.endless(sec).size
+            if (!vm.endlessDone(sec)) item(key = "endless:more") {
+                LaunchedEffect(sec, loaded) { vm.loadMoreEndless(sec) }
                 Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) {
                     androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), color = Color(0xFF888888), strokeWidth = 3.dp)
                 }
