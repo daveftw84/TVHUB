@@ -1493,12 +1493,13 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 }
-                // Plex's On Deck and Trakt's list together, one card per show or movie, the most recent first.
+                // Signed in to Trakt: Trakt's list only (your Plex history is synced to it, and this app scrobbles to it).
+                // Plex's On Deck only without Trakt, or when Trakt can't be reached or has nothing.
                 val traktCw = cw
                 val s = server
-                val deck = if (s == null) emptyList() else
+                val deck = if (s == null || !traktCw.isNullOrEmpty()) emptyList() else
                     io { PlexApi.page(s, clientId, "/library/onDeck", 0, 30).items }.getOrNull().orEmpty()
-                hubContinueFrom = when { traktCw == null -> "Plex"; deck.isEmpty() -> "Trakt"; else -> "Plex & Trakt" }
+                hubContinueFrom = if (traktCw.isNullOrEmpty()) "Plex" else "Trakt"
                 val traktWhen = traktCw.orEmpty().associateWith { t -> traktWhen(t) }
                 val deckCards = deck.map { item ->
                     HubTitle(item.displayTitle, item.displaySubtitle.orEmpty(), poster(item), item, item.progress, item.summary, resume = true) to

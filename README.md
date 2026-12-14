@@ -390,7 +390,7 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
-**4.97.** Movies and TV Shows no longer have a Recently Added row (it took space and repeated other rows); new titles still carry a "Recently Added" or "New Season" label.
+**4.97.** When you're signed in to Trakt, Continue Watching comes from Trakt only (your Plex history is synced to it); Plex's On Deck is used without Trakt or when Trakt has nothing. Movies and TV Shows no longer have a Recently Added row (it took space and repeated other rows); new titles still carry a "Recently Added" or "New Season" label.
 
 **4.96.** More posters from TMDB: lists that come from Plex without TMDB/IMDb numbers (Home, Recently Added, Continue Watching) take them from the library copy, and episode cards use their show's TMDB poster.
 
