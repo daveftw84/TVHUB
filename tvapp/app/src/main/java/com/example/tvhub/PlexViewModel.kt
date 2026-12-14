@@ -1516,6 +1516,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ The title menu (long press, or hold OK)
 
+    /** A short message at the bottom of the screen. */
+    fun tell(msg: String) { notice = msg }
+
     /** A title's id for Trakt: its own, or one built from the Plex item's numbers. */
     fun idOf(t: HubTitle): TraktId? = t.traktId ?: t.item?.let { m ->
         if (m.type == "episode" || m.type == "season") TraktId(m.showTitle ?: m.title, null, null, null, true)

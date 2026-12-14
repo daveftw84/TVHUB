@@ -85,7 +85,7 @@ fun TitleMenuHost(vm: PlexViewModel, onOpen: (PlexItem) -> Unit) {
                         if (playable) MenuLine("👥", "Start a watch party") { close(); Party.watchTogether(ctx) { vm.play(item) } }
                         if (playable && !Profiles.kids) MenuLine("⬇", "Download") {
                             close()
-                            vm.streamUrl(item)?.let { u -> Downloads.start(ctx, item, u, vm.poster(item)); vm.notice = Ui.tr("Downloading {0}…", t.title) }
+                            vm.streamUrl(item)?.let { u -> Downloads.start(ctx, item, u, vm.poster(item)); vm.tell(Ui.tr("Downloading {0}…", t.title)) }
                         }
                     }
                     // Lists
