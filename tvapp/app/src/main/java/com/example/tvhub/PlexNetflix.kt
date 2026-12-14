@@ -118,7 +118,7 @@ fun NetflixHome(vm: PlexViewModel) {
                     }
                 }
                 // Autoplay preview: the trailer from your Plex server, muted, after a moment on the title.
-                if (layer != 2 && compact && hero != null && Previews.on) {
+                if (layer != 2 && hero != null && Previews.on) {
                     var trailer by remember(hero.ratingKey) { mutableStateOf<Previews.Trailer?>(null) }
                     LaunchedEffect(hero.ratingKey) {
                         // Only once you've stopped on a title: looking trailers up while you scroll past makes the TV slow.

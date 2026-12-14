@@ -130,7 +130,13 @@ private fun CardButton(label: String, primary: Boolean = false, modifier: Modifi
  */
 object Previews {
     var focused by mutableStateOf<PlexItem?>(null); private set
-    private val trailers = HashMap<String, Trailer?>()
+    // Found trailers are kept 4 hours (YouTube's video addresses expire after about 6); "none found" is tried again after 15 minutes.
+    private val trailers = HashMap<String, Pair<Trailer?, Long>>()
+    private fun cached(key: String): Pair<Trailer?, Long>? = synchronized(trailers) {
+        trailers[key]?.takeIf { (t, at) -> System.currentTimeMillis() - at < (if (t == null) 15 * 60_000L else 4 * 3_600_000L) }
+    }
+    /** Forgets a trailer that wouldn't play, so the next look finds a fresh one. */
+    fun failed(t: Trailer) { synchronized(trailers) { trailers.entries.removeAll { it.value.first == t } } }
     fun focus(i: PlexItem?) { if (i != null) focused = i }
     fun clear() { focused = null }
     val on: Boolean get() = Opt.bool(Binge.PREVIEWS, true)
@@ -144,7 +150,7 @@ object Previews {
      */
     fun trailer(vm: PlexViewModel, i: PlexItem): Trailer? {
         val key = (if (i.type == "episode" || i.type == "season") i.showKey else i.ratingKey) ?: return null
-        synchronized(trailers) { if (trailers.containsKey(key)) return trailers[key] }
+        cached(key)?.let { return it.first }
         // One lookup at a time (a YouTube lookup is heavy work for a TV); the others wait, then usually hit the cache.
         synchronized(lookup) { return find(vm, i, key) }
     }
@@ -152,13 +158,13 @@ object Previews {
     private val lookup = Any()
 
     private fun find(vm: PlexViewModel, i: PlexItem, key: String): Trailer? {
-        synchronized(trailers) { if (trailers.containsKey(key)) return trailers[key] }
+        cached(key)?.let { return it.first }
         val s = vm.server ?: return null
         val extras = runCatching { PlexApi.extras(s, vm.clientId, key) }.getOrDefault(emptyList())
         val t = extras.firstOrNull { it.title.contains("trailer", true) } ?: extras.firstOrNull()
         val plex = t?.partKey?.let { if (it.startsWith("http")) it else PlexApi.streamUrl(s, it) }?.let { Trailer(it) }
-        val out = plex ?: runCatching { tmdbTrailer(i) }.getOrNull() ?: runCatching { youtube(if (i.type == "episode" || i.type == "season") i.showTitle ?: i.title else i.title, i.year, i.type) }.getOrNull()
-        synchronized(trailers) { trailers[key] = out }
+        val out = plex ?: runCatching { tmdbTrailer(i) }.onFailure { android.util.Log.w("Previews", "TMDB trailer: ${it.message}") }.getOrNull() ?: runCatching { youtube(if (i.type == "episode" || i.type == "season") i.showTitle ?: i.title else i.title, i.year, i.type) }.getOrNull()
+        synchronized(trailers) { trailers[key] = out to System.currentTimeMillis() }
         return out
     }
 
@@ -213,6 +219,7 @@ fun PreviewVideo(trailer: Previews.Trailer, modifier: Modifier = Modifier, sound
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) shown = true }
                 override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) shown = false }
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) { shown = false; Previews.failed(trailer) }
             })
             prepare(); playWhenReady = true
         }
