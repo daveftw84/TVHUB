@@ -1008,6 +1008,123 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // --- Endless Movies / TV Shows: more rows load as you reach the bottom (TMDB, Trakt, MDBList, services, genres, your Plex) ---
+
+    data class EndlessRow(val title: String, val note: String, val cards: List<HubTitle>)
+    var endless by mutableStateOf<List<EndlessRow>>(emptyList())
+        private set
+    var endlessLoading by mutableStateOf(false)
+        private set
+    private var endlessFor: String? = null
+    private var endlessNext = 0
+    private var endlessSpecs: List<Pair<Pair<String, String>, suspend () -> List<TraktApi.Title>>> = emptyList()
+    private val endlessSeen = HashSet<String>()
+
+    /** TMDB results for [path] (movie or tv), as Trakt-style titles. */
+    private fun tmdbList(path: String, show: Boolean, pages: Int = 2): List<TraktApi.Title> {
+        if (!Tmdb.configured) return emptyList()
+        val out = ArrayList<TraktApi.Title>()
+        val sep = if ('?' in path) "&" else "?"
+        for (page in 1..pages) {
+            val r = runCatching { Tmdb.get("$path${sep}page=$page&language=" + Tmdb.lang(), 12 * 3_600_000L).optJSONArray("results") }.getOrNull() ?: break
+            for (i in 0 until r.length()) {
+                val o = r.optJSONObject(i) ?: continue
+                if (o.optBoolean("adult")) continue
+                val title = o.optString(if (show) "name" else "title")
+                if (title.isBlank()) continue
+                val year = o.optString(if (show) "first_air_date" else "release_date").take(4).toIntOrNull() ?: 0
+                val poster = o.optString("poster_path").ifEmpty { null }?.let { "https://image.tmdb.org/t/p/w342$it" } ?: continue
+                out += TraktApi.Title(TraktId(title, null, o.optLong("id").takeIf { it > 0 }?.toString(), null, show), year,
+                    o.optString("overview").ifEmpty { null }, poster)
+            }
+        }
+        return out.distinctBy { it.id.tmdb }
+    }
+
+    private fun endlessSpecsFor(section: String): List<Pair<Pair<String, String>, suspend () -> List<TraktApi.Title>>> {
+        val show = section == "show"
+        val t = if (show) "tv" else "movie"
+        val kind = if (show) "shows" else "movies"
+        val key = traktKey()
+        val specs = ArrayList<Pair<Pair<String, String>, suspend () -> List<TraktApi.Title>>>()
+        fun add(title: String, note: String, load: suspend () -> List<TraktApi.Title>) { specs += (title to note) to load }
+        fun discover(q: String) = "/discover/$t?include_adult=false&$q"
+        // Because you watched / saved: TMDB's recommendations for your recent titles.
+        val seeds = (hubContinue + hubMyList).filter { it.traktId?.isShow == show && it.traktId.tmdb != null }.distinctBy { it.traktId?.tmdb }.take(6)
+        seeds.forEach { s -> add(Ui.tr("Because you watched {0}", s.title.substringBefore(" · ")), "TMDB") { tmdbList("/$t/${s.traktId!!.tmdb}/recommendations", show, 1) } }
+        if (key.isNotEmpty()) TraktAccount.token(getApplication())?.let { tok -> add(Ui.tr("Recommended for you"), "Trakt") { TraktApi.recommended(key, tok, kind, 40) } }
+        // Charts.
+        add(Ui.tr("Popular right now"), "TMDB") { tmdbList("/$t/popular", show) }
+        add(Ui.tr("Top rated of all time"), "TMDB") { tmdbList("/$t/top_rated", show) }
+        if (show) { add(Ui.tr("On the air this week"), "TMDB") { tmdbList("/tv/on_the_air", true) }; add(Ui.tr("Airing today"), "TMDB") { tmdbList("/tv/airing_today", true) } }
+        else { add(Ui.tr("In theaters now"), "TMDB") { tmdbList("/movie/now_playing", false) }; add(Ui.tr("Coming soon"), "TMDB") { tmdbList("/movie/upcoming", false) } }
+        if (key.isNotEmpty()) TraktApi.PUBLIC_LISTS.filter { !(show && it.moviesOnly) && it.path != "trending" }.forEach { l ->
+            add(Ui.tr(l.label), "Trakt") { TraktApi.publicList(key, kind, l.path, 40) }
+        }
+        if (key.isNotEmpty() && !show) add(Ui.tr("Most anticipated"), "Trakt") { TraktApi.publicList(key, kind, "anticipated", 40) }
+        if (key.isNotEmpty() && show) add(Ui.tr("Most anticipated"), "Trakt") { TraktApi.publicList(key, kind, "anticipated", 40) }
+        // Streaming services (US availability from TMDB / JustWatch).
+        listOf("Netflix" to 8, "Prime Video" to 9, "Disney+" to 337, "Max" to 1899, "Hulu" to 15, "Apple TV+" to 350, "Paramount+" to 531, "Peacock" to 386)
+            .forEach { (name, id) -> add(Ui.tr("Popular on {0}", name), "TMDB") { tmdbList(discover("with_watch_providers=$id&watch_region=US&sort_by=popularity.desc"), show) } }
+        // Genres: popular and best-rated of each.
+        val genres = if (show) listOf("Comedy" to 35, "Drama" to 18, "Crime" to 80, "Sci-Fi & Fantasy" to 10765, "Animation" to 16, "Mystery" to 9648,
+            "Action & Adventure" to 10759, "Documentary" to 99, "Reality" to 10764, "Family" to 10751, "Kids" to 10762, "War & Politics" to 10768, "Western" to 37)
+        else listOf("Action" to 28, "Comedy" to 35, "Horror" to 27, "Sci-Fi" to 878, "Thriller" to 53, "Drama" to 18, "Animation" to 16, "Romance" to 10749,
+            "Crime" to 80, "Adventure" to 12, "Fantasy" to 14, "Family" to 10751, "Mystery" to 9648, "Documentary" to 99, "War" to 10752, "History" to 36,
+            "Music" to 10402, "Western" to 37)
+        genres.forEach { (g, id) ->
+            add(Ui.tr("Popular {0}", Ui.tr(g)), "TMDB") { tmdbList(discover("with_genres=$id&sort_by=popularity.desc"), show) }
+            add(Ui.tr("Acclaimed {0}", Ui.tr(g)), "TMDB") { tmdbList(discover("with_genres=$id&sort_by=vote_average.desc&vote_count.gte=" + (if (show) 300 else 1000)), show) }
+        }
+        // Decades.
+        listOf(1980, 1990, 2000, 2010).forEach { d ->
+            val f = if (show) "first_air_date" else "primary_release_date"
+            add(Ui.tr("Best of the {0}s", "$d"), "TMDB") { tmdbList(discover("$f.gte=$d-01-01&$f.lte=${d + 9}-12-31&sort_by=vote_count.desc"), show) }
+        }
+        // MDBList's top public lists.
+        runCatching { MdbList.topLists() }.getOrNull().orEmpty().take(12).forEach { l ->
+            add(l.name, "MDBList") {
+                MdbList.items(l.id).filter { it.id.isShow == show }.map { e ->
+                    TraktApi.Title(e.id, e.year, e.overview, e.poster ?: TmdbPosters.url(show, e.id.tmdb, e.id.imdb, 342, null))
+                }
+            }
+        }
+        // The first few stay in order (personal first); the rest mix differently each day.
+        val day = (System.currentTimeMillis() / 86_400_000L).toInt()
+        val head = specs.take(seeds.size + 3)
+        return head + specs.drop(head.size).shuffled(java.util.Random(day.toLong() + section.hashCode()))
+    }
+
+    /** Loads the next few rows for Movies or TV Shows; called when the bottom of the page comes into view. */
+    fun loadMoreEndless(section: String?) {
+        if (section != "movie" && section != "show") return
+        if (endlessLoading) return
+        endlessLoading = true
+        viewModelScope.launch {
+            try {
+                if (endlessFor != section) {
+                    endlessFor = section; endlessNext = 0; endless = emptyList(); synchronized(endlessSeen) { endlessSeen.clear() }
+                    endlessSpecs = io { endlessSpecsFor(section) }.getOrNull().orEmpty()
+                }
+                var added = 0
+                while (added < 4 && endlessNext < endlessSpecs.size) {
+                    val (label, load) = endlessSpecs[endlessNext++]
+                    val list = io { load() }.getOrNull().orEmpty()
+                    if (list.isEmpty()) continue
+                    // Your Plex first; titles not on it follow (Watch on… / Request / add to Trakt).
+                    val got = cards(list, max = 40).filter { inSection(it) }.sortedBy { if (it.item != null) 0 else 1 }
+                    val fresh = synchronized(endlessSeen) { got.filter { endlessSeen.add(it.item?.ratingKey ?: ("t:" + (it.traktId?.tmdb ?: it.title))) } }
+                    if (fresh.size < 6) continue
+                    if (endlessFor != section) return@launch
+                    endless = endless + EndlessRow(label.first, label.second, fresh)
+                    added++
+                }
+            } finally { endlessLoading = false }
+        }
+    }
+
+    val endlessDone: Boolean get() = endlessFor != null && endlessNext >= endlessSpecs.size
+
     /** Movies coming soon, to add to your collection or watchlist. */
     var hubComingSoon by mutableStateOf<List<HubTitle>>(emptyList())
         private set

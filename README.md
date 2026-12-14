@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.03.** Movies and TV Shows scroll on and on: when you reach the bottom, more rows load, four at a time. Because you watched (TMDB recommendations for what you're watching and saved), Recommended for you (Trakt), Popular right now, Top rated, In theaters / Coming soon or On the air / Airing today, Trakt's charts (most watched, played, collected, favorited, anticipated, box office), Popular on Netflix, Prime Video, Disney+, Max, Hulu, Apple TV+, Paramount+ and Peacock, popular and acclaimed rows for every genre, the best of each decade, and MDBList's top lists. Titles on your Plex come first in each row, a title appears only once, and the order after your personal rows changes every day.
+
 **5.02.** IMDb · RT score badges on AI pick posters sit in the top corner, so they no longer cover the rating strip many Plex posters have along the bottom. An AI row that is mostly the same titles as "Trending online now" is dropped instead of showing the same shows twice.
 
 **5.01.** Streaming Apps (Netflix, Hulu, Prime Video…) and the New & Popular on each service rows are now also on the Movies and TV Shows pages (they stay on Home too); each page shows only its own kind of title. Titles on your Plex still play here; others open in that service's app.

@@ -280,6 +280,21 @@ fun NetflixHome(vm: PlexViewModel) {
                 }
             }
         }
+        // Endless: more rows (TMDB, Trakt, MDBList, streaming services, genres, decades) load as you reach the bottom.
+        if (sec == "movie" || sec == "show") {
+            vm.endless.forEach { row ->
+                val cards = keep(row.cards)
+                if (cards.size >= 6) item(key = "endless:" + row.title) {
+                    NfRow(row.title, row.note) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } }
+                }
+            }
+            if (!vm.endlessDone) item(key = "endless:more:" + vm.endless.size) {
+                LaunchedEffect(sec, vm.endless.size) { vm.loadMoreEndless(sec) }
+                Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), color = Color(0xFF888888), strokeWidth = 3.dp)
+                }
+            }
+        }
     }
     if (tv) BoxWithConstraints(Modifier.fillMaxSize().background(NfBg)) {
         val boardH = maxHeight * 0.52f
