@@ -2846,6 +2846,7 @@
 "To sync games played in emulator apps, the app needs to reach their save folders. Either allow access to all files (the usual folders are then found automatically), or pick each folder. RetroArch: set Settings > Directory > Save Files to a shared folder such as /RetroArch/saves.",
 "Today",
 "Today is",
+"Tonight: {0}.",
 "Too many connections on your account (HTTP {0}). Close other IPTV apps and try again.",
 "Too many requests: paused for a minute",
 "Too many wrong codes. Close and reopen Settings on the TV to get a new code.",

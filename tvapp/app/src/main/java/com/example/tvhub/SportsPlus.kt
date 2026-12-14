@@ -445,7 +445,7 @@ object Combat {
 
     /** Art already found for [title] (never waits); starts a lookup otherwise. */
     fun cachedArt(title: String): Art? {
-        val k = clean(title).lowercase().ifEmpty { return null }
+        val k = clean(title).lowercase().ifEmpty { return null } + ":" + (System.currentTimeMillis() / 86_400_000L)   // per day: tonight's episode changes
         mem[k]?.let { return it.takeIf { a -> a.poster != null || a.backdrop != null } }
         MetaDb.peek("combat:$k")?.first?.let { v -> runCatching { JSONObject(v) }.getOrNull()?.let { o ->
             val a = Art(o.optString("p").ifEmpty { null }, o.optString("b").ifEmpty { null }, o.optString("o")); mem[k] = a; return a } }
@@ -466,25 +466,40 @@ object Combat {
     private fun lookup(title: String): Art? {
         val q = clean(title)
         var poster: String? = null; var backdrop: String? = null; var overview = ""
-        // TheSportsDB first (your key): the event's own poster and backdrop.
-        if (SportsDb.on) SportsDb.searchEvents(q).firstOrNull()?.let { e ->
-            poster = e.first; backdrop = e.second; overview = e.third
-        }
         // A search hit must share a real word with the event ("Raw" for "WWE Raw"), so a random film never becomes its picture.
         val want = q.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 && it !in setOf("the", "and", "live", "ppv", "event") }.toSet()
         fun related(name: String) = want.isEmpty() || name.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).any { it in want }
-        // Then TMDB: a show (Raw, SmackDown, Dynamite) or a special, with a 16:9 backdrop.
-        if ((poster == null || backdrop == null) && Tmdb.configured) {
+        // TMDB first: cleaner posters, widescreen backdrops and better descriptions; for a weekly show, tonight's episode.
+        if (Tmdb.configured) {
+            val img = "https://image.tmdb.org/t/p/"
             val y = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
             val enc = java.net.URLEncoder.encode(q, "UTF-8")
-            val r = (Tmdb.get("/search/multi?query=$enc&year=$y", 7 * 86_400_000L).optJSONArray("results")?.optJSONObject(0)
-                ?: Tmdb.get("/search/multi?query=$enc", 7 * 86_400_000L).optJSONArray("results")?.optJSONObject(0))
-            r?.takeIf { related(it.optString("name") + " " + it.optString("title")) }?.let {
-                val img = "https://image.tmdb.org/t/p/"
-                if (poster == null) poster = it.optString("poster_path").ifEmpty { null }?.let { p -> img + "w500" + p }
-                if (backdrop == null) backdrop = it.optString("backdrop_path").ifEmpty { null }?.let { p -> img + "w1280" + p }
-                if (overview.isEmpty()) overview = it.optString("overview")
+            fun first(path: String) = runCatching { Tmdb.get(path, 7 * 86_400_000L).optJSONArray("results") }.getOrNull()?.let { r ->
+                (0 until r.length()).mapNotNull { r.optJSONObject(it) }.firstOrNull { it.optString("media_type") != "person" && related(it.optString("name") + " " + it.optString("title")) } }
+            val r = first("/search/multi?query=$enc&year=$y") ?: first("/search/multi?query=$enc")
+            if (r != null) {
+                poster = r.optString("poster_path").ifEmpty { null }?.let { img + "w500" + it }
+                backdrop = r.optString("backdrop_path").ifEmpty { null }?.let { img + "w1280" + it }
+                overview = r.optString("overview")
+                if (r.optString("media_type") == "tv") {
+                    // Raw, SmackDown, Dynamite…: the episode airing today (or the latest), with its own title, description and still.
+                    val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                    val show = runCatching { Tmdb.get("/tv/${r.optLong("id")}?language=" + Tmdb.lang(), 6 * 3_600_000L) }.getOrNull()
+                    val ep = listOfNotNull(show?.optJSONObject("next_episode_to_air"), show?.optJSONObject("last_episode_to_air"))
+                        .firstOrNull { it.optString("air_date") == today }
+                    if (ep != null) {
+                        val name = ep.optString("name"); val epText = ep.optString("overview")
+                        overview = listOf(if (name.isNotBlank()) Ui.tr("Tonight: {0}.", name) else "", epText.ifBlank { overview }).filter { it.isNotBlank() }.joinToString(" ")
+                        ep.optString("still_path").ifEmpty { null }?.let { backdrop = img + "w1280" + it }
+                    }
+                }
             }
+        }
+        // Then TheSportsDB (your key) for whatever TMDB didn't have: the event's own poster, backdrop and description.
+        if ((poster == null || backdrop == null || overview.isBlank()) && SportsDb.on) SportsDb.searchEvents(q).firstOrNull()?.let { e ->
+            if (poster == null) poster = e.first
+            if (backdrop == null) backdrop = e.second
+            if (overview.isBlank()) overview = e.third
         }
         return Art(poster, backdrop, overview)
     }

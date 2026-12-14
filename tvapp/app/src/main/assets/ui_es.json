@@ -2958,6 +2958,7 @@
 "Today is": "Hoy es",
 "Tomorrow": "Mañana",
 "Tonight": "Esta noche",
+"Tonight: {0}.": "Esta noche: {0}.",
 "Too many connections on your account (HTTP {0}). Close other IPTV apps and try again.": "Demasiadas conexiones en tu cuenta (HTTP {0}). Cierra otras apps de IPTV e inténtalo de nuevo.",
 "Too many requests: paused for a minute": "Demasiadas solicitudes: en pausa un minuto",
 "Too many wrong codes. Close and reopen Settings on the TV to get a new code.": "Demasiados códigos incorrectos. Cierra y vuelve a abrir Ajustes en la TV para obtener un código nuevo.",
