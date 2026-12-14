@@ -218,17 +218,7 @@ fun NetflixHome(vm: PlexViewModel) {
                 itemsIndexed(top) { i, t -> TopTenCard(i + 1, t, cardW) { openTitle(t) } }
             }
         }
-        // One Recently Added row for everything (the same title in 4K and HD shows once), then your libraries.
-        // One card per show (new episodes of the same show used to appear side by side).
-        val recent = byLib.flatMap { it.second }.distinctBy { it.showKey ?: (it.showTitle ?: it.displayTitle).lowercase() + it.year }.take(40)
-        if (recent.isNotEmpty()) item {
-            NfRow("Recently Added") {
-                items(recent) { it2 ->
-                    val t = HubTitle(it2.displayTitle, it2.displaySubtitle.orEmpty(), vm.poster(it2), it2, it2.progress, it2.summary)
-                    NfPoster(t, cardW) { vm.open(it2) }
-                }
-            }
-        }
+        // No Recently Added row here: new episodes have their own row, and new titles carry a "Recently Added" label.
         // ✨ Claude's picks for you.
         if (vm.hubAi.isNotEmpty() || vm.personalRows.isNotEmpty()) item(key = "aiwatched") {
             Row(Modifier.padding(horizontal = if (rememberIsTv()) 48.dp else 16.dp)) {
