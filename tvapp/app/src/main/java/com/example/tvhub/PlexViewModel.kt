@@ -1017,7 +1017,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var endlessFor: String? = null
     private var endlessNext = 0
-    private var endlessSpecs: List<Pair<Pair<String, String>, suspend () -> List<TraktApi.Title>>> = emptyList()
+    private var endlessSpecs: List<Pair<Pair<String, String>, () -> List<TraktApi.Title>>> = emptyList()
     private val endlessSeen = HashSet<String>()
 
     /** TMDB results for [path] (movie or tv), as Trakt-style titles. */
@@ -1041,13 +1041,13 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         return out.distinctBy { it.id.tmdb }
     }
 
-    private fun endlessSpecsFor(section: String): List<Pair<Pair<String, String>, suspend () -> List<TraktApi.Title>>> {
+    private fun endlessSpecsFor(section: String): List<Pair<Pair<String, String>, () -> List<TraktApi.Title>>> {
         val show = section == "show"
         val t = if (show) "tv" else "movie"
         val kind = if (show) "shows" else "movies"
         val key = traktKey()
-        val specs = ArrayList<Pair<Pair<String, String>, suspend () -> List<TraktApi.Title>>>()
-        fun add(title: String, note: String, load: suspend () -> List<TraktApi.Title>) { specs += (title to note) to load }
+        val specs = ArrayList<Pair<Pair<String, String>, () -> List<TraktApi.Title>>>()
+        fun add(title: String, note: String, load: () -> List<TraktApi.Title>) { specs += (title to note) to load }
         fun discover(q: String) = "/discover/$t?include_adult=false&$q"
         // Because you watched / saved: TMDB's recommendations for your recent titles.
         val seeds = (hubContinue + hubMyList).filter { it.traktId?.isShow == show && it.traktId.tmdb != null }.distinctBy { it.traktId?.tmdb }.take(6)
