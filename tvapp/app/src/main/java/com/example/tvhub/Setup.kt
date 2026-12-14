@@ -250,7 +250,7 @@ private fun StepBody(step: SetupStep, live: LiveViewModel, plex: PlexViewModel, 
         }
         SetupStep.TASTE -> {
             val who = Profiles.active?.name?.takeIf { it.isNotBlank() }
-            Text(if (who != null) Ui.tr("{0}, select 3 you like.", who) else Ui.tr("Select 3 you like."),
+            Text(if (who != null) Ui.tr("{0}, select 3 or more you like.", who) else Ui.tr("Select 3 or more you like."),
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
             Text(Ui.tr("This helps us find TV shows and movies you'll love. Select the ones you like."), color = Dim)
             TastePicker(plex, if (rememberIsTv()) 4 else 3) { SetupUi.step = SetupStep.DONE }

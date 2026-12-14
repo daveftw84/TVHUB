@@ -4,6 +4,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -56,6 +57,7 @@ fun NetflixHome(vm: PlexViewModel) {
         if (vm.hubContinue.isEmpty() && vm.hubSections.isEmpty()) vm.loadHub()
         vm.loadRecentByLibrary()
         if (vm.customRowItems.isEmpty()) vm.loadCustomRowItems()
+        if (vm.pinnedTitles.isEmpty()) vm.loadPinnedTitles()
         if (vm.hubAi.isEmpty()) vm.loadAiPicks(emptyList())
         vm.loadTasteRows()
         vm.loadListRows()
@@ -63,7 +65,7 @@ fun NetflixHome(vm: PlexViewModel) {
     var traktCard by remember { mutableStateOf<HubTitle?>(null) }
     // The Movies tab only shows movies, the TV Shows tab only shows shows.
     val sec = vm.section
-    val keep: (List<HubTitle>) -> List<HubTitle> = { l -> if (sec == null) l else l.filter { vm.inSection(it) } }
+    val keep: (List<HubTitle>) -> List<HubTitle> = { l -> l.filter { (sec == null || vm.inSection(it)) && !vm.isHidden(it) } }
     // Sports libraries live in the Sports section.
     val libs = vm.libraries.filter { sec == null || (it.type == sec && !vm.isSportsLibrary(it)) }
     val byLib = vm.recentByLibrary.filter { sec == null || (it.first.type == sec && !vm.isSportsLibrary(it.first)) }
@@ -208,6 +210,8 @@ fun NetflixHome(vm: PlexViewModel) {
             }
         }
         // Streaming apps, then New & Popular on each service (titles on your Plex play here; others open the service's app).
+        val pinsHere = keep(vm.pinnedTitles)
+        if (pinsHere.isNotEmpty()) item(key = "pinnedtitles") { NfRow("📌 Pinned") { items(pinsHere) { t -> NfPoster(t, cardW) { openTitle(t) } } } }
         if ((sec == "movie" || sec == "show") && !Profiles.kids) item(key = "streamapps") { NfRow("Streaming Apps") { streamingAppItems() } }
         if ((sec == "movie" || sec == "show") && !Profiles.kids) vm.hubServices.forEach { (service, all) ->
             val cards = keep(all)
@@ -296,7 +300,20 @@ fun NetflixHome(vm: PlexViewModel) {
             }
         }
     }
-    if (tv) BoxWithConstraints(Modifier.fillMaxSize().background(NfBg)) {
+    // "See All", or "More like this" from the title menu: the whole list as a grid.
+    val seeAll = SeeAll.open
+    if (seeAll != null) {
+        androidx.activity.compose.BackHandler { SeeAll.open = null }
+        Column(Modifier.fillMaxSize().background(NfBg).padding(top = if (tv) 24.dp else 8.dp)) {
+            Text(seeAll.first, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 20.dp, bottom = 14.dp))
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                androidx.compose.foundation.lazy.grid.GridCells.Adaptive(cardW + 4.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) { items(seeAll.second.size) { i -> val t = seeAll.second[i]; NfPoster(t, cardW, caption = true) { openTitle(t) } } }
+        }
+    } else if (tv) BoxWithConstraints(Modifier.fillMaxSize().background(NfBg)) {
         val boardH = maxHeight * 0.52f
         // The artwork (and its trailer) fills the whole screen; the words and the rows sit on top of it.
         billboard(maxHeight, true, 1)
@@ -455,13 +472,15 @@ fun MyStuffScreen(vm: PlexViewModel, onClose: () -> Unit) {
 
 @Composable
 private fun NfPoster(t: HubTitle, width: Dp, badge: String? = null, caption: Boolean = false, onClick: () -> Unit) {
+    if (TitleMenu.isHidden(t)) return
     val shape = RoundedCornerShape(6.dp)
     // Picked-for-you rows (lectures, documentaries, odd artwork): the name under the picture, so you know what it is.
     if (caption) Column(Modifier.width(width)) {
         NfPoster(t, width, badge, false, onClick)
         Text(t.title, color = Color(0xFFDDDDDD), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 4.dp))
-    } else Box(Modifier.width(width).aspectRatio(2f / 3f).onFocusChanged { if (it.isFocused) Previews.focus(t.item) }.focusRing(shape, 1.1f).clip(shape).background(Color(0xFF2A2A2A)).clickable(onClick = onClick)) {
+    } else Box(Modifier.width(width).aspectRatio(2f / 3f).onFocusChanged { if (it.isFocused) Previews.focus(t.item) }.focusRing(shape, 1.1f).clip(shape).background(Color(0xFF2A2A2A)).titleMenuKey(t)
+        .combinedClickable(onClick = onClick, onLongClick = { TitleMenu.open = t })) {
         Text(t.title, color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.Center).padding(6.dp))
         t.poster?.let { AsyncImage(model = it, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         badge?.let {
@@ -485,7 +504,8 @@ private fun WideCard(vm: PlexViewModel, t: HubTitle, tv: Boolean, onClick: () ->
     val w = if (tv) 240.dp else 200.dp
     val shape = RoundedCornerShape(6.dp)
     Column(Modifier.width(w)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).onFocusChanged { if (it.isFocused) Previews.focus(t.item) }.focusRing(shape, 1.06f).clip(shape).background(Color(0xFF2A2A2A)).clickable(onClick = onClick)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).onFocusChanged { if (it.isFocused) Previews.focus(t.item) }.focusRing(shape, 1.06f).clip(shape).background(Color(0xFF2A2A2A)).titleMenuKey(t)
+            .combinedClickable(onClick = onClick, onLongClick = { TitleMenu.open = t })) {
             val img = t.item?.let { vm.landscape(it) } ?: t.poster
             img?.let { AsyncImage(model = it, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000)))))

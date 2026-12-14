@@ -1514,6 +1514,152 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         traktSetWatchlist(id, add)
     }
 
+    // ------------------------------------------------------------ The title menu (long press, or hold OK)
+
+    /** A title's id for Trakt: its own, or one built from the Plex item's numbers. */
+    fun idOf(t: HubTitle): TraktId? = t.traktId ?: t.item?.let { m ->
+        if (m.type == "episode" || m.type == "season") TraktId(m.showTitle ?: m.title, null, null, null, true)
+        else TraktId(m.title, m.imdb, m.tmdb, m.tvdb, m.type == "show")
+    }
+    private fun keysOf(t: HubTitle): Set<String> = setOfNotNull(
+        t.item?.ratingKey?.let { "rk:$it" },
+        (t.traktId?.tmdb ?: t.item?.tmdb)?.let { "tmdb:$it" },
+        (t.traktId?.imdb ?: t.item?.imdb)?.let { "imdb:$it" })
+
+    /** Titles you hid from the menu: they stay out of every row. */
+    var hidden by mutableStateOf(prefs.getStringSet("hidden_titles", emptySet())!!.toSet())
+        private set
+    fun isHidden(t: HubTitle) = hidden.isNotEmpty() && keysOf(t).any { it in hidden }
+    fun hide(t: HubTitle) {
+        hidden = hidden + keysOf(t); prefs.edit().putStringSet("hidden_titles", hidden).apply()
+        notice = Ui.tr("Hidden. Settings › AI › Show hidden titles again brings it back.")
+    }
+    fun unhideAll() { hidden = emptySet(); prefs.edit().remove("hidden_titles").apply(); notice = Ui.tr("Hidden titles are back.") }
+
+    /** Titles you pinned to Home from the menu. */
+    var pinnedTitles by mutableStateOf<List<HubTitle>>(emptyList())
+        private set
+    private fun pinnedJson(): org.json.JSONArray = runCatching { org.json.JSONArray(prefs.getString("pinned_titles", "[]")) }.getOrElse { org.json.JSONArray() }
+    fun isPinned(t: HubTitle) = keysOf(t).let { k -> pinnedTitles.any { p -> keysOf(p).any { it in k } } }
+    fun togglePin(t: HubTitle) {
+        val a = pinnedJson(); val k = keysOf(t)
+        val out = org.json.JSONArray(); var removed = false
+        for (i in 0 until a.length()) {
+            val o = a.getJSONObject(i)
+            val ok = setOfNotNull(o.optString("rk").ifEmpty { null }?.let { "rk:$it" }, o.optString("tmdb").ifEmpty { null }?.let { "tmdb:$it" }, o.optString("imdb").ifEmpty { null }?.let { "imdb:$it" })
+            if (ok.any { it in k }) removed = true else out.put(o)
+        }
+        if (!removed) {
+            val id = idOf(t)
+            out.put(org.json.JSONObject().put("title", t.title).put("sub", t.subtitle).put("poster", t.poster ?: "")
+                .put("rk", t.item?.ratingKey ?: "").put("tmdb", id?.tmdb ?: "").put("imdb", id?.imdb ?: "").put("tvdb", id?.tvdb ?: "")
+                .put("show", id?.isShow == true))
+        }
+        prefs.edit().putString("pinned_titles", out.toString()).apply()
+        notice = Ui.tr(if (removed) "Unpinned from Home." else "Pinned to Home.")
+        loadPinnedTitles()
+    }
+    fun loadPinnedTitles() {
+        viewModelScope.launch {
+            val a = pinnedJson()
+            pinnedTitles = io {
+                val objs = (0 until a.length()).map { a.getJSONObject(it) }
+                val byKey = index.byKeys(objs.mapNotNull { it.optString("rk").ifEmpty { null } }).associateBy { it.ratingKey }
+                objs.map { o ->
+                    val id = TraktId(o.optString("title"), o.optString("imdb").ifEmpty { null }, o.optString("tmdb").ifEmpty { null },
+                        o.optString("tvdb").ifEmpty { null }, o.optBoolean("show"))
+                    val m = byKey[o.optString("rk")]
+                    HubTitle(o.optString("title"), o.optString("sub"), o.optString("poster").ifEmpty { null } ?: m?.let { poster(it) }, m, traktId = id)
+                }
+            }.getOrNull().orEmpty()
+        }
+    }
+
+    /** "More like this": TMDB's recommendations for the title, shown as a full grid. */
+    fun moreLike(t: HubTitle) {
+        val id = idOf(t) ?: return
+        notice = Ui.tr("Finding titles like {0}…", t.title)
+        viewModelScope.launch {
+            val list = io {
+                val tmdb = id.tmdb ?: tmdbResolve(id.title, t.item?.year ?: 0, id.isShow)?.tmdb ?: return@io emptyList()
+                val k = if (id.isShow) "tv" else "movie"
+                (tmdbList("/$k/$tmdb/recommendations", id.isShow, 2) + tmdbList("/$k/$tmdb/similar", id.isShow, 1)).distinctBy { it.id.tmdb }
+            }.getOrNull().orEmpty()
+            val found = cards(list, max = 60).filterNot { isHidden(it) }
+            if (found.isEmpty()) notice = Ui.tr("No recommendations found for {0}.", t.title)
+            else { notice = null; SeeAll.open = Ui.tr("More like {0}", t.title) to found }
+        }
+    }
+
+    /** Adds the title to your favourites (the "Pick 3" list; 3 is only the minimum). */
+    fun addToPicks(t: HubTitle) {
+        val id = idOf(t) ?: return
+        val now = Taste.seeds()
+        if (now.any { (id.tmdb != null && it.tmdb == id.tmdb) || (id.imdb != null && it.imdb == id.imdb) || it.title.equals(id.title, true) }) {
+            notice = Ui.tr("{0} is already one of your picks.", t.title); return
+        }
+        saveTaste(now + Taste.Seed(id.tmdb, id.imdb, id.isShow, t.title, t.item?.year ?: 0, emptyList(), t.poster, t.item != null))
+        notice = Ui.tr("Added {0} to your picks. Recommendations update now.", t.title)
+    }
+
+    /** Watched / unwatched on Plex and Trakt together. */
+    fun markWatched(t: HubTitle, watched: Boolean) {
+        t.item?.let { setWatched(it, watched) }
+        idOf(t)?.takeIf { it.tmdb != null || it.imdb != null }?.let { id ->
+            if (watched) traktDo(id, Ui.tr("Marked as watched on Trakt.")) { k, tok, i -> TraktApi.markWatched(k, tok, i) }
+            else traktUnwatch(id)
+        }
+    }
+
+    /** A 1-10 rating on Plex and Trakt together. */
+    fun rate(t: HubTitle, n: Int) {
+        t.item?.let { ratePlex(it, n) }
+        idOf(t)?.takeIf { it.tmdb != null || it.imdb != null }?.let { id ->
+            traktDo(id, Ui.tr("Rated {0}/10 on Trakt.", n.toString())) { k, tok, i -> TraktApi.rate(k, tok, i, n) }
+        }
+    }
+
+    /** A TV channel playing just this title (a show plays its episodes in order). */
+    fun makeChannel(t: HubTitle) {
+        val rk = (if (t.item?.type == "episode" || t.item?.type == "season") t.item.showKey else t.item?.ratingKey)
+            ?: run { notice = Ui.tr("Only titles on your Plex can become a channel."); return }
+        val name = t.title.substringBefore(" · ")
+        MyChannels.upsert(MyChannels.Def(MyChannels.newId(), name, listOf(MyChannels.Source("plex", "/library/metadata/$rk", name)), shuffle = false))
+        notice = Ui.tr("Made the channel \"{0}\" in My Channels.", name)
+    }
+
+    /** A channel that mixes this title with more like it: same genre on your Plex. */
+    fun makeSmartChannel(t: HubTitle) {
+        val m = t.item ?: run { notice = Ui.tr("Only titles on your Plex can become a channel."); return }
+        val s = server ?: return
+        viewModelScope.launch {
+            val full = io { PlexApi.details(s, clientId, if (m.type == "episode" || m.type == "season") m.showKey ?: m.ratingKey!! else m.ratingKey!!) }.getOrNull() ?: m
+            val name = full.title.substringBefore(" · ")
+            val genre = full.genres.firstOrNull()
+            val sources = buildList {
+                add(MyChannels.Source("plex", "/library/metadata/${full.ratingKey}", name))
+                if (genre != null && full.sectionId != null)
+                    add(MyChannels.Source("plex", "/library/sections/${full.sectionId}/all?genre=" + java.net.URLEncoder.encode(genre, "UTF-8"), genre))
+            }
+            val ch = Ui.tr("{0} & more", name)
+            MyChannels.upsert(MyChannels.Def(MyChannels.newId(), ch, sources))
+            notice = Ui.tr("Made the channel \"{0}\" in My Channels.", ch)
+        }
+    }
+
+    /** A smart playlist (updates itself): this title's genre, or its name. */
+    fun makeSmartPlaylist(t: HubTitle) {
+        val m = t.item
+        val s = server
+        viewModelScope.launch {
+            val full = if (m != null && s != null) io { PlexApi.details(s, clientId, if (m.type == "episode" || m.type == "season") m.showKey ?: m.ratingKey!! else m.ratingKey!!) }.getOrNull() ?: m else null
+            val genre = full?.genres?.firstOrNull() ?: t.facts.genres.firstOrNull()
+            if (genre == null) { notice = Ui.tr("This title has no genre to build a smart playlist from."); return@launch }
+            val n = runCatching { addAutoPlaylist(Ui.tr("{0} like {1}", genre, t.title.substringBefore(" · ")), "", genre, TraktAccount.token(getApplication()) != null) }.getOrDefault(0)
+            notice = Ui.tr("Smart playlist made with {0} titles. It keeps itself up to date.", n.toString())
+        }
+    }
+
     private fun showKeyOf(t: HubTitle): String? = t.item?.let { if (it.type == "episode" || it.type == "season") it.showKey else it.ratingKey }
     private fun showName(t: HubTitle) = t.title.substringBefore(" · ").lowercase().trim()
 

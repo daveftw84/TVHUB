@@ -67,7 +67,7 @@ private fun TasteButton(vm: PlexViewModel, st: TasteState, onSaved: () -> Unit, 
     Button(onClick = { vm.saveTaste(st.chosen.toList()); onSaved() }, enabled = n >= 3,
         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53950)),
         modifier = modifier.fillMaxWidth().focusRing(ButtonShape)) {
-        Text(when (n) { 0 -> Ui.tr("Pick 3 to continue"); 1 -> Ui.tr("Pick 2 more"); 2 -> Ui.tr("Pick 1 more"); else -> Ui.tr("Continue") })
+        Text(when (n) { 0 -> Ui.tr("Pick 3 to continue"); 1 -> Ui.tr("Pick 2 more"); 2 -> Ui.tr("Pick 1 more"); else -> Ui.tr("Continue with {0} picks", n.toString()) })
     }
 }
 
@@ -114,7 +114,7 @@ fun TasteScreen(vm: PlexViewModel, onClose: () -> Unit) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(bottom = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (name != null) Ui.tr("{0}, select 3 you like.", name) else Ui.tr("Select 3 you like."),
+                        Text(if (name != null) Ui.tr("{0}, select 3 or more you like.", name) else Ui.tr("Select 3 or more you like."),
                             style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
                         TextButton(onClick = onClose, modifier = Modifier.focusRing(ButtonShape)) { Text(Ui.tr("Close"), color = Color(0xFFAAAAAA)) }
                     }

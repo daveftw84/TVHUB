@@ -316,6 +316,8 @@ fun LibraryLookSettings() {
                 }
                 if (Taste.picked) TextButton(onClick = { plexAi.resetTaste(); picking = true }, modifier = Modifier.focusRing()) { Text("Reset taste and start over") }
             }
+            // Titles hidden from the long-press menu.
+            if (plexAi.hidden.isNotEmpty()) TextButton(onClick = { plexAi.unhideAll() }, modifier = Modifier.focusRing()) { Text("Show hidden titles again") }
         }
         SettingsDivider()
         SwitchRow("Filter low-rated AI picks", PlexViewModel.AI_QUALITY, true, "With an MDBList key: AI rows and Ask leave out titles below the IMDb score you pick (unless you ask for guilty pleasures), and cards show IMDb and Rotten Tomatoes scores")

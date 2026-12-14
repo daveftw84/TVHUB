@@ -673,6 +673,9 @@ private fun AppContent() {
             if (KidsGuard.onBreak && Profiles.kids) KidsBreakDialog(vm) { KidsGuard.onBreak = false }
             BedtimeGate()
             WatchedElsewherePrompt(plex)
+            // Long press on a poster (or hold OK / press Menu on a remote): the title menu, from anywhere.
+            TitleMenuHost(plex) { item -> plex.open(item); tab = plexTab(item.type) }
+            LiveMenuHost(vm)
             var picking by remember { mutableStateOf(Profiles.askAtStart && !Profiles.chosen) }
             if (picking) ProfilePicker { picking = false; Profiles.chosen = true }
 

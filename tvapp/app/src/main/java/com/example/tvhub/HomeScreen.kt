@@ -145,7 +145,7 @@ fun HomeScreen(
     val sportsOn = (section == 0 || section == 3) && hasLive
 
     // Reload when Home is shown, when Plex comes online, and after signing in or out of Trakt.
-    LaunchedEffect(plex.server, TraktAccount.signedIn, plex.libraries) { plex.loadHub(); plex.loadCustomRowItems(); if (plex.server != null) { plex.loadTasteRows(); plex.loadListRows() } }
+    LaunchedEffect(plex.server, TraktAccount.signedIn, plex.libraries) { plex.loadHub(); plex.loadCustomRowItems(); plex.loadPinnedTitles(); if (plex.server != null) { plex.loadTasteRows(); plex.loadListRows() } }
     LaunchedEffect(plex.server, plex.hubContinue.size) {
         if (plex.server != null) plex.loadAiPicks(live.showMinutes.entries.sortedByDescending { it.value }.map { it.key })
     }
@@ -540,6 +540,11 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+        // Titles you pinned from the title menu.
+        val pins = plex.pinnedTitles.filterNot { plex.isHidden(it) }
+        if (full && vod && pins.isNotEmpty()) item(key = "pinnedtitles") {
+            HubRow("📌 Pinned", null, pins.size, all = pins) { items(pins) { t -> PosterCard(t, posterW) { onTitle(t) } } }
         }
         // Rows you pinned from the Trakt page (any Trakt or MDBList list, genre, watchlist...).
         plex.customRows.filter { !it.rotate || it == plex.rotatingPick }.forEach { row ->
@@ -1213,6 +1218,7 @@ fun plainTitle(s: String): String = s.trimStart { !it.isLetterOrDigit() && it !=
 @Composable
 private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null, caption: Boolean? = null, badge: String? = null,
                        wide: String? = null, forceWide: Boolean = false, onClick: () -> Unit) {
+    if (TitleMenu.isHidden(t)) return
     val tv = rememberIsTv()
     // Wide (16:9) cards: the episode's still from Plex, else TMDB's backdrop for titles not on your Plex.
     val isWide = wide != null || forceWide
@@ -1232,7 +1238,8 @@ private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null
                 .focusRing(CardShape, if (tv) 1f else 1.08f)
                 .clip(CardShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+                .titleMenuKey(t)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick ?: { TitleMenu.open = t }),
             contentAlignment = Alignment.Center,
         ) {
             Text(t.title, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis,
@@ -1687,7 +1694,7 @@ fun LiveShowCard(live: LiveViewModel, ch: Channel, p: Programme, onWatch: () -> 
     Column(Modifier.width(w)) {
         Box(Modifier.width(w).height(w * 9 / 16).focusRing(CardShape, 1.06f).clip(CardShape)
             .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2B2D42), Color(0xFF1B1B1F))))
-            .clickable {
+            .combinedClickable(onLongClick = { LiveMenu.open = ch to p }) {
                 when {
                     onNow -> onWatch()
                     past -> onReplay()
