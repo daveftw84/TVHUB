@@ -266,50 +266,125 @@ object LeagueStats {
  */
 object EventAi {
     data class Info(val sport: String, val title: String, val start: Long, val end: Long)
+    private const val HOUR = 3_600_000L
     private val known = java.util.Collections.synchronizedMap(HashMap<String, Info?>())
     private val waiting = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
-    @Volatile private var lastRun = 0L
+    /** Events whose lookup failed (no network, a limit, a garbled answer): asked again after this time, not given up on. */
+    private val retryAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    @Volatile private var job: kotlinx.coroutines.Job? = null
     private val bg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     fun cached(event: String): Info? = known[event]
 
-    /** Asks about [event] in the next batch (when AI is set up and it hasn't been asked). */
+    /** Looks [event] up in the background: TheSportsDB's schedule first, then AI choosing from today's real events. */
     fun ask(event: String) {
-        if (!Ai.any || known.containsKey(event)) return
-        if (waiting.add(event) && System.currentTimeMillis() - lastRun > 3_600_000L) {
-            lastRun = System.currentTimeMillis()
-            bg.launch { kotlinx.coroutines.delay(8_000); run() }
+        if (!Ai.any && !SportsDb.on) return
+        if (known.containsKey(event) || (retryAt[event] ?: 0L) > System.currentTimeMillis()) return
+        if (!waiting.add(event)) return
+        synchronized(this) {
+            if (job?.isActive == true) return
+            // A short wait gathers the other event channels drawn at the same time into the same batch.
+            job = bg.launch {
+                kotlinx.coroutines.delay(4_000)
+                while (true) {
+                    val batch = synchronized(waiting) { waiting.take(40).also { waiting.removeAll(it.toSet()) } }
+                    if (batch.isEmpty()) break
+                    runCatching { run(batch) }.onFailure { batch.forEach { e -> retryAt[e] = System.currentTimeMillis() + 10 * 60_000L } }
+                    kotlinx.coroutines.delay(2_000)
+                }
+            }
         }
     }
 
-    private fun run() {
-        val batch = synchronized(waiting) { waiting.take(40).also { waiting.removeAll(it.toSet()) } }
-        if (batch.isEmpty()) return
-        val schema = schemaOf(mapOf("events" to mapOf("type" to "array", "items" to mapOf("type" to "object", "properties" to mapOf(
-            "i" to mapOf("type" to "integer"), "sport" to mapOf("type" to "string"), "title" to mapOf("type" to "string"),
-            "start" to mapOf("type" to "string"), "hours" to mapOf("type" to "number")),
-            "required" to listOf("i", "sport", "title", "start", "hours"), "additionalProperties" to false))), listOf("events"))
+    private val stop = setOf("ppv", "event", "events", "live", "main", "card", "prelims", "early", "the", "and", "vs", "with", "fight", "night",
+        "hd", "fhd", "uhd", "4k", "sd", "backup", "feed", "english", "spanish", "espanol", "replay", "channel", "stream", "tba", "today", "tonight")
+    private val splitRx = Regex("[^\\p{L}\\p{N}]+")
+    private fun words(t: String) = t.lowercase().split(splitRx).filter { it.length >= 3 && it !in stop }.toSet()
+
+    /** The usual length of an event of this sport, in hours. */
+    private fun hoursFor(sport: String) = when {
+        sport.contains("fight", true) || sport.contains("mma", true) || sport.contains("box", true) || sport.contains("wrestl", true) -> 4.0
+        sport.contains("motor", true) || sport.contains("racing", true) -> 3.0
+        sport.contains("golf", true) || sport.contains("cricket", true) -> 6.0
+        else -> 3.0
+    }
+
+    /** A TheSportsDB event this channel name is clearly about: two or more real words shared ("UFC" + "312", both fighters). */
+    private fun scheduleMatch(event: String, day: List<SportsDb.DayEvent>, now: Long): SportsDb.DayEvent? {
+        val w = words(event)
+        if (w.isEmpty()) return null
+        val written = EventEpg.startOf(event)
+        return day.map { d -> d to (words(d.title) intersect w).size }.filter { it.second >= 2 }
+            .filter { (d, _) -> written == null || kotlin.math.abs(d.start - written) < 4 * HOUR }
+            .sortedWith(compareBy({ -it.second }, { kotlin.math.abs(it.first.start - (written ?: now)) })).firstOrNull()?.first
+    }
+
+    private fun run(batch: List<String>) {
+        val now = System.currentTimeMillis()
+        // 1. TheSportsDB's schedule (fights, wrestling, racing and more that ESPN doesn't list): no AI needed.
+        val day = if (SportsDb.on) runCatching { SportsDb.dayEvents(now) }.getOrDefault(emptyList()) else emptyList()
+        val left = ArrayList<String>()
+        for (e in batch) {
+            val d = scheduleMatch(e, day, now)
+            if (d != null) known[e] = Info(d.sport.ifEmpty { d.league }, d.title, d.start, d.start + (hoursFor(d.sport) * HOUR).toLong())
+            else left += e
+        }
+        if (left.isEmpty() || !Ai.any) { left.forEach { retryAt[it] = now + 30 * 60_000L }; finish(); return }
+
+        // 2. AI picks from today's real events (numbered list) instead of guessing; only names it can't place get its own reading.
         val tz = java.util.TimeZone.getDefault()
+        val hm = SimpleDateFormat("EEE HH:mm", Locale.US).apply { timeZone = tz }
+        val espn = EventEpg.games.filter { (_, m) -> !m.ended && kotlin.math.abs(m.start - now) < 36 * HOUR }
+            .map { (l, m) -> Triple(m.title, l.name, m.start) }
+        val sdb = day.filter { kotlin.math.abs(it.start - now) < 36 * HOUR }.map { Triple(it.title, it.sport.ifEmpty { it.league }, it.start) }
+        val refs = (espn + sdb).distinctBy { it.first.lowercase() }.sortedBy { it.third }.take(160)
+        val schema = schemaOf(mapOf("events" to mapOf("type" to "array", "items" to mapOf("type" to "object", "properties" to mapOf(
+            "i" to mapOf("type" to "integer"), "ref" to mapOf("type" to "integer"), "sport" to mapOf("type" to "string"),
+            "title" to mapOf("type" to "string"), "start" to mapOf("type" to "string"), "hours" to mapOf("type" to "number")),
+            "required" to listOf("i", "ref", "sport", "title", "start", "hours"), "additionalProperties" to false))), listOf("events"))
         val params = MessageCreateParams.builder().forTask(AiModels.Task.EVENTS).maxTokens(3000L)
             .outputConfig(OutputConfig.builder().format(JsonOutputFormat.builder().schema(schema).build()).build())
-            .system("Each line is an IPTV event channel's name. Today is " + SimpleDateFormat("EEEE d MMMM yyyy", Locale.US).format(java.util.Date()) +
-                ", time zone ${tz.id}. For each real event say the sport, a clean event title (\"UFC 312: Du Plessis vs Strickland 2\"), the start " +
-                "as HH:mm in that time zone (from the name; empty if the name has no time) and its usual length in hours. Skip placeholders.")
-            .addUserMessage(batch.mapIndexed { i, e -> "$i|$e" }.joinToString("\n")).build()
-        val text = runCatching { Ai.text(params, "eventai:" + batch.joinToString("\n").hashCode(), 3_600_000L) }.getOrNull()
+            .system("You identify IPTV event channels. Now: " + SimpleDateFormat("EEEE d MMMM yyyy HH:mm", Locale.US).format(java.util.Date(now)) +
+                ", time zone ${tz.id}.\n" +
+                (if (refs.isEmpty()) "" else "Real events scheduled around now (number|event|sport|start):\n" +
+                    refs.mapIndexed { k, (t, sp, st) -> "$k|$t|$sp|${hm.format(java.util.Date(st))}" }.joinToString("\n") + "\n") +
+                "For each channel line (i|name): if it is clearly one of the real events, set ref to that event's number and copy its title. " +
+                "Otherwise set ref to -1 and give the sport, a clean title from the name (\"UFC 312: Du Plessis vs Strickland 2\"; never invent " +
+                "fighters or teams that aren't in the name), the start as HH:mm in time zone ${tz.id} only if the name gives a time (else empty), " +
+                "and the usual length in hours. Skip placeholders (\"No event\", \"Offline\", bare numbers).")
+            .addUserMessage(left.mapIndexed { i, e -> "$i|$e" }.joinToString("\n")).build()
+        val text = runCatching { Ai.text(params, "eventai2:" + (left.joinToString("\n") + refs.size).hashCode(), HOUR) }.getOrNull()
         val a = text?.let { runCatching { JSONObject(it).getJSONArray("events") }.getOrNull() }
-        batch.forEach { known[it] = null }
-        if (a != null) for (k in 0 until a.length()) {
-            val o = a.optJSONObject(k) ?: continue
-            val event = batch.getOrNull(o.optInt("i", -1)) ?: continue
-            val hm = Regex("^(\\d{1,2}):(\\d{2})$").find(o.optString("start").trim()) ?: continue
-            val c = java.util.Calendar.getInstance().apply {
-                set(java.util.Calendar.HOUR_OF_DAY, hm.groupValues[1].toInt()); set(java.util.Calendar.MINUTE, hm.groupValues[2].toInt())
-                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-            }
-            val hours = o.optDouble("hours", 3.0).coerceIn(1.0, 8.0)
-            known[event] = Info(o.optString("sport"), o.optString("title").ifBlank { event }, c.timeInMillis, c.timeInMillis + (hours * 3_600_000L).toLong())
+        if (a == null) {   // failed: try these again in 10 minutes rather than never
+            left.forEach { retryAt[it] = now + 10 * 60_000L }
+            finish(); return
         }
+        val answered = HashSet<String>()
+        for (k in 0 until a.length()) {
+            val o = a.optJSONObject(k) ?: continue
+            val event = left.getOrNull(o.optInt("i", -1)) ?: continue
+            answered += event
+            val ref = refs.getOrNull(o.optInt("ref", -1))
+            val hours = o.optDouble("hours", 3.0).coerceIn(1.0, 8.0)
+            val start = ref?.third ?: EventEpg.startOf(event) ?: Regex("^(\\d{1,2}):(\\d{2})$").find(o.optString("start").trim())?.let { m ->
+                java.util.Calendar.getInstance().apply {
+                    timeInMillis = now
+                    set(java.util.Calendar.HOUR_OF_DAY, m.groupValues[1].toInt()); set(java.util.Calendar.MINUTE, m.groupValues[2].toInt())
+                    set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                    if (timeInMillis < now - 12 * HOUR) add(java.util.Calendar.DAY_OF_MONTH, 1)   // "1:00" late at night means tonight
+                }.timeInMillis
+            }
+            if (start == null) { known[event] = null; continue }
+            val title = ref?.first ?: o.optString("title").ifBlank { event }
+            known[event] = Info(o.optString("sport").ifBlank { ref?.second.orEmpty() }, title, start, start + (hours * HOUR).toLong())
+        }
+        // Names the AI skipped as placeholders stay unknown; ask again later in case the provider renames the channel.
+        left.filter { it !in answered }.forEach { retryAt[it] = now + 60 * 60_000L }
+        finish()
+    }
+
+    private fun finish() {
+        if (known.size > 3_000) known.clear()
         EventEpg.forget(); EventEpg.onGames?.invoke()
     }
 }

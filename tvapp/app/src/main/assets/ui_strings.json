@@ -880,6 +880,7 @@
 "For You",
 "For You TV, Binge Catch-Up, Comfort Rewatch and a channel from your top AI row (and each kid's own TV), in My Channels and Live TV",
 "For devices that won't let you change the home screen",
+"For each channel line (i|name): if it is clearly one of the real events, set ref to that event's number and copy its title. Otherwise set ref to -1 and give the sport, a clean title from the name (\"UFC 312: Du Plessis vs Strickland 2\"; never invent fighters or teams that aren't in the name), the start as HH:mm in time zone {0} only if the name gives a time (else empty), and the usual length in hours. Skip placeholders (\"No event\", \"Offline\", bare numbers).",
 "Force HLS format",
 "Force Update",
 "Ford v Ferrari",

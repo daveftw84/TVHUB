@@ -143,6 +143,21 @@ object SportsDb {
     /** Every TV listing for a day (all countries), raw rows as Sports.fromListings reads them. */
     fun tvDay(date: String): List<JSONObject> = list("/filter/tv/day/$date", "filter", 30 * 60_000L)
 
+    /** A scheduled event from the day's TV listings: what it is and when it starts (for matching event channels). */
+    data class DayEvent(val id: String, val title: String, val sport: String, val league: String, val start: Long, val poster: String?)
+
+    /** Every event on TV yesterday, today and tomorrow (all countries), one row per event. Blocking; cached 30 minutes. */
+    fun dayEvents(now: Long = System.currentTimeMillis()): List<DayEvent> {
+        val f = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        return listOf(-1, 0, 1).flatMap { d -> runCatching { tvDay(f.format(java.util.Date(now + d * 86_400_000L))) }.getOrDefault(emptyList()) }
+            .mapNotNull { e ->
+                val title = e.s("strEvent").ifEmpty { return@mapNotNull null }
+                val stamp = e.s("strTimestamp").ifEmpty { e.s("strTimeStamp") }.ifEmpty { e.s("dateEvent") + "T" + e.s("strTime").ifEmpty { "00:00:00" } }
+                DayEvent(e.s("idEvent").ifEmpty { title }, title, e.s("strSport"), e.s("strLeague"), utc(stamp) ?: return@mapNotNull null,
+                    img(e.s("strEventPoster").ifEmpty { e.s("strEventThumb") }.ifEmpty { e.s("strThumb") }))
+            }.distinctBy { it.id }
+    }
+
     /** Live scores for every sport TheSportsDB follows (soccer, rugby, cricket, motorsport...). */
     fun liveAll(): List<Live> = list("/livescore/all", "livescore", 60_000L).mapNotNull { e ->
         val home = e.s("strHomeTeam").ifEmpty { return@mapNotNull null }
