@@ -213,7 +213,7 @@ fun NetflixHome(vm: PlexViewModel) {
             LiveShowRows(live, vm.traktFollowed) { t, n ->
                 Row(Modifier.padding(start = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
                     Text(t, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    if (n.isNotEmpty()) Text("  $n", style = MaterialTheme.typography.labelSmall, color = Color(0xFFAAAAAA))
+                    if (n.isNotEmpty()) Text("  $n", style = MaterialTheme.typography.labelSmall, color = Color(0xFFAAAAAA), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
             }
         }

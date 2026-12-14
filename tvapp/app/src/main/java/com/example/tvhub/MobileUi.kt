@@ -160,7 +160,7 @@ fun MobileLiveScreen(vm: LiveViewModel, onOpenPlayer: () -> Unit) {
                 val heading: @Composable (String, String) -> Unit = { t, n ->
                     Row(Modifier.padding(start = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
                         Text(t, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        if (n.isNotEmpty()) Text("  $n", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (n.isNotEmpty()) Text("  $n", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
