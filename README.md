@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**4.93.** Fixes a crash on Sports when AI couldn't identify an event channel, and the same crash when TheSportsDB had no match for a team.
+
 **4.92.** Trakt sign-in uses TV Hub's Production Trakt app, so anyone with a Trakt account can sign in with a code at trakt.tv/activate.
 
 **4.90.** Trakt sign-in uses the new TV Hub Trakt app (its Client ID can come from a `TRAKT_CLIENT_ID` repository secret). New Trakt apps have no Client Secret; sign-in with a code works with the Client ID alone.

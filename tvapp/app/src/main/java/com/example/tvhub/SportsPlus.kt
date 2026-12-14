@@ -266,7 +266,7 @@ object LeagueStats {
  */
 object EventAi {
     data class Info(val sport: String, val title: String, val start: Long, val end: Long)
-    private val known = java.util.concurrent.ConcurrentHashMap<String, Info?>()
+    private val known = java.util.Collections.synchronizedMap(HashMap<String, Info?>())
     private val waiting = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
     @Volatile private var lastRun = 0L
     private val bg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)

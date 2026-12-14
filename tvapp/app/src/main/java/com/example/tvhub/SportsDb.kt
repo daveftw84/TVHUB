@@ -171,7 +171,7 @@ object SportsDb {
         list("/lookup/event_highlights/$id", "lookup", 30 * 60_000L).firstNotNullOfOrNull { it.s("strVideo").ifEmpty { null } }
             ?: lookup(id)?.video.orEmpty()
 
-    private val teamIds = ConcurrentHashMap<String, Team?>()
+    private val teamIds = java.util.Collections.synchronizedMap(HashMap<String, Team?>())
 
     fun searchTeam(name: String): Team? {
         val n = name.trim().lowercase().ifEmpty { return null }
