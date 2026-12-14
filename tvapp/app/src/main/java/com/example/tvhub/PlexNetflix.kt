@@ -195,7 +195,7 @@ fun NetflixHome(vm: PlexViewModel) {
         if (!Profiles.kids) {
             vm.personalRows.forEach { row ->
                 val cards = vm.aiCards(keep(row.cards)).let { l -> if (vm.plexOnly) l.filter { it.item != null } else l }
-                if (cards.size >= 4) item(key = "mine:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
+                if (cards.size >= 3) item(key = "mine:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
             }
             if (!Taste.picked) item(key = "tastecta") {
                 Row(Modifier.padding(start = 40.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {

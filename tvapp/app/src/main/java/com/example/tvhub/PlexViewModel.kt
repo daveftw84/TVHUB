@@ -623,9 +623,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             cmCount = out.size
             // Your own MDBList lists (with your own key), then popular public ones.
             if (MdbList.ownKey.isNotEmpty()) {
-                for (l in io { MdbList.myLists() }.getOrNull().orEmpty().filter { it.count > 0 }.take(3)) {
+                for (l in io { MdbList.myLists() }.getOrNull().orEmpty().take(10)) {
                     val list = io { MdbList.items(l.id).map { e -> TraktApi.Title(e.id, e.year, e.overview, e.poster) } }.getOrNull().orEmpty()
-                    cards(list, max = 40).takeIf { it.size >= 4 }?.let {
+                    cards(list, max = 40).takeIf { it.size >= 3 }?.let {
                         out += AiRow(l.name, Ui.tr("Your MDBList list"), it); listRows = out.toList()
                     }
                 }

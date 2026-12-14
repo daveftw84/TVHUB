@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.14.** Your own MDBList lists (with your key in Settings › Services › MDBList) show on Movies and TV Shows more reliably: up to 10 of your lists instead of 3, dynamic lists that report 0 items are no longer skipped, and a list row needs 3 titles instead of 4 after watched titles are hidden.
+
 **5.13.** AI picks on Movies and TV Shows no longer vanish. Your last picks stay on screen while new ones are made, and stay if making them fails, which used to leave the page with no AI rows and no message. When there are none yet, a line says what's happening or what went wrong, with a Try again button. A row now needs 3 titles instead of 4 after watched and low-scored titles are taken out, so rows split between Movies and TV Shows aren't dropped as often.
 
 **5.12.** Player fixes. Leaving TV Hub (Home button, another app, screen off) now pauses the video and carries on when you come back, instead of playing on unseen; music, casting and picture-in-picture keep going. Sport Mix resumes the Live TV channel when you close it. Corner windows, My Channels and web/add-on videos now use the app's own connection settings (DNS and user agent) like the other players. Trailers behind the artwork no longer stop for good after a screen change.
