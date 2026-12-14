@@ -994,9 +994,26 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
     var addTo by remember { mutableStateOf(false) }
     var addToList by remember { mutableStateOf<TraktId?>(null) }
     addToList?.let { id -> AddToTraktListDialog(vm, id) { addToList = null } }
+    // The trailer plays with sound in the artwork at the top (your server's, else TMDB's official one, else YouTube).
+    var trailer by remember(full.ratingKey) { mutableStateOf<Previews.Trailer?>(null) }
+    var trailerRun by remember(full.ratingKey) { mutableStateOf(0) }
+    if (Previews.on) LaunchedEffect(full.ratingKey) {
+        kotlinx.coroutines.delay(800)
+        trailer = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Previews.trailer(vm, full) }
+    }
+    val trailerScope = rememberCoroutineScope()
     fun playTrailer() {
         val t = vm.detailExtras.firstOrNull { it.title.contains("trailer", true) } ?: vm.detailExtras.firstOrNull()
-        if (t != null) vm.play(t) else vm.showNotice("No trailer on your server for this title.")
+        if (t != null) vm.play(t)
+        else if (trailer != null) trailerRun++
+        else trailerScope.launch {
+            val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Previews.trailer(vm, full) }
+            if (found != null) { trailer = found; trailerRun++ } else vm.showNotice("No trailer found for this title.")
+        }
+    }
+    val heroTrailer: (@Composable () -> Unit) = {
+        val t = trailer
+        if (t != null && vm.playing == null) androidx.compose.runtime.key(t.url, trailerRun) { PreviewVideo(t, Modifier.fillMaxSize(), sound = true) }
     }
     val tv = rememberIsTv()
     fun download() {
@@ -1008,7 +1025,7 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        if (tv) item { DetailHeroTv(vm, full, media, isSeries) { rate = true } }
+        if (tv) item { DetailHeroTv(vm, full, media, isSeries, heroTrailer) { rate = true } }
         if (!tv) item {
             // Backdrop, the title's logo (or name), facts, ratings and genres.
             Box(Modifier.fillMaxWidth().height(430.dp)) {
@@ -1018,6 +1035,7 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
                 (fan?.background ?: vm.backdrop(full))?.let { art ->
                     AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
+                heroTrailer()
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x22000000), Color(0x66000000), background))))
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1838,7 +1856,7 @@ private fun DetailPill(text: String, onClick: (() -> Unit)? = null) {
  * logo (or name), year · length · genres · age rating, rating badges, the story and "Directed by".
  */
 @Composable
-private fun DetailHeroTv(vm: PlexViewModel, full: PlexItem, media: PlexItem, isSeries: Boolean, onRate: () -> Unit) {
+private fun DetailHeroTv(vm: PlexViewModel, full: PlexItem, media: PlexItem, isSeries: Boolean, trailer: @Composable () -> Unit, onRate: () -> Unit) {
     val bg = MaterialTheme.colorScheme.background
     var fan by remember(full.ratingKey) { mutableStateOf<Fanart.Art?>(null) }
     if (Fanart.anyConfigured) LaunchedEffect(full.ratingKey) { fan = Fanart.bestForItem(full) }
@@ -1847,6 +1865,7 @@ private fun DetailHeroTv(vm: PlexViewModel, full: PlexItem, media: PlexItem, isS
             AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight())
         }
+        Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight()) { trailer() }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to bg, 0.32f to bg.copy(alpha = 0.92f), 0.62f to bg.copy(alpha = 0.25f), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.7f to Color.Transparent, 1f to bg)))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.58f).padding(start = 48.dp, bottom = 8.dp),

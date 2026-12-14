@@ -199,7 +199,7 @@ object Previews {
 
 /** A muted video behind the billboard; fades in once it really plays. */
 @Composable
-fun PreviewVideo(trailer: Previews.Trailer, modifier: Modifier = Modifier) {
+fun PreviewVideo(trailer: Previews.Trailer, modifier: Modifier = Modifier, sound: Boolean = false) {
     val url = trailer.url
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var shown by remember(url) { mutableStateOf(false) }
@@ -208,7 +208,7 @@ fun PreviewVideo(trailer: Previews.Trailer, modifier: Modifier = Modifier) {
         ExoPlayer.Builder(ctx).setMediaSourceFactory(Net.mediaSources(ctx)).build().apply {
             val yt = trailer.yt
             if (yt != null) setMediaSource(YouTube.mediaSource(yt, 720)) else setMediaItem(MediaItem.fromUri(url))
-            volume = if (Opt.bool(Binge.PREVIEW_SOUND, false)) 0.6f else 0f
+            volume = if (sound) 1f else if (Opt.bool(Binge.PREVIEW_SOUND, false)) 0.6f else 0f
             repeatMode = Player.REPEAT_MODE_OFF
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) shown = true }
@@ -217,7 +217,16 @@ fun PreviewVideo(trailer: Previews.Trailer, modifier: Modifier = Modifier) {
             prepare(); playWhenReady = true
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
+    // Stops when the app goes to the background (Home button, screen off) and carries on when you come back.
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(player, owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) player.pause()
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && player.playbackState != Player.STATE_ENDED) player.play()
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs); player.release() }
+    }
     AndroidView(factory = { c -> PlayerView(c).apply {
         useController = false; this.player = player; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
         isFocusable = false; isFocusableInTouchMode = false

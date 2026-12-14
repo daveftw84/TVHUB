@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**4.95.** A title's page plays its trailer, with sound, in the big artwork at the top (your server's trailer, else TMDB's official one, else YouTube). The 🎞 button replays it. It stops when you start playing or leave the app.
+
 **4.94.** Trending Movies and Trending TV Shows come from TMDB's trending-today chart (Trakt only without a TMDB key).
 
 **4.93.** Fixes a crash on Sports when AI couldn't identify an event channel, and the same crash when TheSportsDB had no match for a team.
