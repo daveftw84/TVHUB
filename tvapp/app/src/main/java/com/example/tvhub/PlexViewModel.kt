@@ -112,6 +112,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         (section == null || t.item?.sectionId == null || libraries.none { it.id == t.item.sectionId && isSportsLibrary(it) })
     /** A library of sports videos (UFC, WWE, games): it belongs in Sports, not Movies or TV Shows. */
     fun isSportsLibrary(lib: PlexLibrary) = sportsLibRx.containsMatchIn(lib.title)
+    private val parenOrSymbolRx = Regex("\\(.*?\\)|[^a-z0-9]")
+    private val symbolsRx = Regex("[^a-z0-9]+")
+    private val marksRx = Regex("\\p{M}+")
     private val sportsLibRx = Regex("""(?i)\b(sports?|ufc|wwe|aew|wrestl\w*|boxing|mma|fights?|nfl|nba|mlb|nhl|f1|formula|racing|nascar|soccer|football|golf)\b""")
     var playing by mutableStateOf<PlexItem?>(null)
         private set
@@ -662,7 +665,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val p = if (id.isShow) "tv" else "m"
         return id.tmdb?.let { "${p}t$it" in traktSeen } == true || id.imdb?.let { "${p}i$it" in traktSeen } == true
     }
-    fun aiCards(l: List<HubTitle>): List<HubTitle> = (if (hideWatchedAi) l.filterNot(::isWatched) else l).filterNot { tooLow(it) }
+    fun aiCards(l: List<HubTitle>): List<HubTitle> {
+        val gate = aiQualityOn; val min = aiMinImdb()
+        return (if (hideWatchedAi) l.filterNot(::isWatched) else l).filterNot { gate && tooLow(it, min) }
+    }
     fun watchedBadge(t: HubTitle): String? = if (!hideWatchedAi && isWatched(t)) "✓ " + Ui.tr("Watched") else null
 
     // --- MDBList quality gate for AI rows (Settings › AI): drop picks below an IMDb score, show IMDb and Rotten Tomatoes ---
@@ -680,8 +686,13 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         if (MdbList.key.isEmpty()) return
         val todo = cards.mapNotNull { c -> c.item?.let { m -> m.ratingKey?.takeIf { it !in aiScores }?.let { rk -> m.imdb?.let { rk to it } } } }.distinctBy { it.first }.take(150)
         if (todo.isEmpty()) return
-        val got = io { todo.mapNotNull { (rk, imdb) -> runCatching { MdbList.ratings(imdb) }.getOrNull()?.let { r ->
-            rk to (r.firstOrNull { it.source == "imdb" }?.value to r.firstOrNull { it.source == "rt" }?.value) } } }.getOrNull().orEmpty()
+        // A few at a time instead of one by one (up to 150 cards).
+        val got = withContext(Dispatchers.IO) {
+            todo.chunked(6).flatMap { part ->
+                part.map { (rk, imdb) -> async { runCatching { MdbList.ratings(imdb) }.getOrNull()?.let { r ->
+                    rk to (r.firstOrNull { it.source == "imdb" }?.value to r.firstOrNull { it.source == "rt" }?.value) } } }.mapNotNull { it.await() }
+            }
+        }
         got.forEach { (rk, v) -> aiScores[rk] = v }
     }
 
@@ -3227,7 +3238,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun playProgramme(p: Programme): Boolean {
         val s = server ?: return false
-        fun norm(t: String) = t.lowercase().replace(Regex("\\(.*?\\)|[^a-z0-9]"), "")
+        fun norm(t: String) = t.lowercase().replace(parenOrSymbolRx, "")
         val title = norm(p.title.substringBefore(" - ").substringBefore(": S").trim())
         if (title.isEmpty()) return false
         fun same(t: String) = norm(t).let { it == title || (title.length >= 5 && (it.startsWith(title) || title.startsWith(it) && it.length >= 5)) }
@@ -3248,7 +3259,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             if (ep == null && p.subTitle.isNotEmpty()) ep = leaves.firstOrNull { norm(it.title) == norm(p.subTitle) }
             // 3. The guide's description against each episode's summary (most shared words).
             if (ep == null && p.desc.length > 30) {
-                fun words(t: String) = t.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length >= 4 }.toSet()
+                fun words(t: String) = t.lowercase().split(symbolsRx).filter { it.length >= 4 }.toSet()
                 val want = words(p.desc)
                 ep = leaves.map { it to words(it.summary.orEmpty()) }.filter { it.second.isNotEmpty() }
                     .map { (e, w) -> e to (want.intersect(w).size.toDouble() / minOf(want.size, w.size).coerceAtLeast(1)) }
@@ -3354,7 +3365,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val libs = libraries.filter { if (kind == null) it.type == "movie" || it.type == "show" else it.type == kind }
         if (libs.isEmpty()) return null
         fun norm(x: String) = java.text.Normalizer.normalize(x, java.text.Normalizer.Form.NFD).lowercase()
-            .replace(Regex("\\p{M}+"), "").replace("&", "and").replace(Regex("[^a-z0-9]+"), "")
+            .replace(marksRx, "").replace("&", "and").replace(symbolsRx, "")
         // The name up to a colon ("Mission: Impossible - ..." still finds it); Plex's title filter matches part of a name.
         val q = java.net.URLEncoder.encode(title.substringBefore(':').trim().ifEmpty { title }, "UTF-8")
         var answered = false
@@ -3800,7 +3811,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val path = if (show) "/search/tv?query=$q" + (if (year > 0) "&first_air_date_year=$year" else "")
                    else "/search/movie?query=$q" + (if (year > 0) "&year=$year" else "")
         val res = runCatching { Tmdb.get(path, 7 * 86_400_000L).optJSONArray("results") }.getOrNull() ?: return null
-        fun norm(t: String) = t.lowercase().replace(Regex("[^a-z0-9]"), "")
+        fun norm(t: String) = t.lowercase().replace(symbolsRx, "")
         for (i in 0 until minOf(res.length(), 5)) {
             val r = res.optJSONObject(i) ?: continue
             val names = listOf(r.optString(if (show) "name" else "title"), r.optString(if (show) "original_name" else "original_title"))

@@ -245,7 +245,7 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_library.db",
 
     fun search(query: String, limit: Int = 120): List<PlexItem> {
         imdbIdIn(query)?.let { return byIds(listOf(it), emptyList()) }
-        val tokens = fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val tokens = fold(query).split(spaceRx).filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return emptyList()
         val where = tokens.joinToString(" AND ") { "low LIKE ? ESCAPE '\\'" }
         val args = tokens.map { "%${escape(it)}%" } + "${escape(tokens.joinToString(" "))}%"
@@ -365,8 +365,10 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_library.db",
 
     private fun escape(s: String) = s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
+    private val marksRx = Regex("\\p{Mn}+")
+    private val spaceRx = Regex("\\s+")
     private fun fold(s: String): String =
-        Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
+        Normalizer.normalize(s, Normalizer.Form.NFD).replace(marksRx, "").lowercase()
 
     companion object {
         /** Kid mode: rating keys of titles rated for the kids' age. */
