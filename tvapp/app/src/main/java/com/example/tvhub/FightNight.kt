@@ -48,7 +48,7 @@ object FightNight {
 
     // Big names: count only next to "vs", boxing or fight words, so "Paul" alone isn't a fight.
     private val headliners = Regex("(?i)\\b(Fury|Paul|Canelo|Joshua|Crawford|Usyk|Inoue|Haney|Stevenson|Bivol|Beterbiev|Garcia|Davis)\\b")
-    private val fightWords = Regex("(?i)\\bvs?\\.?\\b|boxing|fight|ppv|ring|title bout")
+    private val fightWords = Regex("(?i)\\bvs?\\.?\\b|boxing|fight|ppv|\\bring\\b|title bout")
     fun marquee(text: String?): Boolean = text != null && (Combat.matches(text) || (headliners.containsMatchIn(text) && fightWords.containsMatchIn(text)))
 
     private val parts = listOf(

@@ -48,8 +48,21 @@ object EventEpg {
     }
 
     /** "03/03" or "3/3/26" in a name: that day (month first, as US providers write it), in the year closest to now. */
-    private val dateRx = Regex("""(?<![\d/])(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?(?![\d/])""")
+    // "12/2PM" is a time (12 or 2 PM), not 2 December: no AM/PM straight after the date.
+    private val dateRx = Regex("""(?<![\d/])(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?(?![\d/])(?!\s?[AaPp]\.?[Mm])""")
+    // "(DEC 12)", "Dec 12", "December 12th".
+    private val monthRx = Regex("""(?i)\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b""")
+    private val months = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
     private fun dateOf(text: String, now: Long): Calendar? {
+        monthRx.find(text)?.let { mm ->
+            val mo = months.indexOf(mm.groupValues[1].lowercase()) + 1
+            val d = mm.groupValues[2].toInt()
+            if (mo in 1..12 && d in 1..31) {
+                val year = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.YEAR)
+                return listOf(year - 1, year, year + 1).map { yy -> Calendar.getInstance().apply { timeInMillis = now; set(yy, mo - 1, d) } }
+                    .minBy { kotlin.math.abs(it.timeInMillis - now) }
+            }
+        }
         val m = dateRx.find(text) ?: return null
         var mo = m.groupValues[1].toInt(); var d = m.groupValues[2].toInt()
         if (mo > 12 && d <= 12) { val t = mo; mo = d; d = t }   // written day first
@@ -77,7 +90,7 @@ object EventEpg {
 
     /** The end time when the name gives a range ("6:00 PM - 9:00 PM"). */
     fun endOf(text: String, now: Long = System.currentTimeMillis()): Long? {
-        val m = Regex("""(?i)(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)\s*(?:-|–|to)\s*(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)""").find(text.replace(dateRx, " ")) ?: return null
+        val m = Regex("""(?i)(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)\s*(?:-|–|to)\s*(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)""").find(text.replace(monthRx, " ").replace(dateRx, " ")) ?: return null
         val t = timesIn(text, now)
         return t.getOrNull(1)?.let { e -> if (e < t[0]) e + 24 * HOUR else e }?.takeIf { m.groupValues[2].any { it == ':' || it.isLetter() } }
     }
@@ -85,7 +98,7 @@ object EventEpg {
     private fun timesIn(text: String, now: Long): List<Long> {
         val day = dateOf(text, now)
         val out = ArrayList<Long>()
-        for (m in timeRx.findAll(text.replace(dateRx, " "))) {
+        for (m in timeRx.findAll(text.replace(monthRx, " ").replace(dateRx, " "))) {
             val (h, mi, ap, tz) = m.destructured
             if (mi.isEmpty() && ap.isEmpty()) continue            // a bare number ("NFL 04") isn't a time
             var hour = h.toIntOrNull() ?: continue

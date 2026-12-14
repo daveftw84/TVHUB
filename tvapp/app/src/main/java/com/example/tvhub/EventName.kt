@@ -14,7 +14,9 @@ object EventName {
 
     fun split(name: String): Parts {
         val clean = name.replace(prefix, "").replace("⊗", "").replace("ⓧ", "").trim()
-        val i = clean.indexOf(':')
+        // The first colon that isn't inside a time ("PPV 01 | 11:15AM Soro v Liddard" has no slot colon).
+        val i = Regex(":").findAll(clean).map { it.range.first }
+            .firstOrNull { k -> !(k > 0 && clean[k - 1].isDigit() && k + 1 < clean.length && clean[k + 1].isDigit()) } ?: -1
         if (i in 1..30) {
             val slot = clean.substring(0, i).trim()
             val event = clean.substring(i + 1).trim()
@@ -32,6 +34,20 @@ object EventName {
     private val placeholder = Regex("(?i)\\b(no events?( scheduled| today)?|not scheduled|offline|off air|stand ?by|coming soon|tba|tbd)\\b")
 
     private fun tidy(e: String) = e.replace(qualityRx, " ").replace(Regex("\\s{2,}"), " ").trim(' ', '-', '|', '·')
+
+    // Times and dates at the front or back of a name ("11:15AM ", "12:00PM 12/2PM ", " (DEC 12)"), for showing the title.
+    private val leadTimes = Regex("(?i)^((\\d{1,2}([:.]\\d{2})?\\s?[ap]\\.?m\\.?|\\d{1,2}/\\d{1,2}\\s?[ap]\\.?m\\.?|\\d{1,2}/\\d{1,2}|(ET|EST|EDT|PT|PST|PDT|CT|CST|MT|GMT|BST|UK)\\b)[\\s/|,·-]*)+")
+    private val tailDate = Regex("(?i)\\s*[(\\[]\\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d{1,2}\\s*[)\\]]\\s*$")
+
+    /** The event's name for a card: [event] without the start time and date the provider put around it. */
+    /** True when the name dates the event before today, or its start was more than 8 hours ago. */
+    fun past(name: String, now: Long = System.currentTimeMillis()): Boolean {
+        val t = event(name) ?: return false
+        val start = EventEpg.startOf(t, now) ?: return false
+        return start + 8 * 3_600_000L < now
+    }
+
+    fun title(name: String): String? = event(name)?.replace(leadTimes, "")?.replace(tailDate, "")?.trim(' ', '-', '|', '·')?.ifEmpty { null }
 
     /** The event text without stream tags, or null when there's none (or it's a placeholder like "No Event Scheduled"). */
     fun event(name: String): String? = split(name).event?.let(::tidy)?.takeIf { !isPlaceholder(it) }

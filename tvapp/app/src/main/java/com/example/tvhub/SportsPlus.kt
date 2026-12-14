@@ -318,7 +318,7 @@ object EventAi {
 @Composable
 fun LiveEventsRow(live: LiveViewModel, onWatch: (Channel) -> Unit) {
     val chans = remember(live.channels.size) {
-        live.channels.distinctBy { it.key }.filter { EventName.isEventChannel(it) && EventName.event(it.name) != null }.take(200)
+        live.channels.distinctBy { it.key }.filter { EventName.isEventChannel(it) && EventName.title(it.name) != null && !EventName.past(it.name) }.take(200)
     }
     if (chans.isEmpty()) return
     val ordered = chans.map { it to EventEpg.onNow(it) }.sortedBy { (_, on) -> if (on == true) 0 else if (on == null) 1 else 2 }.take(40)
@@ -336,7 +336,7 @@ fun LiveEventsRow(live: LiveViewModel, onWatch: (Channel) -> Unit) {
                         Spacer(Modifier.weight(1f))
                         if (on == true) Text("● " + Ui.tr("LIVE"), color = Color(0xFFFF5252), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     }
-                    Text(game?.title ?: EventAi.cached(parts.event.orEmpty())?.title ?: parts.event.orEmpty(), color = Color.White, fontWeight = FontWeight.Bold,
+                    Text(game?.title ?: EventAi.cached(parts.event.orEmpty())?.title ?: EventName.title(ch.name) ?: parts.event.orEmpty(), color = Color.White, fontWeight = FontWeight.Bold,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
                     Text(parts.slot + EventName.quality(ch.name).joinToString("") { " · $it" }, color = Color(0xFFB0BEC5),
                         style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -353,9 +353,12 @@ fun LiveEventsRow(live: LiveViewModel, onWatch: (Channel) -> Unit) {
 object Combat {
     private val words = Regex("(?i)\\b(WWE|AEW|NXT|UFC|PFL|Bellator|ONE Championship|boxing|WrestleMania|Royal Rumble|SummerSlam|Survivor Series|" +
         "All In|Dynamite|Collision|Rampage|SmackDown|Monday Night Raw|WWE Raw|Raw|Fight Night|Dana White|Top Rank|DAZN Boxing|PBC)\\b")
-    fun matches(text: String?): Boolean = text != null && words.containsMatchIn(text) &&
-        // "Raw" alone only next to wrestling words, so "Raw Travel" isn't wrestling.
-        (!Regex("(?i)^raw$").matches(words.find(text)!!.value) || Regex("(?i)wwe|monday night|wrestl").containsMatchIn(text))
+    // Show names that are also ordinary words ("Red Bull Rampage", "All In" poker) count only next to fight words.
+    private val ambiguous = Regex("(?i)^(raw|all in|dynamite|collision|rampage)$")
+    private val context = Regex("(?i)wwe|aew|monday night|wrestl|glory|kickbox|fight|boxing|ufc|ppv")
+    fun matches(text: String?): Boolean = text != null && words.findAll(text).any { m ->
+        !ambiguous.matches(m.value) || context.containsMatchIn(text.replace(m.value, " "))
+    }
 
     data class Art(val poster: String?, val backdrop: String?, val overview: String)
     private val mem = java.util.concurrent.ConcurrentHashMap<String, Art>()

@@ -1,6 +1,8 @@
 package com.example.tvhub
 
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.app.Application
 import android.content.Context
 import android.widget.Toast
@@ -215,7 +217,9 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Sports", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Sports", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            Spacer(Modifier.width(12.dp))
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             // Spoiler-free: scores hidden here, on Home and in alerts.
             PillChip(if (SportsCenter.spoilerFree) "🙈  Scores hidden" else "👁  Scores shown", SportsCenter.spoilerFree) {
                 Opt.set(SportsCenter.SPOILER_FREE, !SportsCenter.spoilerFree)
@@ -225,6 +229,7 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
             Spacer(Modifier.width(8.dp))
             Text("⟳", style = MaterialTheme.typography.titleLarge, modifier = Modifier.focusRing(CircleShape).clip(CircleShape)
                 .clickable { vm.load(true) }.padding(8.dp))
+            }
         }
         // Sports
         // Dynamic menu: Live now first, then sports with live games, then ones playing today.
@@ -313,8 +318,10 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                     }
                 }
             }
-            if (vm.dayOffset == 0) item(key = "liveevents") { LiveEventsRow(live, onWatch) }
-            if (vm.dayOffset == 0) item(key = "combat") { CombatRow(live, onWatch) }
+            // Event, PPV and fight rows belong to All sports (and Fighting), not to American Football etc.
+            val showEvents = vm.dayOffset == 0 && !vm.liveMode && (vm.allMode || vm.sport.name == "Fighting")
+            if (showEvents && vm.allMode) item(key = "liveevents") { LiveEventsRow(live, onWatch) }
+            if (showEvents) item(key = "combat") { CombatRow(live, onWatch) }
             if (vm.dayOffset == 0) {
                 // Live games ESPN's scoreboard doesn't already show.
                 val espnTeams = vm.overview.values.flatten().flatMap { it.second }.filter { it.live }
