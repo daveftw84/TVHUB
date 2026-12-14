@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**4.99.** Your shows on Live TV get artwork: "On Live TV Tonight" and "Your Shows on Live TV" cards show the show's picture (from the guide, TMDB or Fanart.tv) with the channel's logo, or its name when it has no logo, a LIVE tag and a progress bar. Channels without a logo show what's on now instead of plain text. On phones, the Live TV list now starts with those two rows plus Last Watched and Top 10 Watched Channels, and the TV Shows page has the two show rows.
+
 **4.98.** Sports: picking a sport (American Football, say) no longer shows the Live Events & PPV and Combat rows; those stay in All sports (combat also under Fighting). Event cards show a clean title ("SORO V LIDDARD" instead of "11:15AM SORO V LIDDARD (DEC 12)") and events from past days are hidden. Times like 11:15AM no longer split a name, dates like "DEC 12" are read, and "Red Bull Rampage" or a comedy special with "Figuring" in its name is no longer counted as combat sports. The Sports title no longer gets squeezed by the buttons beside it.
 
 **4.97.** When you're signed in to Trakt, Continue Watching comes from Trakt only (your Plex history is synced to it); Plex's On Deck is used without Trakt or when Trakt has nothing. Movies and TV Shows no longer have a Recently Added row (it took space and repeated other rows); new titles still carry a "Recently Added" or "New Season" label.

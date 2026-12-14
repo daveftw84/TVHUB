@@ -154,6 +154,20 @@ fun MobileLiveScreen(vm: LiveViewModel, onOpenPlayer: () -> Unit) {
         val state = rememberLazyListState()
         LazyColumn(state = state, contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Your shows on now and tonight, and the channels you watch, above the list (they scroll away).
+            if (!vm.recentOnly) item(key = "foryou") {
+                val plex: PlexViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+                val heading: @Composable (String, String) -> Unit = { t, n ->
+                    Row(Modifier.padding(start = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+                        Text(t, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        if (n.isNotEmpty()) Text("  $n", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    LiveShowRows(vm, plex.traktFollowed, heading)
+                    LiveChannelRows(vm, heading)
+                }
+            }
             if (shown.isEmpty()) item {
                 Text(vm.error ?: "No channels here.", modifier = Modifier.padding(16.dp))
             }

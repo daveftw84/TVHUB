@@ -601,7 +601,7 @@ fun HomeScreen(
         }
         if (show(HomeCategory.UP_NEXT) && tonight.isNotEmpty()) item {
             HubRow("On Live TV Tonight", "your Trakt shows and watchlist") {
-                items(tonight) { (ch, p) -> TonightCard(live, ch, p, onWatch = { onWatchChannel(ch) }, onReplay = { onCatchup(ch, p) }) }
+                items(tonight) { (ch, p) -> LiveShowCard(live, ch, p, onWatch = { onWatchChannel(ch) }, onReplay = { onCatchup(ch, p) }) }
             }
         }
         if (vod && show(HomeCategory.UP_NEXT) && plex.hubCalendar.isNotEmpty()) item {
@@ -616,11 +616,7 @@ fun HomeScreen(
             val onNow = minuteTick.let { live.yourShowsOnNow() }
             if (onNow.isNotEmpty()) item {
                 HubRow("Your Shows on Live TV", "on now and starting soon", onNow.size) {
-                    items(onNow) { (ch, p) ->
-                        val now = System.currentTimeMillis()
-                        val whenText = if (p.start <= now) "On now" else "In ${((p.start - now) / 60_000).coerceAtLeast(1)} min"
-                        ChannelCard(ch, "${p.title} · $whenText", tv) { onWatchChannel(ch) }
-                    }
+                    items(onNow) { (ch, p) -> LiveShowCard(live, ch, p, onWatch = { onWatchChannel(ch) }, onReplay = { onCatchup(ch, p) }) }
                 }
             }
         }
@@ -1356,6 +1352,8 @@ private fun GameNowCard(ch: Channel, g: Espn.Match, tv: Boolean, onClick: () -> 
 private fun ChannelCard(ch: Channel, now: String?, tv: Boolean, art: String? = null, onClick: () -> Unit) {
     val w = if (tv) 200.dp else 160.dp
     var logoFailed by remember(ch.logo) { mutableStateOf(false) }
+    // No logo (or it won't load): the picture of what's on now, with the channel's name on it.
+    val showArt = if (art == null && (ch.logo == null || logoFailed) && now != null) rememberShowArt(now) else null
     Column(Modifier.width(w)) {
         Box(
             Modifier
@@ -1377,6 +1375,11 @@ private fun ChannelCard(ch: Channel, now: String?, tv: Boolean, art: String? = n
                         modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(40.dp, 28.dp)
                             .clip(RoundedCornerShape(4.dp)).background(Color(0xAA000000)).padding(2.dp))
                 }
+            } else if (showArt != null) {
+                AsyncImage(model = showArt, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
+                Text(ch.name, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp))
             } else if (ch.logo != null && !logoFailed) {
                 // A logo that doesn't load leaves the channel's name showing instead of a blank card.
                 AsyncImage(model = ch.logo, contentDescription = ch.name, contentScale = ContentScale.Fit,
@@ -1640,3 +1643,135 @@ const val HOME_ALL = "home_all_rows"
 /** The rows the landing page keeps. */
 val LANDING = setOf(HomeCategory.CONTINUE_MOVIES, HomeCategory.CONTINUE_SHOWS, HomeCategory.NEW_EPISODES, HomeCategory.MY_LIST,
     HomeCategory.LAST_CHANNELS, HomeCategory.SPORTS_NOW, HomeCategory.GAMES)
+
+
+/** Starts a channel or a catch-up from any section (set by the app). */
+object LiveNav {
+    var watch: ((Channel) -> Unit)? = null
+    var catchup: ((Channel, Programme) -> Unit)? = null
+}
+
+/** A wide picture for a TV show title from the guide (TMDB backdrop, else poster); null while looking or when none. */
+@Composable
+fun rememberShowArt(title: String): String? {
+    val clean = title.substringAfter("24/7:").trim()
+    return produceState<String?>(null, clean) {
+        if (clean.length < 2) return@produceState
+        val p = Programme("", clean, "", 0L, 0L)
+        val info = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { GuideMeta.cachedInfo(p) ?: GuideMeta.lookup(p) }.getOrNull()
+        }
+        value = info?.backdrop ?: info?.poster
+    }.value
+}
+
+/**
+ * A show on Live TV: its artwork with the channel's logo (or name) on it, the title, when it's on,
+ * and Watch / Replay / Remind me. Used on Home, Live TV and TV Shows.
+ */
+@Composable
+fun LiveShowCard(live: LiveViewModel, ch: Channel, p: Programme, onWatch: () -> Unit, onReplay: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val tv = rememberIsTv()
+    val w = if (tv) 260.dp else 220.dp
+    val t = remember { System.currentTimeMillis() }
+    val fmt = remember { java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()) }
+    val onNow = p.start <= t && p.end > t
+    val past = p.end <= t
+    var reminded by remember { mutableStateOf(false) }
+    val art = p.icon ?: rememberShowArt(p.title)
+    var logoFailed by remember(ch.logo) { mutableStateOf(false) }
+    Column(Modifier.width(w)) {
+        Box(Modifier.width(w).height(w * 9 / 16).focusRing(CardShape, 1.06f).clip(CardShape)
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2B2D42), Color(0xFF1B1B1F))))
+            .clickable {
+                when {
+                    onNow -> onWatch()
+                    past -> onReplay()
+                    else -> { Reminders.set(ctx, "air-" + ch.key + "-" + p.start, p.title, "Starting now on " + live.nameOf(ch), p.start); reminded = true }
+                }
+            }) {
+            if (art != null) AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else Text(p.title, color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.Center).padding(12.dp))
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent, Color(0xCC000000)))))
+            // The channel: its logo, else its name.
+            Box(Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xAA000000)).padding(horizontal = 6.dp, vertical = 3.dp)) {
+                if (ch.logo != null && !logoFailed) AsyncImage(model = ch.logo, contentDescription = ch.name, contentScale = ContentScale.Fit,
+                    onError = { logoFailed = true }, modifier = Modifier.size(44.dp, 26.dp))
+                else Text(live.nameOf(ch), color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = w * 0.6f))
+            }
+            Text(when { onNow -> "● " + Ui.tr("LIVE"); past -> "↺"; reminded -> "✓"; else -> "⏰" }, color = if (onNow) Color(0xFFFF5252) else Color.White,
+                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xAA000000)).padding(horizontal = 6.dp, vertical = 3.dp))
+            if (onNow && p.end > p.start) {
+                val f = ((t - p.start).toFloat() / (p.end - p.start)).coerceIn(0f, 1f)
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x55FFFFFF)))
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(f).height(3.dp).background(Color(0xFFE50914)))
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(p.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+        Text(when {
+            onNow -> Ui.tr("Live now · until {0}").replace("{0}", fmt.format(p.end))
+            past -> Ui.tr("Aired at {0}").replace("{0}", fmt.format(p.start))
+            else -> fmt.format(p.start)
+        } + (p.takeIf { it.season > 0 }?.let { "  ·  S${it.season} E${it.episode}" } ?: ""),
+            style = MaterialTheme.typography.labelSmall, color = if (onNow) Color(0xFFFF6B6B) else Color(0xFFAAAAAA), maxLines = 1)
+    }
+}
+
+/** Your shows on Live TV: tonight (Trakt shows and watchlist) and on now / starting soon. For Live TV and TV Shows. */
+@Composable
+fun LiveShowRows(live: LiveViewModel, followed: List<String>, title: @Composable (String, String) -> Unit) {
+    if (Profiles.kids) return
+    val tick by produceState(0L) { while (true) { value = System.currentTimeMillis() / 60_000; kotlinx.coroutines.delay(60_000) } }
+    val tonight by produceState(emptyList<Pair<Channel, Programme>>(), followed, live.guideUpdatedAt, tick / 10) {
+        value = if (followed.isEmpty()) emptyList()
+            else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { live.onTonight(followed) }.getOrDefault(emptyList()) }
+    }
+    val onNow = remember(tick, live.guideUpdatedAt) { runCatching { live.yourShowsOnNow() }.getOrDefault(emptyList()) }
+    val pad = if (rememberIsTv()) 10.dp else 12.dp
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        if (tonight.isNotEmpty()) Column {
+            title(Ui.tr("On Live TV Tonight"), Ui.tr("your Trakt shows and watchlist"))
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(pad)) {
+                items(tonight, key = { "tn:" + it.first.key + it.second.start }) { (ch, p) ->
+                    LiveShowCard(live, ch, p, onWatch = { LiveNav.watch?.invoke(ch) }, onReplay = { LiveNav.catchup?.invoke(ch, p) })
+                }
+            }
+        }
+        val more = onNow.filter { o -> tonight.none { it.first.key == o.first.key && it.second.start == o.second.start } }
+        if (more.isNotEmpty()) Column {
+            title(Ui.tr("Your Shows on Live TV"), Ui.tr("on now and starting soon"))
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(pad)) {
+                items(more, key = { "yo:" + it.first.key + it.second.start }) { (ch, p) ->
+                    LiveShowCard(live, ch, p, onWatch = { LiveNav.watch?.invoke(ch) }, onReplay = { LiveNav.catchup?.invoke(ch, p) })
+                }
+            }
+        }
+    }
+}
+
+/** Last watched and most watched channels, with logos (or what's on now), for the Live TV list. */
+@Composable
+fun LiveChannelRows(live: LiveViewModel, title: @Composable (String, String) -> Unit) {
+    val tv = rememberIsTv()
+    val recent = live.recentChannels.distinctBy { it.key }.filter { EventEpg.onNow(it) != false }.take(20)
+    val top = live.topWatched.distinctBy { it.first.key }
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        if (recent.isNotEmpty()) Column {
+            title(Ui.tr("Last Watched Channels"), "")
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(recent, key = { "lw:" + it.key }) { ch -> ChannelCard(ch, live.nowNext(ch).first?.title, tv) { LiveNav.watch?.invoke(ch) } }
+            }
+        }
+        if (top.isNotEmpty()) Column {
+            title(Ui.tr("Top 10 Watched Channels"), "")
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(top, key = { "tw:" + it.first.key }) { (ch, _) -> ChannelCard(ch, live.nowNext(ch).first?.title, tv) { LiveNav.watch?.invoke(ch) } }
+            }
+        }
+    }
+}

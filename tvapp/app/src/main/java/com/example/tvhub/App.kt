@@ -379,6 +379,9 @@ private fun AppContent() {
                 }
             }
 
+            // TV Shows and the Live TV list start channels and catch-up through these.
+            LiveNav.watch = { ch -> vm.play(ch); phonePlayer = true; tab = Tab.LIVE }
+            LiveNav.catchup = { ch, p -> if (vm.playCatchup(ch, p)) { phonePlayer = true; tab = Tab.LIVE } }
             // Setup covers everything: nothing behind it can take the remote's focus.
             val setupShown = !Profiles.kids && (SetupUi.wizard || SetupUi.page)
             val body: @Composable (Modifier) -> Unit = { m ->

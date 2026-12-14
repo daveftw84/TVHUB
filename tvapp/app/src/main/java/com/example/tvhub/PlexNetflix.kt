@@ -207,6 +207,16 @@ fun NetflixHome(vm: PlexViewModel) {
                 NfRow(row.name) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } }
             }
         }
+        // Your shows on Live TV (tonight, on now and starting soon), with their artwork.
+        if (sec == "show") item(key = "liveshows") {
+            val live: LiveViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+            LiveShowRows(live, vm.traktFollowed) { t, n ->
+                Row(Modifier.padding(start = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+                    Text(t, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    if (n.isNotEmpty()) Text("  $n", style = MaterialTheme.typography.labelSmall, color = Color(0xFFAAAAAA))
+                }
+            }
+        }
         if (sec != "movie" && vm.hubNewEpisodes.isNotEmpty()) item {
             NfRow("New Episodes", "of shows you watch") {
                 items(vm.hubNewEpisodes) { t -> NfPoster(t, cardW, badge = if (t.resume) "NEW EPISODE" else null) { openTitle(t) } }

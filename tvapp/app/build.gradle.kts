@@ -25,8 +25,8 @@ android {
         applicationId = "com.example.tvhub"
         minSdk = 23
         targetSdk = 34
-        versionCode = 192
-        versionName = "4.98"
+        versionCode = 193
+        versionName = "4.99"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
