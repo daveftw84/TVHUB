@@ -102,6 +102,7 @@ fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _
                     Row(Modifier.horizontalScroll(scroll).fillMaxHeight()) {
                         var cursor = windowStart
                         for (p in programmes) {
+                            if (p.start >= windowEnd) break   // sorted by start: the rest is past the grid (a week of guide per row)
                             val s = maxOf(p.start, cursor)
                             val e = minOf(p.end, windowEnd)
                             if (e <= s) continue

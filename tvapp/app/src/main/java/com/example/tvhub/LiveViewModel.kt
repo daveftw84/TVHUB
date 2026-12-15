@@ -75,6 +75,9 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 override fun onPlaybackStateChanged(state: Int) { onState(state) }
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                     val cur = current
+                    // Watching from the archive: the backups, http retry, free stand-in and reconnect below are all for the
+                    // live stream, and quietly switching to live while it still says "from the archive" was confusing.
+                    if (catchupOf != null) { playError = describe(error); return }
                     // Fell behind the live window (the provider moved its edge): back to live quietly, up to 3 times a minute.
                     if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && catchupOf == null) {
                         val now = System.currentTimeMillis()
@@ -471,6 +474,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private var refreshPlaylistJob: Job? = null
     private var hourlyJob: Job? = null
     private var eventSyncJob: Job? = null
+    @Volatile private var evCache: Pair<List<Channel>, List<Channel>>? = null
     private val eventGroupWords = Regex("(?i)event|ppv|pay.?per.?view|sunday ticket|game ?pass|espn\\+|peacock|dazn|flo ?sports|fanatiz|league pass|center ice|mlb\\.tv|ncaa|ufc|boxing|fight")
 
     /** Event categories: named like one, or where many channels carry an event in their name. */
@@ -496,11 +500,15 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 // Providers rename an event channel a few minutes after its event ends: ask again 3, 6 and 12 minutes
                 // after each end (and every 5 minutes anyway).
                 val now = System.currentTimeMillis()
+                val list = allChannels
                 val ends = withContext(Dispatchers.Default) {
                     runCatching {
-                        val groups = eventGroups()
-                        allChannels.filter { (it.origGroup ?: it.group) in groups && EventName.event(it.name) != null }
-                            .mapNotNull { EventEpg.endFor(it) }.distinct()
+                        // The event channels only change when the lineup does: worked out once per lineup, not every loop.
+                        val evs = evCache?.takeIf { it.first === list }?.second ?: run {
+                            val groups = eventGroups(list)
+                            list.filter { (it.origGroup ?: it.group) in groups && EventName.event(it.name) != null }.also { evCache = list to it }
+                        }
+                        evs.mapNotNull { EventEpg.endFor(it) }.distinct()
                     }.getOrDefault(emptyList())
                 }
                 val due = ends.flatMap { e -> listOf(3, 6, 12).map { e + it * 60_000L } }.filter { it > now && it !in done }.minOrNull()
@@ -1249,7 +1257,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         Corners.channelChoices = (recentChannels + favoriteChannels + channels.take(400)).distinctBy { it.key }.take(400)
     }
 
-    override fun onCleared() { player.release() }
+    override fun onCleared() { EventEpg.onGames = null; player.release() }
 
     // ------------------------------------------------------------ Learning what you watch
 
