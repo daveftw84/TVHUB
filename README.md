@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.35.** Player fixes: the player's options no longer lose focus when the controls hide; turning the rotation lock on no longer keeps the next screens locked after you leave the player; "ends at" now allows for playback speed; and the sleep timer label counts down instead of standing still.
+
 **5.34.** AI picks explain themselves: each title in an AI row (and in Ask answers) gets its own one-line reason, shown under the big picture when you rest on it and as "Why it fits you" on its title page. Kids Home gets "❤ Pick favorites" (tap 3 or more of the shows and movies the child is allowed to watch; saved for that child on this device only, never sent to Trakt) and ✨ AI rows made just for that child from their favorites, what they watch on this device and the grown-up's Kid Rules, picked only from titles on Plex that their age rating and the kids' checks allow.
 
 **5.33.** Deeper taste signals for AI picks: shows binged (2+ episodes within a day), movies rewatched, shows tried for 1-2 episodes and never returned to, and which lengths you finish (short episodes, hour-long episodes, films). The AI is asked to find the hooks, tone and pacing your favorites share and name rows after that, and to stay away from what you dropped. Binged shows go into your Trakt Collection and your Watchlist. Kids profiles never send anything to Trakt.

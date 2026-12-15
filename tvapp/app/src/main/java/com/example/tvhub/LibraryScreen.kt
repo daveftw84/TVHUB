@@ -1621,6 +1621,8 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
             vm.report(media, "stopped", player.currentPosition, duration())
             Party.unbind(player)
             if (SceneContext.plexPlayer === player) SceneContext.plexPlayer = null
+            // "Lock rotation" only lasts while this video plays (it used to stay locked for the rest of the app).
+            if (rotationLocked) (context as? android.app.Activity)?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             player.release()
         }
     }
@@ -1713,7 +1715,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                     setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
                         controlsShown = v == android.view.View.VISIBLE
                         // When the controls hide, the remote goes back to the video, so the next press shows them again.
-                        if (!controlsShown) requestFocus()
+                        if (!controlsShown && !showTools) requestFocus()   // not while the options are open (the remote was being pulled off them)
                     })
                     playerViewRef = this
                     // Like Plex: the extra options live in the control bar with the other buttons, not floating on top.
@@ -1807,6 +1809,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                     speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]
                     player.setPlaybackSpeed(speed)
                 }
+                val sleepTick = tick; if (sleepTick < 0) return@Row
                 val sleepLabel = if (sleepAt == 0L) "Sleep: off" else "Sleep: ${((sleepAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(0)} min"
                 Chip(sleepLabel, false) {
                     sleepAt = when {
@@ -1857,7 +1860,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
             if (!locked && (controlsShown || showTools)) {
                 // The time now and when this ends.
                 val clockTick = tick; if (clockTick < 0) return@Row
-                val left = (duration() - player.currentPosition).coerceAtLeast(0)
+                val left = ((duration() - player.currentPosition).coerceAtLeast(0) / speed.coerceAtLeast(0.25f)).toLong()   // at 1.5x it ends sooner
                 val fmt = remember { java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()) }
                 Text(Ui.tr("Ends at {0}", fmt.format(java.util.Date(System.currentTimeMillis() + left))),
                     color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 6.dp))
