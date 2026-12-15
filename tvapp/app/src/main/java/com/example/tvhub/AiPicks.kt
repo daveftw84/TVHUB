@@ -89,7 +89,9 @@ object AiPicks {
                 "your late nights\"), with a one-sentence honest reason. Lean into the genres they finish and away from what they drop; fit " +
                 "the time of day and season; give a row to titles trending online that suit their taste when there are some; mix favourites " +
                 "with discoveries; prefer unwatched titles; never repeat a title across rows; steer clear of titles like the ones they rated " +
-                "low or dropped. No hype, urgency or guilt in the wording. " +
+                "low, dropped or never came back to. Look past genre labels: find the hooks, tone and pacing their obsessions (binged, " +
+                "rewatched, rated highly) share, and name rows after that (\"Escalating bad decisions\", \"Tight single-location mysteries\", " +
+                "\"Dry workplace humor\"); match the lengths they finish. No hype, urgency or guilt in the wording. " +
                 "Write titles and reasons in the viewer's language.",
         "VIEWER\n$profile", candidates)
 

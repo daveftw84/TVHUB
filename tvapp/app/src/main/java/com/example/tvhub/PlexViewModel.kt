@@ -3744,7 +3744,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val inCollection = runCatching { TraktApi.collection(key, token, "shows").any { (imdb != null && it.id.imdb == imdb) || (tmdb != null && it.id.tmdb == tmdb) } }.getOrDefault(false)
         val hidden = runCatching { TraktApi.isHidden(key, token, id) }.getOrDefault(false)
         if (inCollection || hidden) return
-        runCatching { TraktApi.setCollection(key, token, id, true) }.onSuccess {
+        runCatching {
+            TraktApi.setCollection(key, token, id, true)   // stays tracked for future seasons
+            runCatching { TraktApi.setWatchlist(key, token, id, true) }   // Trakt may take it off again after the next episode
+        }.onSuccess {
             TraktApi.forgetTracked()
             withContext(Dispatchers.Main) { Alerts.post("✓", Ui.tr("Auto-added {0} to your tracked shows").replace("{0}", showItem.title), Ui.tr("You've been watching it a lot."), seconds = 6) }
         }

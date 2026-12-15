@@ -73,10 +73,24 @@ object Habits {
         topGenres(dropped).takeIf { it.isNotEmpty() }?.let { out.appendLine("Genres they often stop early: $it") }
         if (finished.isNotEmpty()) out.appendLine("Recently finished: " + finished.takeLast(12).reversed().map { it.show.ifEmpty { it.title } }.distinct().joinToString("; "))
         if (dropped.isNotEmpty()) out.appendLine("Started but dropped: " + dropped.takeLast(8).reversed().map { it.show.ifEmpty { it.title } }.distinct().joinToString("; "))
-        // Binges: 3+ episodes of one show in a day.
-        val binges = all.filter { it.kind == "episode" && it.show.isNotEmpty() }
-            .groupBy { it.show to it.at / 86_400_000L }.filter { it.value.size >= 3 }.keys.map { it.first }.distinct()
-        if (binges.isNotEmpty()) out.appendLine("Binged: " + binges.take(8).joinToString("; "))
+        // Obsessions: binged (2+ episodes within 24 hours) or rewatched (finished twice or more).
+        val epPlays = all.filter { it.kind == "episode" && it.show.isNotEmpty() }
+        val binges = epPlays.groupBy { it.show }.filter { (_, l) ->
+            val t = l.map { it.at }.sorted(); t.indices.any { i -> i > 0 && t[i] - t[i - 1] < 86_400_000L }
+        }.keys.toList()
+        if (binges.isNotEmpty()) out.appendLine("Binged (2+ episodes within a day): " + binges.take(8).joinToString("; "))
+        val rewatched = finished.filter { it.kind == "movie" }.groupingBy { it.title }.eachCount().filter { it.value >= 2 }.keys
+        if (rewatched.isNotEmpty()) out.appendLine("Rewatched: " + rewatched.take(8).joinToString("; "))
+        // Did-not-finish: shows tried for 1-2 episodes, not watched for two weeks since.
+        val now = System.currentTimeMillis()
+        val abandoned = epPlays.groupBy { it.show }.filter { (_, l) -> l.size <= 2 && now - l.maxOf { it.at } > 14L * 86_400_000L }.keys
+        if (abandoned.isNotEmpty()) out.appendLine("Tried 1-2 episodes and never came back: " + abandoned.take(8).joinToString("; "))
+        // Pacing: what lengths they finish (length from minutes watched and how far they got).
+        fun len(p: Play) = if (p.pct > 0) p.minutes * 100 / p.pct else p.minutes
+        val shortEps = finished.count { it.kind == "episode" && len(it) < 35 }
+        val longEps = finished.count { it.kind == "episode" && len(it) >= 35 }
+        val films = finished.count { it.kind == "movie" }
+        if (shortEps + longEps + films >= 5) out.appendLine("Finishes: $shortEps short episodes (under 35 min), $longEps hour-long episodes, $films films")
         val movies = vod.count { it.kind == "movie" }
         val eps = vod.count { it.kind == "episode" }
         if (movies + eps >= 5) out.appendLine("Mix: $movies movies, $eps episodes")

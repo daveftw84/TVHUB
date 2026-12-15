@@ -60,6 +60,7 @@ object TraktWatch {
 
     /** start, pause or stop at [percent]. Blocking; failures are ignored. */
     fun scrobble(ctx: Context, body: JSONObject, action: String, percent: Double) {
+        if (Profiles.kids) return
         val client = TraktAccount.clientId(ctx).ifEmpty { return }
         val token = TraktAccount.token(ctx) ?: return
         runCatching { TraktApi.scrobble(client, token, action, body, percent) }

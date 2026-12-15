@@ -199,7 +199,7 @@ object TraktAccount {
      * changes. [media] is the Trakt body ({"movie": {"ids": ...}} or {"episode": {"ids": ...}}).
      */
     fun scrobble(ctx: Context, key: String, state: String, progressPct: Double, media: JSONObject) {
-        if (!scrobbleOn) return
+        if (!scrobbleOn || Profiles.kids) return   // kids' watching never goes into a grown-up's Trakt
         val action = when (state) {
             "playing" -> "start"
             "paused" -> "pause"

@@ -150,7 +150,7 @@ object MdbList {
 
     fun ratings(imdb: String): List<PlexRating> {
         if (key.isEmpty()) return emptyList()
-        // Scores barely move: a day on the device.
+        // Scores barely move: a week on the device.
         val o = JSONObject(MetaDb.cached("mdb:rate:$imdb", 7 * 86_400_000L) {
             val c = URL("https://mdblist.com/api/?apikey=${URLEncoder.encode(key, "UTF-8")}&i=$imdb").openConnection() as HttpURLConnection
             c.connectTimeout = 10_000
