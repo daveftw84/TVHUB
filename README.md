@@ -390,7 +390,7 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
-**5.26.** In the Plex player, the clock ("6:11 PM · ends 7:57 PM") and the ⋯ button go away with the rest of the controls. They used to stay on top of the movie when a video started, or if the player's controls hid without telling the app.
+**5.26.** The Plex player looks like Plex's own. When the controls appear, a dark bar across the top shows the title (and the season, episode and episode name for TV) on the left, and "Ends at 7:57 PM" and the ⋯ menu on the right. It all hides with the controls. Before, a clock and ⋯ button could stay on top of the movie when a video started.
 
 **5.25.** Continue Watching shows each movie or show once. A title you have in more than one library or on more than one server (4K and HD copies, say), or that Trakt has paused more than once, used to fill the row with the same card; now only the most recent one stays.
 

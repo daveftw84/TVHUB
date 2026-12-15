@@ -1588,15 +1588,7 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
     var controlsShown by remember { mutableStateOf(false) }   // set by the player's own controls (shown or hidden)
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); tick++ } }
-    // The clock and ⋯ follow the player's controls; if they ever miss the "hidden" signal, they catch up within a second.
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1_000)
-            val v = playerViewRef ?: continue
-            val shown = v.isControllerFullyVisible
-            if (controlsShown && !shown && !showTools) { controlsShown = false; v.requestFocus() }
-        }
-    }
+
     LaunchedEffect(togetherOn) { if (togetherOn) Together.keepInSync(player) }
 
     DisposableEffect(Unit) {
@@ -1770,9 +1762,23 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                 onBrowse = { post = null; postDone = true; vm.back() },
                 stinger = hasStinger)
         }
+        // Like Plex's player: with the controls, a dark bar across the top with the title on the left and
+        // "Ends at" and ⋯ on the right. It comes and goes with the controls.
+        if (!Pip.active && post == null && !locked && (controlsShown || showTools)) {
+            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(120.dp)
+                .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent))))
+            Column(Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 18.dp).fillMaxWidth(0.6f)) {
+                Text(media.showTitle?.takeIf { media.type == "episode" } ?: media.displayTitle, color = Color.White,
+                    fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val sub = if (media.type == "episode") listOfNotNull("S${media.season} · E${media.index}", media.title.takeIf { it.isNotBlank() }).joinToString(" · ")
+                    else listOfNotNull(media.year.takeIf { it > 0 }?.toString(), media.contentRating).joinToString(" · ")
+                if (sub.isNotBlank()) Text(sub, color = Color(0xCCFFFFFF), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         // Player tools: speed, sleep timer, next episode, picture-in-picture.
         if (!Pip.active && post == null) Row(
-            Modifier.align(Alignment.TopEnd).padding(12.dp),
+            Modifier.align(Alignment.TopEnd).padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (showTools) {
@@ -1833,9 +1839,8 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                 val clockTick = tick; if (clockTick < 0) return@Row
                 val left = (duration() - player.currentPosition).coerceAtLeast(0)
                 val fmt = remember { java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()) }
-                Text("${fmt.format(java.util.Date())} · ends ${fmt.format(java.util.Date(System.currentTimeMillis() + left))}",
-                    color = Color.White, style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x88000000)).padding(horizontal = 10.dp, vertical = 6.dp))
+                Text(Ui.tr("Ends at {0}", fmt.format(java.util.Date(System.currentTimeMillis() + left))),
+                    color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 6.dp))
                 Chip(if (showTools) "Close" else "⋯", showTools) {
                     showTools = !showTools
                     // Closing the tools hands the remote back to the video, and the controls time out as usual.
