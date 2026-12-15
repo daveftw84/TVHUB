@@ -638,8 +638,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (MdbList.key.isNotEmpty()) {
-                val tops = io { MdbList.topLists() }.getOrNull().orEmpty()
-                val pick = (tops.filter { Regex("(?i)trending|top rated|popular|best of|this week").containsMatchIn(it.name) } + tops).distinctBy { it.id }.take(2)
+                // A different few each day, picked from many lists, not always the same top two.
+                val pick = io { MdbList.variety(section == "show", mdbWords(section == "show")) }.getOrNull().orEmpty().take(4)
                 for (l in pick) {
                     val list = io { MdbList.items(l.id).map { e -> TraktApi.Title(e.id, e.year, e.overview, e.poster) } }.getOrNull().orEmpty()
                     cards(list, max = 40).takeIf { it.size >= 4 }?.let {
@@ -651,6 +651,19 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     private var cmCount by mutableStateOf(0)
+
+    /** Words to find MDBList lists by: your picks' and history's genres first, then general ones. */
+    private fun mdbWords(show: Boolean): List<String> {
+        val tmdbGenre = mapOf(28 to "action", 12 to "adventure", 16 to "animation", 35 to "comedy", 80 to "crime", 99 to "documentary",
+            18 to "drama", 10751 to "family", 14 to "fantasy", 36 to "history", 27 to "horror", 10402 to "music", 9648 to "mystery",
+            10749 to "romance", 878 to "sci-fi", 53 to "thriller", 10752 to "war", 37 to "western", 10759 to "action", 10765 to "sci-fi")
+        val mine = (Taste.seeds().filter { it.show == show }.flatMap { it.genres.mapNotNull(tmdbGenre::get) } +
+            (hubContinue + hubMyList).flatMap { it.item?.genres.orEmpty() })
+            .groupingBy { it.lowercase() }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(4)
+        val general = if (show) listOf("best tv", "binge", "sitcom", "crime series", "miniseries", "sci-fi series", "trending shows", "anime")
+            else listOf("best movies", "hidden gems", "cult classics", "underrated", "feel good", "heist", "time travel", "trending movies", "award winners")
+        return (mine + general).distinct()
+    }
 
     /**
      * Each step that builds the Movies and TV Shows rows, and whether it's working right now (Settings › AI):
@@ -1131,7 +1144,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             add(Ui.tr("Best of the {0}s", "$d"), "TMDB") { tmdbList(discover("$f.gte=$d-01-01&$f.lte=${d + 9}-12-31&sort_by=vote_count.desc"), show) }
         }
         // MDBList's top public lists.
-        runCatching { MdbList.topLists() }.getOrNull().orEmpty().take(12).forEach { l ->
+        runCatching { MdbList.variety(show, mdbWords(show)) }.getOrNull().orEmpty().drop(4).take(24).forEach { l ->
             add(l.name, "MDBList") {
                 MdbList.items(l.id).filter { it.id.isShow == show }.map { e ->
                     TraktApi.Title(e.id, e.year, e.overview, e.poster ?: TmdbPosters.url(show, e.id.tmdb, e.id.imdb, 342, null))

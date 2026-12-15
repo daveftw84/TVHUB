@@ -93,7 +93,8 @@ object MdbList {
     private fun lists(json: String): List<TraktApi.UserList> {
         val a = try { org.json.JSONArray(json) } catch (_: Exception) { JSONObject(json).optJSONArray("lists") ?: org.json.JSONArray() }
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map {
-            TraktApi.UserList(it.optString("id"), it.optString("name"), it.optInt("items"), "mdblist")
+            TraktApi.UserList(it.optString("id"), it.optString("name"), it.optInt("items"), "mdblist",
+                it.optString("mediatype").takeIf { m -> m.isNotEmpty() && m != "null" })
         }.filter { it.id.isNotEmpty() && it.id != "null" }
     }
 
@@ -102,6 +103,26 @@ object MdbList {
 
     /** The most liked public MDBList lists. */
     fun topLists(): List<TraktApi.UserList> = if (key.isEmpty()) emptyList() else lists(api("/lists/top"))
+
+    /** Public MDBList lists whose name matches [q] (a genre, a mood, "best of"). Kept for a day. */
+    fun searchLists(q: String): List<TraktApi.UserList> =
+        if (key.isEmpty()) emptyList() else lists(api("/lists/search?query=" + URLEncoder.encode(q, "UTF-8")))
+
+    /**
+     * A wide, changing pick of public lists for one section: the top lists plus lists found by genre and mood
+     * words, only ones made for movies (or shows) with enough titles, mixed differently each day.
+     */
+    fun variety(show: Boolean, words: List<String>): List<TraktApi.UserList> {
+        val day = System.currentTimeMillis() / 86_400_000L
+        val pool = ArrayList<TraktApi.UserList>()
+        runCatching { pool += topLists() }
+        // A few search words a day, not all of them: each search uses the shared key's daily limit.
+        words.shuffled(java.util.Random(day + if (show) 7 else 3)).take(5).forEach { w -> runCatching { pool += searchLists(w) } }
+        val want = if (show) "show" else "movie"
+        return pool.distinctBy { it.id }
+            .filter { it.count >= 10 && (it.kind == null || it.kind.startsWith(want)) }
+            .shuffled(java.util.Random(day * 31 + if (show) 1 else 0))
+    }
 
     /** Movies and shows on a list, as Trakt-style entries (matched to Plex by IMDb / TMDB / TVDB). */
     fun items(listId: String): List<TraktEntry> {
