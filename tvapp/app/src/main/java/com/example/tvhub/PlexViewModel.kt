@@ -3784,7 +3784,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             }
             val list = r.getOrNull()
             if (list == null) {
-                notice = r.exceptionOrNull()?.message?.let { if (it.startsWith("Sign in") || it.startsWith("Add your")) it else "Couldn't load from Trakt: $it" }
+                notice = r.exceptionOrNull()?.message?.let { if (it.startsWith("Sign in") || it.startsWith("Add your") || it.startsWith("Your Trakt") || it.startsWith("Trakt sign-in")) it else "Couldn't load from Trakt: $it" }
             } else {
                 val matches = io { matchAll(list.map { it.id }) }.getOrNull() ?: list.map { null }
                 // Everything is shown; what's on your Plex server is marked and opens there (like Umbrella's library links).

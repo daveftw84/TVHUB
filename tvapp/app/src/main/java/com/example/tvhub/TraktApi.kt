@@ -41,6 +41,19 @@ class TraktPending : Exception("pending")
  * calendar, watchlist, history and scrobbling need you to sign in (device code sign-in, made for TVs).
  */
 object TraktApi {
+    /** Called when Trakt rejects your sign-in (HTTP 401 on a signed-in request). */
+    @Volatile var onUnauthorized: (() -> String?)? = null   // returns a renewed token, or null when you must sign in again
+    class Renewed(val token: String) : IOException("Trakt sign-in renewed. Try again.")
+    private val authed: MutableSet<HttpURLConnection> = java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(java.util.WeakHashMap()))
+
+    private fun failed(c: HttpURLConnection?, code: Int): IOException {
+        if (code == 401 && c != null && authed.remove(c)) {
+            onUnauthorized?.invoke()?.let { return Renewed(it) }
+            return IOException("Your Trakt sign-in has expired. Sign in again in Settings › Trakt.")
+        }
+        return IOException("Trakt returned HTTP $code")
+    }
+
     data class DeviceCode(val deviceCode: String, val userCode: String, val url: String, val interval: Int, val expiresIn: Int)
     data class Tokens(val access: String, val refresh: String, val expiresAtMs: Long)
 
@@ -53,7 +66,7 @@ object TraktApi {
         c.setRequestProperty("trakt-api-version", "2")
         c.setRequestProperty("trakt-api-key", clientId)
         c.setRequestProperty("User-Agent", "TVHub/2.3")
-        if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
+        if (token != null) { c.setRequestProperty("Authorization", "Bearer $token"); authed += c }
         if (body != null) {
             c.doOutput = true
             c.outputStream.use { it.write(body.toString().toByteArray()) }
@@ -62,14 +75,17 @@ object TraktApi {
     }
 
     private fun text(c: HttpURLConnection): String {
-        if (c.responseCode !in 200..299) throw IOException("Trakt returned HTTP ${c.responseCode}")
+        if (c.responseCode !in 200..299) throw failed(c, c.responseCode)
         return c.inputStream.bufferedReader().use { it.readText() }
     }
 
     // Public lists come from the device database for 6 hours; your own lists are always fresh, with the last copy kept for outages.
     private fun get(clientId: String, path: String, token: String? = null): String =
         if (token == null) MetaDb.cached("trakt:$path", 6 * 3_600_000L) { text(call(clientId, path, token = null)) }
-        else MetaDb.fallback("trakt:me:${token.hashCode()}:$path") { text(call(clientId, path, token = token)) }
+        else MetaDb.fallback("trakt:me:${token.hashCode()}:$path") {
+            try { text(call(clientId, path, token = token)) }
+            catch (e: Renewed) { text(call(clientId, path, token = e.token)) }   // the saved sign-in was renewed: ask once more
+        }
 
     // --- IDs ---
 
@@ -514,7 +530,7 @@ object TraktApi {
                 val wait = c?.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(1, 60) ?: (2L shl tries)
                 Thread.sleep(wait * 1000); continue
             }
-            throw IOException("Trakt returned HTTP $code")
+            throw failed(c, code)
         }
     }
 
@@ -528,7 +544,7 @@ object TraktApi {
                 val wait = c.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(1, 60) ?: (2L shl tries)
                 Thread.sleep(wait * 1000); continue
             }
-            throw IOException("Trakt returned HTTP $code")
+            throw failed(c, code)
         }
     }
 
@@ -825,7 +841,7 @@ object TraktApi {
 
     private fun delete(clientId: String, token: String, path: String) {
         val c = call(clientId, path, "DELETE", null, token)
-        if (c.responseCode !in 200..299) throw IOException("Trakt returned HTTP ${c.responseCode}")
+        if (c.responseCode !in 200..299) throw failed(c, c.responseCode)
     }
 
     /** Only the lists you made (the ones you can add to). */
@@ -874,6 +890,6 @@ object TraktApi {
         val body = JSONObject(media.toString()).put("progress", progress.coerceIn(0.0, 100.0))
         val c = call(clientId, "/scrobble/$action", "POST", body, token)
         // 409 = already scrobbled recently; not an error worth showing.
-        if (c.responseCode !in 200..299 && c.responseCode != 409) throw IOException("Trakt returned HTTP ${c.responseCode}")
+        if (c.responseCode !in 200..299 && c.responseCode != 409) throw failed(c, c.responseCode)
     }
 }

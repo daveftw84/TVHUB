@@ -52,6 +52,25 @@ object TraktAccount {
         signedIn = p.getString("trakt_access", null) != null
         username = p.getString("trakt_user", null)
         scrobbleOn = p.getBoolean("trakt_scrobble", true)
+        val app = ctx.applicationContext
+        TraktApi.onUnauthorized = { rejected(app) }
+    }
+
+    @Volatile private var lastRejected = 0L
+
+    /** Trakt said no to the saved sign-in: renew it once, and if that fails too, ask to sign in again. */
+    private fun rejected(ctx: Context): String? {
+        val now = System.currentTimeMillis()
+        if (now - lastRejected < 60_000) return prefs(ctx).getString("trakt_access", null).takeIf { signedIn }
+        lastRejected = now
+        val p = prefs(ctx)
+        val refresh = p.getString("trakt_refresh", null)
+        val t = refresh?.let { runCatching { TraktApi.refresh(clientId(ctx), clientSecret(ctx), it) }.getOrNull() }
+        if (t != null) { save(ctx, t); return t.access }
+        p.edit().remove("trakt_access").remove("trakt_refresh").remove("trakt_expires").apply()
+        signedIn = false
+        message = "Your Trakt sign-in has expired. Sign in again in Settings › Trakt."
+        return null
     }
 
     private fun asset(ctx: Context, name: String): String = try {
@@ -163,7 +182,7 @@ object TraktAccount {
         // Trakt gives a new refresh token each time; the old one stops working.
         val refresh = p.getString("trakt_refresh", null) ?: return access
         return try {
-            val t = TraktApi.refresh(clientId(ctx), "", refresh)
+            val t = TraktApi.refresh(clientId(ctx), clientSecret(ctx), refresh)
             save(ctx, t)
             t.access
         } catch (_: Exception) {
