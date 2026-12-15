@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.29.** MDBList the right way on Home and Kids. Home only shows your own MDBList lists (with your own MDBList key) and lists you pinned, never random public ones. Kids profiles get family, animation, Disney and Pixar lists from MDBList, cut down to titles on your Plex that the child's age rating and kids' checks allow; a list with fewer than 4 left is skipped. Parents can pin any MDBList list to a child's profile with "🧸 Pin for kids" on the list's page.
+
 **5.28.** Long lists (MDBList, Trakt) now show every title that's on your Plex as playable: titles past the first 200 were marked "not on Plex" even when they were.
 
 **5.27.** More MDBList lists on Movies and TV Shows: instead of the same two "top" lists every day, the app picks from MDBList's top lists plus lists found by your favorite genres and general themes (hidden gems, cult classics, binge shows…), keeps only movie lists on Movies and show lists on TV Shows, and mixes a different set in each day.

@@ -553,6 +553,14 @@ fun HomeScreen(
                 HubRow(row.name, "pinned", cards.size, all = cards) { items(cards) { t -> PosterCard(t, posterW) { onTitle(t) } } }
             }
         }
+        // Your own MDBList lists (with your own MDBList key). Public MDBList lists never show on Home.
+        val pinnedNames = plex.customRows.map { it.name }.toSet()
+        plex.ownMdbRows.filter { it.title !in pinnedNames }.take(3).forEach { row ->
+            val cards = row.cards.filterNot { plex.isHidden(it) }
+            if (full && vod && cards.size >= 3) item(key = "ownmdb:" + row.title) {
+                HubRow(row.title, "MDBList", cards.size, all = cards) { items(cards) { t -> PosterCard(t, posterW) { onTitle(t) } } }
+            }
+        }
         val contMovies = plex.hubContinue.filter { it.item?.type == "movie" }
         val contShows = plex.hubContinue.filter { it.item?.type != "movie" }
         val empties = section != 0      // a chosen section shows its empty rows too, with a way to fill them

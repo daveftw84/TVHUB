@@ -615,6 +615,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             val ctx = getApplication<Application>()
             val key = traktKey()
             val out = ArrayList<AiRow>()
+            ownMdbRows = emptyList()
             val token = if (TraktAccount.signedIn) io { TraktAccount.token(ctx) }.getOrNull() else null
             if (token != null) {
                 val cm = io { TraktApi.myLists(key, token) }.getOrNull().orEmpty()
@@ -633,7 +634,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 for (l in io { MdbList.myLists() }.getOrNull().orEmpty().take(10)) {
                     val list = io { MdbList.items(l.id).map { e -> TraktApi.Title(e.id, e.year, e.overview, e.poster) } }.getOrNull().orEmpty()
                     cards(list, max = 40).takeIf { it.size >= 3 }?.let {
-                        out += AiRow(l.name, Ui.tr("Your MDBList list"), it); listRows = out.toList()
+                        out += AiRow(l.name, Ui.tr("Your MDBList list"), it).also { r -> ownMdbRows = (ownMdbRows.filterNot { x -> x.title == r.title } + r) }; listRows = out.toList()
                     }
                 }
             }
@@ -651,6 +652,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     private var cmCount by mutableStateOf(0)
+    /** Your own MDBList lists (with your own key): the only MDBList rows Home shows, besides rows you pinned. */
+    var ownMdbRows by mutableStateOf<List<AiRow>>(emptyList())
+        private set
 
     /** Words to find MDBList lists by: your picks' and history's genres first, then general ones. */
     private fun mdbWords(show: Boolean): List<String> {
@@ -1321,6 +1325,56 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
         var kidsShows by mutableStateOf<List<PlexItem>>(emptyList())
         private set
+
+    // --- MDBList on Kids: family / animation lists, cut down to what this child may watch ---
+
+    /** Rows from MDBList for the kids' profile: lists a parent pinned for this child first, then family ones. */
+    var kidsMdbRows by mutableStateOf<List<Pair<String, List<PlexItem>>>>(emptyList())
+        private set
+
+    private fun kidsPinsJson(): org.json.JSONObject = runCatching { org.json.JSONObject(prefs.getString("kids_mdb_pins", "{}") ?: "{}") }.getOrElse { org.json.JSONObject() }
+    /** MDBList lists a parent pinned to this kids' profile: (id, name). */
+    fun kidsPins(profileId: String): List<Pair<String, String>> = kidsPinsJson().optJSONArray(profileId)?.let { a ->
+        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("id") to it.optString("name") }
+    }.orEmpty()
+    /** Pins an MDBList list to a kids' profile, or unpins it when it's already there. */
+    fun toggleKidsPin(profileId: String, listId: String, name: String) {
+        val o = kidsPinsJson(); val old = kidsPins(profileId)
+        val removed = old.any { it.first == listId }
+        val now = if (removed) old.filterNot { it.first == listId } else old + (listId to name)
+        o.put(profileId, org.json.JSONArray().apply { now.forEach { (i, n) -> put(org.json.JSONObject().put("id", i).put("name", n)) } })
+        prefs.edit().putString("kids_mdb_pins", o.toString()).apply()
+        val who = Profiles.all.firstOrNull { it.id == profileId }?.name ?: ""
+        notice = Ui.tr(if (removed) "Removed \"{0}\" from {1}'s profile." else "Pinned \"{0}\" to {1}'s profile.", name, who)
+    }
+
+    private fun loadKidsMdbRows() {
+        if (!Profiles.kids || MdbList.key.isEmpty()) { kidsMdbRows = emptyList(); return }
+        val me = Profiles.activeId
+        viewModelScope.launch {
+            val allowed = (kidsMovies + kidsShows).mapNotNull { it.ratingKey }.toSet()
+            if (allowed.isEmpty()) return@launch
+            val pinned = kidsPins(me).map { (id, name) -> TraktApi.UserList(id, name, 99, "mdblist") }
+            // Family lists: found by name, a few searches a day so the shared key lasts.
+            val kid = Regex("(?i)kid|family|animat|cartoon|disney|pixar|dreamworks|ghibli|preschool|children")
+            val found = io {
+                val day = System.currentTimeMillis() / 86_400_000L
+                val words = listOf("kids", "family", "animation", "disney", "pixar", "cartoon", "dreamworks").shuffled(java.util.Random(day)).take(4)
+                (MdbList.topLists() + words.flatMap { w -> runCatching { MdbList.searchLists(w) }.getOrDefault(emptyList()) })
+                    .filter { kid.containsMatchIn(it.name) && it.count >= 10 }.distinctBy { it.id }.shuffled(java.util.Random(day))
+            }.getOrNull().orEmpty()
+            val out = ArrayList<Pair<String, List<PlexItem>>>()
+            for (l in (pinned + found).distinctBy { it.id }.take(10)) {
+                // Only titles on your Plex that this child may watch (their age rating and the kids' checks):
+                // a list's other titles have no rating we can trust, so they're left out.
+                val items = io { index.matchExternal(MdbList.items(l.id).map { it.id }) }.getOrNull().orEmpty()
+                    .filter { it.ratingKey in allowed && Kids.safe(it) }
+                if (items.size >= 4) { out += ("✦ " + l.name) to items.take(40); kidsMdbRows = out.toList() }
+            }
+            kidsMdbRows = out.toList()
+        }
+    }
+
     fun loadKids() {
         val s = server ?: return
         viewModelScope.launch {
@@ -1344,6 +1398,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             KidsGuard.boosted().takeIf { it.isNotEmpty() }?.let { up -> movies.sortBy { if (it.ratingKey in up) 0 else 1 }; shows.sortBy { if (it.ratingKey in up) 0 else 1 } }
             kidsMovies = movies; kidsShows = shows
             loadKidsEpisodeRows(shows)
+            loadKidsMdbRows()
             // With the AI key, Claude double-checks titles it hasn't seen (mis-rated grown-up shows slip past ratings).
             val unseen = (movies + shows).filter { Kids.aiVerdict(it.ratingKey) == null }.take(150)
             if (unseen.isNotEmpty() && Ai.any) {

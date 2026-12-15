@@ -75,6 +75,20 @@ fun TraktHub(vm: PlexViewModel, onBack: () -> Unit, onSearchPlex: () -> Unit) {
                 modifier = Modifier.focusRing(RoundedCornerShape(8.dp)))
             Spacer(Modifier.width(6.dp))
             if (pinnable) TextButton(onClick = { vm.pinCurrentTraktView() }, modifier = Modifier.focusRing(ButtonShape)) { Text("📌 Pin to Home", color = Color.White) }
+            // A parent can give an MDBList list to a child's profile (only titles that child may watch show there).
+            val openList = vm.traktListOpen
+            val kidProfiles = Profiles.all.filter { it.kids }
+            if (!Profiles.kids && openList?.owner == "mdblist" && kidProfiles.isNotEmpty()) Box {
+                var open by remember { mutableStateOf(false) }
+                TextButton(onClick = { open = true }, modifier = Modifier.focusRing(ButtonShape)) { Text("🧸 " + Ui.tr("Pin for kids"), color = Color.White) }
+                androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    kidProfiles.forEach { p ->
+                        val on = vm.kidsPins(p.id).any { it.first == openList.id }
+                        androidx.compose.material3.DropdownMenuItem(text = { Text((if (on) "✓ " else "") + p.name, color = Color.White) },
+                            onClick = { open = false; vm.toggleKidsPin(p.id, openList.id, openList.name) })
+                    }
+                }
+            }
             TextButton(onClick = onSearchPlex, modifier = Modifier.focusRing(ButtonShape)) { Text("🔍", color = Color.White) }
             TextButton(onClick = { android.widget.Toast.makeText(ctx, Ui.tr(Shortcuts.pin(ctx, "trakt", "Trakt")), android.widget.Toast.LENGTH_LONG).show() },
                 modifier = Modifier.focusRing(ButtonShape)) { Text("⌂", color = Color.White) }

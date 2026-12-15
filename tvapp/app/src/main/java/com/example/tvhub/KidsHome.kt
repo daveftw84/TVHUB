@@ -255,6 +255,9 @@ fun KidsHome(
                         KidPoster(plex.landscape(e, 480) ?: t.poster, t.title, tv, wide = true, badge = t.subtitle.ifEmpty { null }) { plex.resume(e); onGoTab("LIBRARY") }
                     } } }
                 } }
+                plex.kidsMdbRows.forEach { (name, list) -> item { KidRow(name, pad) { items(list) { m ->
+                    KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) }
+                } } } }
                 shelves.forEach { (name, list) -> item { KidRow(name, pad) { items(list) { m ->
                     KidPoster(plex.poster(m), m.displayTitle, tv, badge = if (m.ratingKey in fresh) Ui.tr("Recently added") else null) { onOpenPlex(m) }
                 } } } }
