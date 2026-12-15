@@ -536,7 +536,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     // --- "Pick 3 you like" ---
 
     var showTaste by mutableStateOf(false)
-    /** Rows made from the picks: "Top picks for you", "Because you picked …", the picks' genres. */
+    /** Rows made from the picks: "Top picks for you" (their blended recommendations) and the picks' genres. */
     var tasteRows by mutableStateOf<List<AiRow>>(emptyList())
         private set
     private var tasteJob: Job? = null
@@ -597,11 +597,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 out += AiRow(Ui.tr("Top picks for you"), Ui.tr("From the titles you picked: {0}", seeds.joinToString(", ") { s -> s.title }), it)
                 tasteRows = out.toList()
             }
-            recs.forEach { (sd, l) ->
-                unwatched(cards(l, max = 30)).takeIf { it.size >= 4 }?.let {
-                    out += AiRow(Ui.tr("Because you picked {0}", sd.title), Ui.tr("Recommended from your picks"), it); tasteRows = out.toList()
-                }
-            }
+            // No separate "Because you picked …" row per pick: they took a lot of room and repeated the same titles. The
+            // picks still steer everything as taste signals (the blend above, the AI rows' profile, 9/10 ratings on Trakt
+            // that CouchMoney learns from).
             io { Taste.genreRow(seeds) }.getOrNull()?.let { (label, list) ->
                 unwatched(cards(list, max = 30)).takeIf { it.size >= 4 }?.let {
                     out += AiRow(Ui.tr("Because you like {0}", label), Ui.tr("Recommended from your picks"), it); tasteRows = out.toList()
@@ -750,7 +748,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Personal rows in order. With CouchMoney, its first list is "Top picks for you" (it learns from all your Trakt
-     * ratings and history); without it, the blend of your picks' recommendations is. Then "Because you picked…" and MDBList.
+     * ratings and history); without it, the blend of your picks' recommendations is. Then the picks' genre row and MDBList.
      */
     val personalRows: List<AiRow> get() {
         val cm = listRows.take(cmCount); val mdb = listRows.drop(cmCount); val top = Ui.tr("Top picks for you")

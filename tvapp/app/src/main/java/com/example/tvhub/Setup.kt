@@ -68,7 +68,7 @@ enum class SetupStep(val icon: String, val title: String, val what: String, val 
         "Request missing movies and shows (Seerr), more ratings (MDBList), better artwork (Fanart.tv, TMDB) and Twitch.",
         "Each service's own free key. All optional."),
     TASTE("❤", "Pick 3 you like",
-        "Choose a few movies and shows you love. Your Movies, TV Shows and Home rows are built around them from the start: Top picks for you, and Because you picked…",
+        "Choose a few movies and shows you love. Your Movies, TV Shows and Home rows are built around them from the start: Top picks for you, and the ✨ AI rows.",
         "Pick 3 or more. Signed in to Trakt, they're rated there too. Change them any time with Your picks in Movies or TV Shows."),
     DONE("✓", "You're all set",
         "Everything you connected now has its own section. Sections for things you skipped stay hidden until you add them.",

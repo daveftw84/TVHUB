@@ -5,9 +5,9 @@ import org.json.JSONObject
 
 /**
  * "Pick 3 you like": titles the viewer chose on day one, so recommendations are personal straight away.
- * Kept per profile (TV Hub's settings are per profile), rated 9/10 on Trakt when signed in, and turned into rows:
- * "Because you picked …" (TMDB's recommendations, else Trakt's related titles), "Top picks for you" (titles several
- * picks share, watched ones left out) and a row of the picks' two main genres.
+ * Kept per profile (TV Hub's settings are per profile), rated 9/10 on Trakt when signed in, fed to the AI rows as taste
+ * signals, and blended into "Top picks for you" (titles several picks' recommendations share, watched ones left out)
+ * plus a row of the picks' two main genres. No separate row per pick.
  */
 object Taste {
     private const val KEY = "taste_seeds"
