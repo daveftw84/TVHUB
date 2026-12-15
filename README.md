@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.23.** Trailers have a fallback. When YouTube won't hand out a trailer's video file, or the file won't play, the trailer plays in YouTube's own player instead (muted behind the big picture, with sound on title pages). A Plex trailer that won't play is skipped from then on, so the YouTube trailer is used instead of retrying the broken one. Only a real trailer or teaser from Plex is used, not an interview or other extra.
+
 **5.22.** Search on the Movies and TV Shows pages is quicker and steadier. It answers from the copy of your library saved on the device as you type, and only asks the Plex server when that finds little, or when you press the keyboard's Search key (which also finds episodes by name). Results from the server are added after the ones already shown instead of reshuffling them. Searching from Movies shows only movies, and from TV Shows only shows and episodes. There's an ✕ to clear the box.
 
 **5.21.** When Trakt stops accepting the app's saved sign-in (the "Trakt returned HTTP 401" message), TV Hub renews it on its own and loads the page again. If Trakt won't renew it, for example after a sign-in made with an older Trakt app, it says so plainly and asks you to sign in again in Settings › Trakt, instead of staying "Signed in" with every Trakt page empty.

@@ -135,14 +135,28 @@ object Previews {
     private fun cached(key: String): Pair<Trailer?, Long>? = synchronized(trailers) {
         trailers[key]?.takeIf { (t, at) -> System.currentTimeMillis() - at < (if (t == null) 15 * 60_000L else 4 * 3_600_000L) }
     }
-    /** Forgets a trailer that wouldn't play, so the next look finds a fresh one. */
-    fun failed(t: Trailer) { synchronized(trailers) { trailers.entries.removeAll { it.value.first == t } } }
+    /** Titles whose Plex trailer wouldn't play: the next look goes straight to YouTube. */
+    private val plexBad = HashSet<String>()
+    /** Forgets a trailer that wouldn't play, so the next look finds a fresh one (not the same broken one). */
+    fun failed(t: Trailer) {
+        synchronized(trailers) {
+            trailers.entries.filter { it.value.first == t }.forEach { if (t.ytId == null) plexBad += it.key }
+            trailers.entries.removeAll { it.value.first == t }
+        }
+    }
     fun focus(i: PlexItem?) { if (i != null) focused = i }
     fun clear() { focused = null }
     val on: Boolean get() = Opt.bool(Binge.PREVIEWS, true)
 
     /** A trailer to play: a plain address (your Plex server's extra), or a YouTube video's streams. */
-    data class Trailer(val url: String, val yt: org.schabi.newpipe.extractor.stream.StreamInfo? = null)
+    data class Trailer(val url: String, val yt: org.schabi.newpipe.extractor.stream.StreamInfo? = null, val ytId: String? = null)
+
+    /** A YouTube trailer: its streams when YouTube hands them out, else just its number (played in YouTube's own player). */
+    private fun ytTrailer(url: String): Trailer {
+        val id = Regex("[?&]v=([\\w-]{11})").find(url)?.groupValues?.get(1) ?: url.substringAfterLast('/').take(11)
+        val info = runCatching { YouTube.stream(url) }.onFailure { android.util.Log.w("Previews", "YouTube streams: ${it.message}") }.getOrNull()
+        return Trailer(url, info, id)
+    }
 
     /**
      * The title's trailer: your Plex server's own (Plex extras) first, then the official trailer on YouTube, since
@@ -160,8 +174,8 @@ object Previews {
     private fun find(vm: PlexViewModel, i: PlexItem, key: String): Trailer? {
         cached(key)?.let { return it.first }
         val s = vm.server ?: return null
-        val extras = runCatching { PlexApi.extras(s, vm.clientId, key) }.getOrDefault(emptyList())
-        val t = extras.firstOrNull { it.title.contains("trailer", true) } ?: extras.firstOrNull()
+        val extras = if (synchronized(trailers) { key in plexBad }) emptyList() else runCatching { PlexApi.extras(s, vm.clientId, key) }.getOrDefault(emptyList())
+        val t = extras.firstOrNull { it.title.contains("trailer", true) || it.title.contains("teaser", true) }   // only a real trailer, not an interview
         val plex = t?.partKey?.let { if (it.startsWith("http")) it else PlexApi.streamUrl(s, it) }?.let { Trailer(it) }
         val out = plex ?: runCatching { tmdbTrailer(i) }.onFailure { android.util.Log.w("Previews", "TMDB trailer: ${it.message}") }.getOrNull() ?: runCatching { youtube(if (i.type == "episode" || i.type == "season") i.showTitle ?: i.title else i.title, i.year, i.type) }.getOrNull()
         synchronized(trailers) { trailers[key] = out to System.currentTimeMillis() }
@@ -187,8 +201,7 @@ object Previews {
         val v = list.sortedWith(compareBy(
             { if (it.optString("type") == "Trailer") 0 else if (it.optString("type") == "Teaser") 1 else 2 },
             { if (it.optBoolean("official")) 0 else 1 })).firstOrNull()?.takeIf { it.optString("type") in setOf("Trailer", "Teaser") } ?: return null
-        val url = "https://www.youtube.com/watch?v=" + v.optString("key")
-        return Trailer(url, YouTube.stream(url))
+        return ytTrailer("https://www.youtube.com/watch?v=" + v.optString("key"))
     }
 
     private fun youtube(title: String, year: Int, type: String): Trailer? {
@@ -199,13 +212,21 @@ object Previews {
             !v.isShort && !v.isLive && v.durationSec in 30..420 && v.title.contains("trailer", true) &&
                 words.all { v.title.lowercase().contains(it) }
         } ?: return null
-        return Trailer(v.url, YouTube.stream(v.url))
+        return ytTrailer(v.url)
     }
 }
 
 /** A muted video behind the billboard; fades in once it really plays. */
 @Composable
 fun PreviewVideo(trailer: Previews.Trailer, modifier: Modifier = Modifier, sound: Boolean = false) {
+    // YouTube refused its video addresses (or they wouldn't play): YouTube's own player plays it instead.
+    var web by remember(trailer.url) { mutableStateOf(trailer.yt == null && trailer.ytId != null) }
+    if (web && trailer.ytId != null) YouTubeEmbed(trailer.ytId, modifier, sound || Opt.bool(Binge.PREVIEW_SOUND, false))
+    else NativePreview(trailer, modifier, sound) { if (trailer.ytId != null) web = true else Previews.failed(trailer) }
+}
+
+@Composable
+private fun NativePreview(trailer: Previews.Trailer, modifier: Modifier, sound: Boolean, onFail: () -> Unit) {
     val url = trailer.url
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var shown by remember(url) { mutableStateOf(false) }
@@ -219,7 +240,10 @@ fun PreviewVideo(trailer: Previews.Trailer, modifier: Modifier = Modifier, sound
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) shown = true }
                 override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) shown = false }
-                override fun onPlayerError(error: androidx.media3.common.PlaybackException) { shown = false; Previews.failed(trailer) }
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    android.util.Log.w("Previews", "Trailer wouldn't play: ${error.errorCodeName}")
+                    shown = false; onFail()
+                }
             })
             prepare(); playWhenReady = true
         }
@@ -239,4 +263,50 @@ fun PreviewVideo(trailer: Previews.Trailer, modifier: Modifier = Modifier, sound
         useController = false; this.player = player; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
         isFocusable = false; isFocusableInTouchMode = false
     } }, modifier = modifier.alpha(alpha))
+}
+
+
+/** YouTube's own embedded player, muted unless [sound]; no controls, fades in once the video starts. */
+@android.annotation.SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun YouTubeEmbed(id: String, modifier: Modifier, sound: Boolean) {
+    var shown by remember(id) { mutableStateOf(false) }
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = "embed")
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    var view by remember { mutableStateOf<android.webkit.WebView?>(null) }
+    DisposableEffect(owner, view) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) view?.onPause()
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) view?.onResume()
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    DisposableEffect(Unit) { onDispose { view?.apply { stopLoading(); loadUrl("about:blank"); destroy() } } }
+    val html = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;top:50%;left:50%;width:177.78vh;height:56.25vw;min-width:100%;min-height:100%;transform:translate(-50%,-50%)}</style></head>
+<body><div id="p"></div><script src="https://www.youtube.com/iframe_api"></script><script>
+function onYouTubeIframeAPIReady(){new YT.Player('p',{videoId:'$id',playerVars:{autoplay:1,mute:${if (sound) 0 else 1},controls:0,disablekb:1,fs:0,iv_load_policy:3,modestbranding:1,playsinline:1,rel:0},
+events:{onReady:function(e){${if (sound) "e.target.unMute();e.target.setVolume(100);" else "e.target.mute();"}e.target.playVideo();},
+onStateChange:function(e){if(e.data===1)Tv.playing();if(e.data===0)Tv.ended();},onError:function(){Tv.ended();}}});}
+</script></body></html>"""
+    androidx.compose.ui.viewinterop.AndroidView(factory = { c ->
+        android.webkit.WebView(c).apply {
+            view = this
+            setBackgroundColor(android.graphics.Color.BLACK)
+            isFocusable = false; isFocusableInTouchMode = false
+            setOnTouchListener { _, _ -> true }   // it's a backdrop: taps go to the page, not YouTube
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            webChromeClient = android.webkit.WebChromeClient()
+            val main = android.os.Handler(android.os.Looper.getMainLooper())
+            addJavascriptInterface(object {
+                @android.webkit.JavascriptInterface fun playing() { main.post { shown = true } }
+                @android.webkit.JavascriptInterface fun ended() { main.post { shown = false } }
+            }, "Tv")
+            // YouTube's player needs a web address to come from (without one it shows "error 153").
+            loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "utf-8", null)
+        }
+    }, modifier = modifier.alpha(alpha))
 }

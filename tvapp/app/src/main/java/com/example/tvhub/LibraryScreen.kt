@@ -1007,8 +1007,8 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
     }
     val trailerScope = rememberCoroutineScope()
     fun playTrailer() {
-        val t = vm.detailExtras.firstOrNull { it.title.contains("trailer", true) } ?: vm.detailExtras.firstOrNull()
-        if (t != null) vm.play(t)
+        val t = vm.detailExtras.firstOrNull { it.title.contains("trailer", true) || it.title.contains("teaser", true) }
+        if (t != null && trailer?.ytId == null) vm.play(t)
         else if (trailer != null) trailerRun++
         else trailerScope.launch {
             val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Previews.trailer(vm, full) }
