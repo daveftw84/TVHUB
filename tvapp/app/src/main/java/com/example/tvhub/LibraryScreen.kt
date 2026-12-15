@@ -226,12 +226,12 @@ private fun Notice(vm: PlexViewModel) {
 }
 
 @Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun Chip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     FilterChip(
         selected = selected,
         onClick = onClick,
         label = { Text(label) },
-        modifier = Modifier.focusRing(RoundedCornerShape(8.dp)),
+        modifier = modifier.focusRing(RoundedCornerShape(8.dp)),
     )
 }
 
@@ -1711,6 +1711,18 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                         if (!controlsShown) requestFocus()
                     })
                     playerViewRef = this
+                    // Like Plex: the extra options live in the control bar with the other buttons, not floating on top.
+                    findViewById<android.view.ViewGroup>(androidx.media3.ui.R.id.exo_basic_controls)?.let { bar ->
+                        val b = android.widget.ImageButton(ctx).apply {
+                            setImageResource(androidx.media3.ui.R.drawable.exo_styled_controls_overflow_show)
+                            background = (findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.background?.constantState?.newDrawable())
+                            contentDescription = "More options"
+                            isFocusable = true
+                            setOnClickListener { showTools = true }
+                        }
+                        val size = (52 * ctx.resources.displayMetrics.density).toInt()
+                        bar.addView(b, 0, android.view.ViewGroup.LayoutParams(size, size))
+                    }
                 }.applyOptions() },
                 update = {
                     it.useController = !Pip.active && !locked && !shrunk   // no controls in the small window, when locked or shrunk
@@ -1782,7 +1794,10 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (showTools) {
-                Chip("Speed ${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}x", false) {
+                // Opened from the control bar: the remote moves to the options.
+                val toolsFocus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { delay(80); runCatching { toolsFocus.requestFocus() } }
+                Chip("Speed ${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}x", false, Modifier.focusRequester(toolsFocus)) {
                     val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
                     speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]
                     player.setPlaybackSpeed(speed)
@@ -1841,10 +1856,10 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
                 val fmt = remember { java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()) }
                 Text(Ui.tr("Ends at {0}", fmt.format(java.util.Date(System.currentTimeMillis() + left))),
                     color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 6.dp))
-                Chip(if (showTools) "Close" else "⋯", showTools) {
-                    showTools = !showTools
+                if (showTools) Chip("Close", true) {
+                    showTools = false
                     // Closing the tools hands the remote back to the video, and the controls time out as usual.
-                    if (!showTools) playerViewRef?.let { it.requestFocus(); it.showController() }
+                    playerViewRef?.let { it.requestFocus(); it.showController() }
                 }
             }
         }
