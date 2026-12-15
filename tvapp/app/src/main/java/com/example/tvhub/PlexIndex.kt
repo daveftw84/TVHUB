@@ -304,32 +304,32 @@ class PlexIndex(context: Context) : SQLiteOpenHelper(context, "plex_library.db",
     }
 
     fun matchEach(ids: List<TraktId>, libOk: ((String) -> Boolean)? = null): List<PlexItem?> {
-        val conds = ArrayList<String>()
-        val args = ArrayList<String>()
-        for (id in ids.take(200)) {
-            if (id.imdb != null) { conds += "imdb = ?"; args += id.imdb.lowercase() }
-            if (id.tmdb != null) { conds += "(tmdb = ? AND type = ?)"; args += id.tmdb; args += if (id.isShow) "show" else "movie" }
-            if (id.tvdb != null && id.isShow) { conds += "(tvdb = ? AND type = 'show')"; args += id.tvdb }
-        }
-        if (conds.isEmpty()) return ids.map { null }
-        val candidates = readableDatabase.rawQuery(
-            "SELECT $COLUMNS, lib FROM items WHERE ${conds.joinToString(" OR ")}", args.toTypedArray()
-        ).use { c ->
-            val libs = ArrayList<String>()
-            val items = ArrayList<PlexItem>()
-            while (c.moveToNext()) {
-                libs += c.getString(13)
-                readRow(c).takeIf { kidsAllow(it) }?.let { items += it.copy(sectionId = c.getString(13)) }
+        // Looked up 150 titles per query (so the number of "?" stays small), never cut off: a long list's
+        // titles past the first 200 used to come back as "not on Plex" even when they were.
+        val byImdb = HashMap<String, PlexItem>(); val byTmdb = HashMap<String, PlexItem>(); val byTvdb = HashMap<String, PlexItem>()
+        for (part in ids.chunked(150)) {
+            val conds = ArrayList<String>()
+            val args = ArrayList<String>()
+            for (id in part) {
+                if (id.imdb != null) { conds += "imdb = ?"; args += id.imdb.lowercase() }
+                if (id.tmdb != null) { conds += "(tmdb = ? AND type = ?)"; args += id.tmdb; args += if (id.isShow) "show" else "movie" }
+                if (id.tvdb != null && id.isShow) { conds += "(tvdb = ? AND type = 'show')"; args += id.tvdb }
             }
-            items.filterIndexed { i, _ -> libOk == null || libOk(libs[i]) }
+            if (conds.isEmpty()) continue
+            readableDatabase.rawQuery("SELECT $COLUMNS, lib FROM items WHERE ${conds.joinToString(" OR ")}", args.toTypedArray()).use { c ->
+                while (c.moveToNext()) {
+                    val lib = c.getString(13)
+                    if (libOk != null && !libOk(lib)) continue
+                    val it = readRow(c).takeIf { x -> kidsAllow(x) }?.copy(sectionId = lib) ?: continue
+                    it.imdb?.let { k -> byImdb.putIfAbsent(k.lowercase(), it) }
+                    it.tmdb?.let { k -> byTmdb.putIfAbsent(it.type + ":" + k, it) }
+                    if (it.type == "show") it.tvdb?.let { k -> byTvdb.putIfAbsent(k, it) }
+                }
+            }
         }
         return ids.map { id ->
             val kind = if (id.isShow) "show" else "movie"
-            candidates.firstOrNull { c ->
-                (id.imdb != null && c.imdb == id.imdb.lowercase()) ||
-                    (id.tmdb != null && c.tmdb == id.tmdb && c.type == kind) ||
-                    (id.isShow && id.tvdb != null && c.tvdb == id.tvdb && c.type == "show")
-            }
+            id.imdb?.let { byImdb[it.lowercase()] } ?: id.tmdb?.let { byTmdb["$kind:$it"] } ?: id.tvdb?.takeIf { id.isShow }?.let { byTvdb[it] }
         }
     }
 

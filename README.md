@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.28.** Long lists (MDBList, Trakt) now show every title that's on your Plex as playable: titles past the first 200 were marked "not on Plex" even when they were.
+
 **5.27.** More MDBList lists on Movies and TV Shows: instead of the same two "top" lists every day, the app picks from MDBList's top lists plus lists found by your favorite genres and general themes (hidden gems, cult classics, binge shows…), keeps only movie lists on Movies and show lists on TV Shows, and mixes a different set in each day.
 
 **5.26.** The Plex player looks like Plex's own. When the controls appear, a dark bar across the top shows the title (and the season, episode and episode name for TV) on the left, and "Ends at 7:57 PM" on the right. It all hides with the controls. The extra options (speed, sleep timer, subtitles online, lock, picture-in-picture, other player) open from a button in the bottom control bar, next to subtitles and settings, instead of a ⋯ button floating on top of the video.
