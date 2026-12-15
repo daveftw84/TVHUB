@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -698,12 +699,15 @@ private fun SearchPage(vm: PlexViewModel) {
         }
     }
     Column(Modifier.fillMaxSize()) {
-        TopBar("Search", vm.server?.name, onBack = { vm.back() }, onSearch = null)
+        TopBar(when (vm.searchKind) { "movie" -> "Search movies"; "show" -> "Search TV shows"; else -> "Search" }, vm.server?.name, onBack = { vm.back() }, onSearch = null)
         OutlinedTextField(
             value = vm.searchQuery,
             onValueChange = { vm.updateSearch(it) },
             singleLine = true,
-            placeholder = { Text("Movies and shows") },
+            placeholder = { Text(when (vm.searchKind) { "movie" -> "Movie title or IMDb number"; "show" -> "Show or episode title"; else -> "Movies and shows" }) },
+            trailingIcon = if (vm.searchQuery.isNotEmpty()) ({ Text("✕", Modifier.clickable { vm.updateSearch("") }.padding(12.dp)) }) else null,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { vm.searchEverywhere() }),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).focusRequester(focus),
         )
         vm.indexStatus?.let {
@@ -732,8 +736,8 @@ private fun SearchPage(vm: PlexViewModel) {
                 Text("No results for \"$q\".", modifier = Modifier.padding(16.dp))
         }
         if (vm.searching && vm.searchResults.isNotEmpty()) {
-            Text("Still searching…", modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.bodySmall)
+            Text("Checking your server for more…", modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         vm.searchProblem?.let { problem ->
             Row(
@@ -751,7 +755,7 @@ private fun SearchPage(vm: PlexViewModel) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            itemsIndexed(vm.searchResults) { _, result ->
+            items(vm.searchResults, key = { it.ratingKey ?: it.title }) { result ->
                 MediaCard(vm, result, Modifier.fillMaxWidth()) {
                     prefs.addRecentSearch("plex", vm.searchQuery)
                     vm.openSearchResult(result)

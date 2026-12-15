@@ -187,6 +187,13 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     var searchProblem by mutableStateOf<String?>(null)
         private set
     private var searchJob: Job? = null
+    /** "movie" or "show" when searching from the Movies or TV Shows page; null searches everything. */
+    var searchKind by mutableStateOf<String?>(null)
+    private fun kindOk(i: PlexItem) = when (searchKind) {
+        "movie" -> i.type == "movie"
+        "show" -> i.type == "show" || i.type == "episode" || i.type == "season"
+        else -> true
+    }
 
     // --- On-device copy of all titles, so search is instant ---
     private val index = PlexIndex(app)
@@ -2636,6 +2643,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openSearch() {
         if (screen is PlexScreen.Search) return
+        searchKind = section
         searchQuery = ""
         searchResults = emptyList()
         searching = false
@@ -2655,7 +2663,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             searching = false
             return
         }
-        runSearch(s, text, delayMs = 400)    // wait until the user stops typing
+        runSearch(s, text, delayMs = if (indexReady) 120 else 350)    // the saved copy is quick; the server waits for a pause in typing
     }
 
     /** Try the same search again (after a timeout). */
@@ -2665,65 +2673,63 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         if (text.length < 2) return
         searchJob?.cancel()
         searchProblem = null
-        runSearch(s, text, delayMs = 0)
+        runSearch(s, text, delayMs = 0, everywhere = true)
     }
 
-    private fun runSearch(s: PlexServer, text: String, delayMs: Long) {
+    private fun runSearch(s: PlexServer, text: String, delayMs: Long, everywhere: Boolean = false) {
         searchJob = viewModelScope.launch {
             delay(delayMs)
-            searching = true
+            searching = false
             // 1. The saved copy on this device answers straight away.
-            val local = io { index.search(text) }.getOrNull().orEmpty()
+            val local = io { index.search(text) }.getOrNull().orEmpty().filter(::kindOk).distinctBy { it.ratingKey ?: it.title }
             searchResults = local
-            // An IMDb number can only be looked up in the saved copy (the server cannot search by it).
             if (PlexIndex.imdbIdIn(text) != null) {
-                searching = false
-                if (local.isEmpty() && !indexReady) {
-                    searchProblem = "IMDb search works from the saved list, which is still being saved (see above)."
-                }
+                if (local.isEmpty() && !indexReady) searchProblem = "IMDb search works from the saved list, which is still being saved (see above)."
                 return@launch
             }
-            // 2. The server is asked too (one request per library, all at once), which also finds
-            //    episodes and anything not saved yet. Its answers are added as they arrive.
-            val targets: List<String?> = libraries.map { it.id }.ifEmpty { listOf(null) }
-            val found = HashMap<String?, List<PlexItem>>()
-            var discovered: List<PlexItem> = emptyList()
+            // 2. With the whole library saved, the server is only asked when the saved copy finds little
+            //    (or you press Search): it also finds episodes by name. New answers go after the ones shown,
+            //    so the results don't jump around while you look at them.
+            if (indexReady && local.size >= 6 && !everywhere) return@launch
+            delay(if (indexReady) 450 else 0)   // wait for a pause in typing before asking the server
+            searching = true
+            val targets: List<String?> = libraries.filter { searchKind == null || it.type == searchKind }.map { it.id }.ifEmpty { listOf(null) }
+            val seen = HashSet<String>(); local.forEach { it.ratingKey?.let(seen::add) }
+            val extra = ArrayList<PlexItem>()
             var failed = 0
             val lock = Any()
+            fun add(items: List<PlexItem>) = synchronized(lock) {
+                items.filter(::kindOk).forEach { if (it.ratingKey != null && seen.add(it.ratingKey)) extra += it }
+                searchResults = local + extra
+            }
             kotlinx.coroutines.coroutineScope {
-                // Plex's online catalog finds titles by name quickly; its IDs are matched to the saved copy.
                 val token = prefs.getString("plex_token", null)
-                if (token != null) launch {
+                if (token != null && local.size < 6) launch {
                     val ids = io { PlexApi.discoverSearch(token, clientId, text) }.getOrNull()
-                    val mine = if (ids == null) emptyList() else
-                        io { index.byIds(ids.imdb, ids.guids) }.getOrNull().orEmpty()
-                    synchronized(lock) {
-                        discovered = mine
-                        searchResults = (local + discovered + targets.flatMap { found[it].orEmpty() })
-                            .distinctBy { it.ratingKey }
-                    }
+                    if (ids != null) add(io { index.byIds(ids.imdb, ids.guids) }.getOrNull().orEmpty())
                 }
-                targets.map { id ->
+                targets.forEach { id ->
                     launch {
                         val r = io { PlexApi.search(s, clientId, text, id) }
-                        synchronized(lock) {
-                            if (r.isSuccess) found[id] = r.getOrThrow() else failed++
-                            searchResults = (local + discovered + targets.flatMap { found[it].orEmpty() })
-                                .distinctBy { it.ratingKey }
-                        }
+                        if (r.isSuccess) add(r.getOrThrow()) else synchronized(lock) { failed++ }
                     }
                 }
             }
             searching = false
-            // Only worry the user when the saved copy could not cover the gap.
             if (failed > 0 && (searchResults.isEmpty() || !indexReady)) {
-                searchProblem = if (failed == targets.size) {
-                    "The server didn't answer in time."
-                } else {
-                    "$failed of ${targets.size} libraries didn't answer in time, so results may be missing."
-                }
+                searchProblem = if (failed == targets.size) "The server didn't answer in time."
+                else "$failed of ${targets.size} libraries didn't answer in time, so results may be missing."
             }
         }
+    }
+
+    /** Search key on the keyboard: also ask the server (finds episodes by name). */
+    fun searchEverywhere() {
+        val s = server ?: return
+        val text = searchQuery.trim()
+        if (text.length < 2) return
+        searchJob?.cancel(); searchProblem = null
+        runSearch(s, text, delayMs = 0, everywhere = true)
     }
 
     // ------------------------------------------------------------ On-device title list
