@@ -1155,6 +1155,11 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
             }
         }
 
+        // Why the AI picked it for you.
+        vm.aiWhy[media.ratingKey]?.let { why ->
+            item { Text("✨ " + Ui.tr("Why it fits you") + ": " + why, color = Color(0xFFC9B6FF), style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = if (tv) 40.dp else 16.dp, vertical = 6.dp)) }
+        }
         if (!tv) (vm.detailOverview ?: full.summary ?: media.summary)?.let { summary ->
             item {
                 Text("Overview", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,

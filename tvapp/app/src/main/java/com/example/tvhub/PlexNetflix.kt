@@ -162,6 +162,9 @@ fun NetflixHome(vm: PlexViewModel) {
                     val scores = hero.ratings.filter { it.source == "imdb" || it.source == "rt" || it.source == "metacritic" }.distinctBy { it.source }
                         .joinToString("   ") { it.label }
                     if (scores.isNotEmpty()) Text(scores, color = Color(0xFFF5C518), fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                    // The AI's line on why this title fits you (shows when you rest on an AI pick).
+                    vm.aiWhy[hero.ratingKey]?.let { Text("✨ $it", color = Color(0xFFC9B6FF), fontSize = 13.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
                     if (tv) storyIn(when (hero.type) { "movie" -> "movies"; "show" -> "shows"; else -> null }, hero.imdb, hero.summary)?.let {
                         Text(it, color = Color(0xFFCCCCCC), maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)) }

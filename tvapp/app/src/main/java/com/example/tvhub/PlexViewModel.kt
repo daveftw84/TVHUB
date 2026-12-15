@@ -515,6 +515,17 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     // --- AI picks (Claude, with your own API key): personal rows from everything you watch ---
 
     data class AiRow(val title: String, val reason: String, val cards: List<HubTitle>)
+    /** Plex number → the AI's one line on why that title fits you ("Same slow-burn dread as Severance"). Kept per profile. */
+    var aiWhy by mutableStateOf(loadWhys())
+        private set
+    private fun loadWhys(): Map<String, String> = runCatching {
+        val o = org.json.JSONObject(prefs.getString("ai_whys", "{}") ?: "{}"); o.keys().asSequence().associateWith { o.optString(it) }
+    }.getOrDefault(emptyMap())
+    private fun addWhys(m: Map<String, String>) {
+        if (m.isEmpty()) return
+        aiWhy = (aiWhy + m).entries.toList().takeLast(600).associate { it.key to it.value }
+        prefs.edit().putString("ai_whys", org.json.JSONObject(aiWhy).toString()).apply()
+    }
     var hubAi by mutableStateOf<List<AiRow>>(emptyList())
         private set
     var aiStatus by mutableStateOf<String?>(null)
@@ -870,6 +881,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                         // Each card says why it's buzzing ("Season 2 just dropped").
                         trendingOnPlex.firstOrNull { it.first.ratingKey == c.item?.ratingKey }?.second?.buzz?.takeIf { it.isNotEmpty() }?.let { c.copy(subtitle = it) } ?: c
                     })) else emptyList()
+                addWhys(rows.flatMap { row -> row.whys.mapNotNull { (id, why) -> pool.getOrNull(id)?.ratingKey?.let { it to why } } }.toMap())
                 val picked = rows.map { row ->
                     val keys = (row.ids.mapNotNull { pool.getOrNull(it)?.ratingKey } + namedKeys(row.names, row.kind)).distinct().take(40)
                     AiRow(row.title, row.reason, cardsFor(keys))
@@ -948,6 +960,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             val candidates = pool.mapIndexed { i, m -> AiPicks.Candidate(i, m.title, m.year, if (m.type == "show") "show" else "movie") }
             io { AiPicks.ask(question, profile, candidates) }
                 .onSuccess { r ->
+                    addWhys(r?.whys.orEmpty().mapNotNull { (id, why) -> pool.getOrNull(id)?.ratingKey?.let { it to why } }.toMap())
                     val keys = (r?.ids?.mapNotNull { pool.getOrNull(it)?.ratingKey }.orEmpty() +
                         namedKeys(r?.names.orEmpty(), want ?: r?.kind ?: "mixed")).distinct().take(40)
                     val byKey = io { index.byKeys(keys) }.getOrNull().orEmpty().associateBy { it.ratingKey }
@@ -1353,6 +1366,66 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         notice = Ui.tr(if (removed) "Removed \"{0}\" from {1}'s profile." else "Pinned \"{0}\" to {1}'s profile.", name, who)
     }
 
+    // --- Kids "Pick your favorites" and AI shelves: per child, never sent to Trakt ---
+
+    private fun kidSeedKey() = "kid_seed_titles_" + Profiles.activeId
+    /** This child's favourites (Plex numbers), picked on Kids Home. Kept on this device only. */
+    var kidSeeds by mutableStateOf<List<String>>(emptyList())
+        private set
+    fun loadKidSeeds() { kidSeeds = prefs.getString(kidSeedKey(), "")!!.split(",").filter { it.isNotEmpty() } }
+    fun saveKidSeeds(keys: List<String>) {
+        kidSeeds = keys.distinct(); prefs.edit().putString(kidSeedKey(), kidSeeds.joinToString(",")).apply()
+        loadKidsAi(force = true)
+    }
+
+    /** AI rows for this child: only titles their age and the grown-up's rules allow, already on Plex. */
+    var kidsAiRows by mutableStateOf<List<Pair<String, List<PlexItem>>>>(emptyList())
+        private set
+    private var kidsAiJob: Job? = null
+    fun loadKidsAi(force: Boolean = false) {
+        if (!Profiles.kids || !Ai.any) { kidsAiRows = emptyList(); return }
+        if (kidsAiJob?.isActive == true) return
+        val me = Profiles.activeId
+        kidsAiJob = viewModelScope.launch {
+            val pool = (kidsShows + kidsMovies).filter { Kids.safe(it) }.distinctBy { it.ratingKey }
+            if (pool.size < 8) return@launch
+            val byKey = pool.associateBy { it.ratingKey }
+            fun show(saved: String) = runCatching {
+                val a = org.json.JSONArray(saved)
+                (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+                    o.getString("t") to o.getJSONArray("k").let { k -> (0 until k.length()).mapNotNull { byKey[k.getString(it)] } }
+                }.filter { it.second.size >= 4 }
+            }.getOrDefault(emptyList())
+            val saved = prefs.getString("kidai_rows_$me", null)
+            if (saved != null) kidsAiRows = show(saved)
+            if (!force && saved != null && System.currentTimeMillis() - prefs.getLong("kidai_at_$me", 0) < 12 * 3_600_000L && kidsAiRows.isNotEmpty()) return@launch
+            val sig = kidSignals()
+            val loved = sig.keys().asSequence().sortedByDescending { sig.optInt(it) }.mapNotNull { byKey[it]?.displayTitle }.take(20).toList()
+            val seeds = kidSeeds.mapNotNull { byKey[it]?.displayTitle }
+            val rules = Opt.str(KidsGuard.RULES, "").trim()
+            val profile = buildString {
+                if (seeds.isNotEmpty()) appendLine("Their favourites: " + seeds.joinToString("; "))
+                if (loved.isNotEmpty()) appendLine("What they watch most here: " + loved.joinToString("; "))
+                if (rules.isNotEmpty()) appendLine("The grown-up's rules: $rules")
+                appendLine("Language: " + java.util.Locale.getDefault().displayLanguage)
+                if (seeds.isEmpty() && loved.isEmpty()) appendLine("New here: make cheerful, varied rows.")
+            }
+            // Only titles they may watch, a fresh mix each day.
+            val cand = pool.shuffled(java.util.Random(System.currentTimeMillis() / 86_400_000L)).take(400)
+            val candidates = cand.mapIndexed { i, m -> AiPicks.Candidate(i, m.displayTitle, m.year, if (m.type == "show") "show" else "movie") }
+            io { AiPicks.kids(profile, candidates) }.onSuccess { rows ->
+                addWhys(rows.flatMap { r -> r.whys.mapNotNull { (id, w) -> cand.getOrNull(id)?.ratingKey?.let { it to w } } }.toMap())
+                val out = rows.map { r -> ("✨ " + r.title) to r.ids.mapNotNull { cand.getOrNull(it) }.filter { Kids.safe(it) } }.filter { it.second.size >= 4 }
+                if (out.isNotEmpty()) {
+                    kidsAiRows = out
+                    val a = org.json.JSONArray()
+                    out.forEach { (t, l) -> a.put(org.json.JSONObject().put("t", t).put("k", org.json.JSONArray(l.mapNotNull { it.ratingKey }))) }
+                    prefs.edit().putString("kidai_rows_$me", a.toString()).putLong("kidai_at_$me", System.currentTimeMillis()).apply()
+                }
+            }
+        }
+    }
+
     /** What this kid watches (kept per kids' profile, never mixed with another child or a grown-up): show or movie → plays. */
     private fun kidSignals(): org.json.JSONObject = runCatching { org.json.JSONObject(Opt.str("kid_watch_signals", "{}")) }.getOrElse { org.json.JSONObject() }
     private fun kidWatched(item: PlexItem) {
@@ -1414,6 +1487,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             kidsMovies = movies; kidsShows = shows
             loadKidsEpisodeRows(shows)
             loadKidsMdbRows()
+            loadKidSeeds(); loadKidsAi()
             // With the AI key, Claude double-checks titles it hasn't seen (mis-rated grown-up shows slip past ratings).
             val unseen = (movies + shows).filter { Kids.aiVerdict(it.ratingKey) == null }.take(150)
             if (unseen.isNotEmpty() && Ai.any) {

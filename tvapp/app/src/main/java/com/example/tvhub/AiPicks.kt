@@ -26,7 +26,9 @@ object AiPicks {
 
     data class Candidate(val id: Int, val title: String, val year: Int, val type: String)
     /** [names]: more titles Claude knows fit (looked up in the whole library, not only the candidates). [kind]: movie, show or mixed. */
-    data class Row(val title: String, val reason: String, val ids: List<Int>, val names: List<String> = emptyList(), val kind: String = "mixed")
+    /** [whys]: candidate id → one short line on why that title fits this viewer. */
+    data class Row(val title: String, val reason: String, val ids: List<Int>, val names: List<String> = emptyList(), val kind: String = "mixed",
+                   val whys: Map<Int, String> = emptyMap())
 
     /** Added to every request: rows aren't limited to the sample of titles sent. */
     private const val NAMES = " The CANDIDATES are only a sample of the library: in names, also list up to 30 more real titles (exact original " +
@@ -66,9 +68,10 @@ object AiPicks {
                         "reason" to mapOf("type" to "string"),
                         "ids" to mapOf("type" to "array", "items" to mapOf("type" to "integer")),
                         "names" to mapOf("type" to "array", "items" to mapOf("type" to "string")),
+                        "whys" to mapOf("type" to "array", "items" to mapOf("type" to "string")),
                         "kind" to mapOf("type" to "string", "enum" to listOf("movie", "show", "mixed")),
                     ),
-                    "required" to listOf("title", "reason", "ids", "names", "kind"),
+                    "required" to listOf("title", "reason", "ids", "names", "whys", "kind"),
                     "additionalProperties" to false,
                 ),
             ),
@@ -92,8 +95,22 @@ object AiPicks {
                 "low, dropped or never came back to. Look past genre labels: find the hooks, tone and pacing their obsessions (binged, " +
                 "rewatched, rated highly) share, and name rows after that (\"Escalating bad decisions\", \"Tight single-location mysteries\", " +
                 "\"Dry workplace humor\"); match the lengths they finish. No hype, urgency or guilt in the wording. " +
-                "Write titles and reasons in the viewer's language.",
+                "For every id give, in \"whys\" in the same order, one short line (under 12 words) on why that title fits this viewer " +
+                "(\"Same slow-burn dread as Severance\"), never spoiling the plot. Write titles, reasons and whys in the viewer's language.",
         "VIEWER\n$profile", candidates)
+
+    /**
+     * Rows for a child, picked only from titles already approved for their age. [profile] holds only that child's own
+     * favourites and what they watch on this device, plus the grown-up's rules. Blocking.
+     */
+    fun kids(profile: String, candidates: List<Candidate>): List<Row> = run(
+        "You make the home screen for a young child. Make 4 rows of 8-15 titles each, picked only from the CANDIDATES list (use " +
+                "their numeric ids; every candidate is already approved for this child's age). Build rows around what this child loves " +
+                "and keeps watching (their favourite characters, the kind of shows they replay), plus a gentle row of something new that " +
+                "fits. Follow the grown-up's rules exactly. Short, cheerful, simple row titles a child can read (\"More silly animal " +
+                "friends\"), a one-sentence reason, and in \"whys\" in the same order one short, simple line per title. Never mention " +
+                "ratings, scary themes or anything grown-up. Never repeat a title across rows. Write in the child's language.",
+        "CHILD\n$profile", candidates)
 
     /**
      * One row that answers the viewer's own request ("Find me top-rated crime dramas this year"), picked from
@@ -102,8 +119,9 @@ object AiPicks {
     fun ask(question: String, profile: String, candidates: List<Candidate>): Row? = run(
         "The viewer asked for something to watch. Answer with ONE row of 8-20 titles picked only from the CANDIDATES list (use their " +
             "numeric ids) that best fit the request, best first, using what you know about each title (genre, ratings, year, mood) and " +
-            "their habits for ties. Title the row as a short answer to the request and give a one-sentence reason. If nothing fits, return " +
-            "no rows. Write in the viewer's language.",
+            "their habits for ties. Title the row as a short answer to the request and give a one-sentence reason. For every id give, in " +
+            "\"whys\" in the same order, one short line on why that title fits the request. If nothing fits, return no rows. Write in the " +
+            "viewer's language.",
         "REQUEST\n$question\n\nVIEWER\n$profile", candidates, minIds = 1,
         // The same request within a day reuses the answer (saves a call; a shared free key lasts longer).
         cache = "ask:" + Profiles.activeId + ":" + question.trim().lowercase()).firstOrNull()
@@ -133,9 +151,12 @@ object AiPicks {
         val valid = candidates.map { it.id }.toSet()
         return (0 until rows.length()).mapNotNull { i ->
             val o = rows.optJSONObject(i) ?: return@mapNotNull null
-            val ids = o.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty().filter { it in valid }.distinct()
+            val rawIds = o.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty()
+            val whyList = o.optJSONArray("whys")?.let { a -> (0 until a.length()).map { a.optString(it).trim() } }.orEmpty()
+            val whys = rawIds.mapIndexedNotNull { k, id -> whyList.getOrNull(k)?.takeIf { it.isNotEmpty() && id in valid }?.let { id to it.take(120) } }.toMap()
+            val ids = rawIds.filter { it in valid }.distinct()
             val names = o.optJSONArray("names")?.let { a -> (0 until a.length()).map { a.optString(it).trim() } }.orEmpty().filter { it.isNotEmpty() }.distinct()
-            if (ids.size + names.size < minIds) null else Row(o.optString("title"), o.optString("reason"), ids, names, o.optString("kind", "mixed"))
+            if (ids.size + names.size < minIds) null else Row(o.optString("title"), o.optString("reason"), ids, names, o.optString("kind", "mixed"), whys)
         }
     }
 }

@@ -127,6 +127,8 @@ fun KidsHome(
         }
     }
     val canTalk = "plex" in Kids.allowed || "live" in Kids.allowed
+    var picking by remember { mutableStateOf(false) }
+    if (picking) { KidPicker(plex, everything, tv) { picking = false }; return }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF3A1C8C), Color(0xFF1E4D9B), Color(0xFF0E3A5C))))) {
         KidSky()
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
@@ -145,6 +147,9 @@ fun KidsHome(
                                 .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, Ui.tr("What do you want to watch?"))) }
                                 .onFailure { heard = Ui.tr("This TV can't listen. Ask a grown-up to help!") } }
                             .padding(horizontal = 18.dp, vertical = 10.dp))
+                    if ("plex" in Kids.allowed && everything.size >= 6) Text(if (plex.kidSeeds.size >= 3) "❤" else "❤ " + Ui.tr("Pick favorites"),
+                        color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 10.dp).focusRing(RoundedCornerShape(50), 1.08f)
+                            .clip(RoundedCornerShape(50)).background(Color(0x55E53950)).clickable { picking = true }.padding(horizontal = 18.dp, vertical = 10.dp))
                     Text("🙂 Switch", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.focusRing(RoundedCornerShape(50), 1.08f).clip(RoundedCornerShape(50))
                         .background(Color(0x33FFFFFF)).clickable(onClick = onSwitchProfile).padding(horizontal = 18.dp, vertical = 10.dp))
                 }
@@ -255,6 +260,9 @@ fun KidsHome(
                         KidPoster(plex.landscape(e, 480) ?: t.poster, t.title, tv, wide = true, badge = t.subtitle.ifEmpty { null }) { plex.resume(e); onGoTab("LIBRARY") }
                     } } }
                 } }
+                plex.kidsAiRows.forEach { (name, list) -> item { KidRow(name, pad) { items(list) { m ->
+                    KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) }
+                } } } }
                 plex.kidsMdbRows.forEach { (name, list) -> item { KidRow(name, pad) { items(list) { m ->
                     KidPoster(plex.poster(m), m.displayTitle, tv) { onOpenPlex(m) }
                 } } } }
@@ -405,5 +413,45 @@ private fun KidPoster(img: String?, title: String, tv: Boolean, wide: Boolean = 
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFFE53950)).padding(horizontal = 8.dp, vertical = 2.dp)) }
         }
         Text(title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+
+/**
+ * "Pick your favorites" for a child: posters of shows and movies already allowed for them, tap to choose (3 or more).
+ * Saved for this child on this device only (never sent to Trakt); their AI rows are built from it.
+ */
+@Composable
+private fun KidPicker(plex: PlexViewModel, all: List<PlexItem>, tv: Boolean, onClose: () -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = onClose)
+    val chosen = remember { mutableStateListOf<String>().apply { addAll(plex.kidSeeds) } }
+    val pool = remember(all) { all.filter { Kids.safe(it) }.distinctBy { it.ratingKey }.take(120) }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF3A1C8C), Color(0xFF1E4D9B))))) {
+        Column(Modifier.fillMaxSize().padding(horizontal = if (tv) 40.dp else 16.dp)) {
+            Text(Ui.tr("Pick your favorites!"), color = Color.White, fontWeight = FontWeight.Black, fontSize = if (tv) 36.sp else 26.sp,
+                modifier = Modifier.padding(top = 20.dp))
+            Text(Ui.tr("Tap 3 or more shows and movies you love."), color = Color(0xDDFFFFFF), fontSize = if (tv) 18.sp else 15.sp,
+                modifier = Modifier.padding(bottom = 12.dp))
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                androidx.compose.foundation.lazy.grid.GridCells.Adaptive(if (tv) 150.dp else 105.dp), Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 90.dp)) {
+                items(pool.size, key = { pool[it].ratingKey ?: it.toString() }) { i ->
+                    val m = pool[i]; val k = m.ratingKey ?: return@items
+                    val on = k in chosen
+                    Box(Modifier.aspectRatio(2f / 3f).focusRing(RoundedCornerShape(18.dp), 1.08f).clip(RoundedCornerShape(18.dp))
+                        .background(Color(0x33FFFFFF)).clickable { if (on) chosen.remove(k) else chosen.add(k) }, contentAlignment = Alignment.Center) {
+                        Text(m.displayTitle, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(6.dp))
+                        plex.poster(m)?.let { AsyncImage(model = it, contentDescription = m.displayTitle, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                        if (on) Box(Modifier.fillMaxSize().background(Color(0x66E53950)), contentAlignment = Alignment.Center) { Text("❤", fontSize = 40.sp) }
+                    }
+                }
+            }
+        }
+        val ready = chosen.size >= 3
+        Text(if (ready) Ui.tr("Done") + " ❤ ${chosen.size}" else Ui.tr("Pick {0} more").replace("{0}", "${3 - chosen.size}"),
+            color = if (ready) Color(0xFF3A1C00) else Color.White, fontWeight = FontWeight.Black, fontSize = if (tv) 22.sp else 18.sp,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp).focusRing(RoundedCornerShape(50), 1.08f).clip(RoundedCornerShape(50))
+                .background(if (ready) Color(0xFFFFE066) else Color(0x55FFFFFF))
+                .clickable { if (ready) { plex.saveKidSeeds(chosen.toList()); onClose() } }.padding(horizontal = 30.dp, vertical = 14.dp))
     }
 }
