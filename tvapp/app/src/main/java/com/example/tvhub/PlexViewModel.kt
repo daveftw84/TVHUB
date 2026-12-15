@@ -3726,14 +3726,20 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         val showItem = runCatching { listing("/library/metadata/$show", 1).firstOrNull() }.getOrNull() ?: return
         val (imdb, tmdb) = externalIds(showItem)
         if (imdb == null && tmdb == null) return
+        // A show you dropped is never added back.
+        val dropped = Opt.str("auto_wl_dropped", "").split(",").toSet()
+        if (imdb in dropped || tmdb in dropped) return
         val id = TraktId(showItem.title, imdb, tmdb, null, true)
         Opt.set("auto_wl_done", (done + show).joinToString(","))
         // Already on the watchlist, or hidden from progress on trakt.tv: nothing to do.
-        val onList = runCatching { TraktApi.watchlist(key, token, "shows").any { (imdb != null && it.id.imdb == imdb) || (tmdb != null && it.id.tmdb == tmdb) } }.getOrDefault(false)
+        // Already in your Collection, or hidden on trakt.tv: nothing to do. (Trakt takes a show off the Watchlist as soon
+        // as you watch an episode, so a show you're bingeing goes into the Collection, where it stays for future seasons.)
+        val inCollection = runCatching { TraktApi.collection(key, token, "shows").any { (imdb != null && it.id.imdb == imdb) || (tmdb != null && it.id.tmdb == tmdb) } }.getOrDefault(false)
         val hidden = runCatching { TraktApi.isHidden(key, token, id) }.getOrDefault(false)
-        if (onList || hidden) return
-        runCatching { TraktApi.setWatchlist(key, token, id, true) }.onSuccess {
-            withContext(Dispatchers.Main) { Alerts.post("✓", Ui.tr("Auto-added {0} to My List").replace("{0}", showItem.title), Ui.tr("You've been watching it a lot."), seconds = 6) }
+        if (inCollection || hidden) return
+        runCatching { TraktApi.setCollection(key, token, id, true) }.onSuccess {
+            TraktApi.forgetTracked()
+            withContext(Dispatchers.Main) { Alerts.post("✓", Ui.tr("Auto-added {0} to your tracked shows").replace("{0}", showItem.title), Ui.tr("You've been watching it a lot."), seconds = 6) }
         }
     }
 
@@ -3992,7 +3998,14 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     fun traktSetCollection(id: TraktId, add: Boolean) = traktDo(id, if (add) "Added to your Trakt collection." else "Removed from your Trakt collection.") { k, t, i -> TraktApi.setCollection(k, t, i, add) }
     fun traktSetFavorite(id: TraktId, add: Boolean) = traktDo(id, if (add) "Added to your Trakt favorites." else "Removed from your Trakt favorites.") { k, t, i -> TraktApi.setFavorite(k, t, i, add) }
     fun traktUnwatch(id: TraktId) = traktDo(id, "Removed from your Trakt history.", { if (traktTab == TraktTab.HISTORY) loadTraktTab() }) { k, t, i -> TraktApi.unwatch(k, t, i) }
-    fun traktDrop(id: TraktId) = traktDo(id, "Dropped: ${id.title} won't show in Up Next any more.", { refreshHome() }) { k, t, i -> TraktApi.dropShow(k, t, i) }
+    /** Dropping a show also stops the binge tracker from ever adding it back. */
+    private fun neverAutoAdd(id: TraktId) {
+        val keys = listOfNotNull(id.imdb, id.tmdb).toSet()
+        val shows = (kidsShows + hubContinue.mapNotNull { it.item }).filter { it.imdb in keys || it.tmdb in keys }.mapNotNull { it.showKey ?: it.ratingKey }
+        if (shows.isNotEmpty()) Opt.set("auto_wl_done", (Opt.str("auto_wl_done", "").split(",").filter { it.isNotEmpty() } + shows).distinct().joinToString(","))
+        Opt.set("auto_wl_dropped", (Opt.str("auto_wl_dropped", "").split(",").filter { it.isNotEmpty() } + keys).distinct().joinToString(","))
+    }
+    fun traktDrop(id: TraktId) = neverAutoAdd(id).let { traktDo(id, "Dropped: ${id.title} won't show in Up Next or New Episodes any more.", { refreshHome() }) { k, t, i -> TraktApi.dropShow(k, t, i) } }
     fun traktAddToList(id: TraktId, list: TraktApi.UserList) = traktDo(id, "Added to \"${list.name}\".") { k, t, i -> TraktApi.addToList(k, t, list.id, i) }
     fun traktRemoveFromList(id: TraktId, list: TraktApi.UserList) = traktDo(id, "Removed from \"${list.name}\".", { loadTraktTab() }) { k, t, i -> TraktApi.removeFromList(k, t, list.id, i) }
     fun traktCreateListAndAdd(id: TraktId, name: String) = traktDo(id, "Made the list \"$name\" and added ${id.title}.") { k, t, i ->

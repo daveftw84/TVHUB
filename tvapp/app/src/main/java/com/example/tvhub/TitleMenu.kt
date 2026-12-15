@@ -112,6 +112,8 @@ fun TitleMenuHost(vm: PlexViewModel, onOpen: (PlexItem) -> Unit) {
                         MenuLine("★", "Rate") { page = "rate" }
                     }
                     MenuLine("🙈", "Hide this title") { vm.hide(t); close() }
+                    // Shows: hidden on Trakt from Up Next and the calendar, and never auto-added again.
+                    if (id != null && id.isShow && signedIn && !Profiles.kids) MenuLine("⊘", "Drop show (hide from Up Next and New Episodes)") { vm.traktDrop(id); vm.hide(t); close() }
                 }
             }
         }

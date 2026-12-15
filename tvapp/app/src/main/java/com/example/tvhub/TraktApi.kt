@@ -651,8 +651,30 @@ object TraktApi {
             id, image(o) ?: cinemetaPoster(id), o.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, year, badge, facts = Facts.of(o))
     }
 
-    private fun episodeEntries(path: String, token: String, clientId: String, past: Boolean): List<TraktEntry> =
-        parseItems(JSONArray(get(clientId, path, token)), "shows").map { (el, id) ->
+    // --- Which shows count as "yours" for New Episodes: on your Watchlist or in your Collection, not hidden ---
+
+    private fun keysOf(id: TraktId): List<String> = listOfNotNull(id.imdb?.let { "i:$it" }, id.tmdb?.let { "t:$it" }, id.tvdb?.let { "v:$it" })
+    @Volatile private var tracked: Pair<Long, Pair<Set<String>, Set<String>>>? = null
+    /** Forgets the saved Watchlist / Collection / hidden shows (after you add, drop or hide one). */
+    fun forgetTracked() { tracked = null }
+
+    /**
+     * (shows on your Watchlist or in your Collection, shows hidden from progress or from the calendar), as ID keys.
+     * Kept 10 minutes. Shows you only watched once (or that only came from Plex history) aren't in the first set.
+     */
+    fun trackedShows(clientId: String, token: String): Pair<Set<String>, Set<String>> {
+        tracked?.let { (at, v) -> if (System.currentTimeMillis() - at < 600_000L) return v }
+        fun ids(path: String) = runCatching { parseItems(JSONArray(get(clientId, path, token)), "shows").flatMap { keysOf(it.second) } }.getOrDefault(emptyList())
+        val keep = (ids("/sync/watchlist/shows") + ids("/sync/collection/shows")).toSet()
+        val hide = (ids("/users/hidden/progress_watched?type=show&limit=1000") + ids("/users/hidden/calendar?type=show&limit=1000")).toSet()
+        return (keep to hide).also { tracked = System.currentTimeMillis() to it }
+    }
+
+    private fun episodeEntries(path: String, token: String, clientId: String, past: Boolean): List<TraktEntry> {
+        val (keep, hide) = trackedShows(clientId, token)
+        return parseItems(JSONArray(get(clientId, path, token)), "shows")
+            .filter { (_, id) -> val k = keysOf(id); k.any { it in keep } && k.none { it in hide } }
+            .map { (el, id) ->
             val ep = el.optJSONObject("episode")
             val aired = el.optString("first_aired")
             val code = "S${ep?.optInt("season")} E${ep?.optInt("number")}"
@@ -664,6 +686,7 @@ object TraktApi {
             val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
             if (past) l.filter { it.second < now }.sortedByDescending { it.second } else l.filter { it.second >= now }.sortedBy { it.second }
         }.map { it.first }
+    }
 
     /** Episodes of your shows that aired in the last [days] days, newest first. */
     fun newEpisodes(clientId: String, token: String, days: Int = 10): List<TraktEntry> =
@@ -877,8 +900,12 @@ object TraktApi {
     fun unwatch(clientId: String, token: String, id: TraktId) = send(clientId, token, "/sync/history/remove", syncBody(id))
 
     /** Hides a show you've given up on from Up Next and progress ("drop"); [drop] false brings it back. */
-    fun dropShow(clientId: String, token: String, id: TraktId, drop: Boolean = true) =
-        send(clientId, token, if (drop) "/users/hidden/progress_watched" else "/users/hidden/progress_watched/remove", syncBody(id))
+    fun dropShow(clientId: String, token: String, id: TraktId, drop: Boolean = true) {
+        // Hidden from both Up Next / progress and the calendar, so its new episodes stop showing too.
+        for (section in listOf("progress_watched", "calendar"))
+            send(clientId, token, if (drop) "/users/hidden/$section" else "/users/hidden/$section/remove", syncBody(id))
+        forgetTracked()
+    }
 
     /** Removes a paused movie or episode from Continue Watching. */
     fun clearPlayback(clientId: String, token: String, playbackId: Long) = delete(clientId, token, "/sync/playback/$playbackId")

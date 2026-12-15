@@ -306,7 +306,7 @@ fun TraktAccountSection(scope: kotlinx.coroutines.CoroutineScope) {
             var wlRule by remember { mutableStateOf(Opt.str(PlexViewModel.AUTO_WL_RULE, "2in7")) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { autoWl = !autoWl; Opt.set(PlexViewModel.AUTO_WL, autoWl) }, modifier = Modifier.focusRing(ButtonShape)) {
-                    Text(Ui.tr(if (autoWl) "Auto-add binged shows to Trakt Watchlist: on" else "Auto-add binged shows to Trakt Watchlist: off"))
+                    Text(Ui.tr(if (autoWl) "Auto-add binged shows to Trakt Watchlist & Collection: on" else "Auto-add binged shows to Trakt Watchlist & Collection: off"))
                 }
                 if (autoWl) Button(onClick = { wlRule = if (wlRule == "3") "2in7" else "3"; Opt.set(PlexViewModel.AUTO_WL_RULE, wlRule) }, modifier = Modifier.focusRing(ButtonShape)) {
                     Text(Ui.tr(if (wlRule == "3") "After 3 episodes" else "After 2 episodes in 7 days"))
