@@ -1893,7 +1893,14 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     HubTitle(item.displayTitle, item.displaySubtitle.orEmpty(), poster(item), item, item.progress, item.summary, resume = true) to
                         item.lastViewedAt * 1000
                 }
-                fun sameTitle(t: HubTitle): String = t.item?.let { it.showKey ?: it.ratingKey } ?: ("t:" + t.title.lowercase())
+                // One card per movie or show: the same title in 4K and HD, on two servers, or paused twice on Trakt shows once.
+                fun sameTitle(t: HubTitle): String {
+                    val i = t.item
+                    val show = i != null && (i.type == "episode" || i.type == "season" || i.type == "show") || t.traktId?.isShow == true
+                    if (show) return "s:" + (i?.showTitle ?: t.title).lowercase().replace(symbolsRx, "")
+                    return "m:" + (t.traktId?.imdb ?: i?.imdb ?: t.traktId?.tmdb ?: i?.tmdb
+                        ?: (t.title.lowercase().replace(symbolsRx, "") + (i?.year ?: "")))
+                }
                 cw = (traktCw.orEmpty().map { it to (traktWhen[it] ?: 0L) } + deckCards)
                     .sortedByDescending { it.second }
                     .distinctBy { sameTitle(it.first) }

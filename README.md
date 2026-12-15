@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.25.** Continue Watching shows each movie or show once. A title you have in more than one library or on more than one server (4K and HD copies, say), or that Trakt has paused more than once, used to fill the row with the same card; now only the most recent one stays.
+
 **5.24.** Live TV no longer lumps every sports channel into one big group. With Smart categories on, your provider's own sports and event groups (NFL, NBA, NHL, ESPN+, PPV and the rest) stay as they are; only channels in vague groups are sorted into Sports. The Sports shortcut at the top of Live TV keeps channels from the same group together instead of mixing them.
 
 **5.23.** Trailers have a fallback. When YouTube won't hand out a trailer's video file, or the file won't play, the trailer plays in YouTube's own player instead (muted behind the big picture, with sound on title pages). A Plex trailer that won't play is skipped from then on, so the YouTube trailer is used instead of retrying the broken one. Only a real trailer or teaser from Plex is used, not an interview or other extra.
