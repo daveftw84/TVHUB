@@ -524,11 +524,13 @@ private fun AppContent() {
                         // Everyone but kids: a bar across the top (like the big streaming apps) instead of a side menu.
                         // Home draws its big picture under the bar; every other screen starts below it.
                         val underBar = tab == Tab.HOME && Spotlight.on
-                        // Movies and TV Shows: the bar slides away while the remote is in the rows, and comes back on the way up.
-                        val barGone = TopBarAuto.hide && tab.plex && !menuFocused
+                        // Every screen: the bar slides away while the remote is on the screen itself, and comes back when you go
+                        // up to it (Up from the top, or Back).
+                        val barGone = (bodyFocused || (TopBarAuto.hide && tab.plex)) && !menuFocused
                         val barShift by androidx.compose.animation.core.animateFloatAsState(if (barGone) 1f else 0f,
                             androidx.compose.animation.core.tween(260), label = "bar")
-                        body(Modifier.fillMaxSize().padding(top = if (tvFullVideo || underBar) 0.dp else TopBarHeight * (1f - barShift),
+                        body(Modifier.fillMaxSize().onFocusChanged { bodyFocused = it.hasFocus }
+                            .padding(top = if (tvFullVideo || underBar) 0.dp else TopBarHeight * (1f - barShift),
                             start = if (tvFullVideo) 0.dp else 24.dp))
                         if (!tvFullVideo && !setupShown) {
                             val main = listOf(Tab.HOME, Tab.SHOWS, Tab.MOVIES, Tab.LIVE, Tab.GUIDE, Tab.SPORTS, Tab.YOUTUBE, Tab.GAMES, Tab.MUSIC)

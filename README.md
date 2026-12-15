@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.37.** The TV's top bar slides out of the way on every screen while you're browsing (it used to do this only on Movies and TV Shows), so the screen gets the full height. Press Up from the top of a screen, or Back, to bring it back.
+
 **5.36.** Live TV fixes: a programme from the archive that fails to play now says so, instead of quietly switching to the live channel while still showing it as from the archive; the TV guide grid stops at the edge of the screen instead of going through a whole week of programmes for every row (smoother scrolling); the event-channel name check works out which channels are event channels once per lineup instead of every few minutes; and a background callback no longer holds on to Live TV after it closes.
 
 **5.35.** Player fixes: the player's options no longer lose focus when the controls hide; turning the rotation lock on no longer keeps the next screens locked after you leave the player; "ends at" now allows for playback speed; and the sleep timer label counts down instead of standing still.
