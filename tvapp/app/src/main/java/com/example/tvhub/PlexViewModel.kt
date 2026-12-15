@@ -815,6 +815,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             val plexWatchedCount = io { index.watchedCount() }.getOrNull() ?: 0
             val topShows = traktShows.sortedByDescending { it.second.size }.take(40).map { (id, eps) -> "${id.title} (${eps.size} eps)" }
             val loved = if (token != null) io { (TraktApi.ratedHigh(key, token, "movies") + TraktApi.ratedHigh(key, token, "shows")).map { it.id.title } }.getOrNull().orEmpty().take(30) else emptyList()
+            // What they rated 1-4 or dropped on Trakt: told to the AI as "avoid", and never offered as a pick.
+            val disliked = if (token != null) io { TraktApi.ratedLow(key, token, "movies") + TraktApi.ratedLow(key, token, "shows") }.getOrNull().orEmpty() else emptyList()
+            val dropped = if (token != null) io { TraktApi.droppedShows(key, token) }.getOrNull().orEmpty() else emptyList()
+            val avoidKeys = (disliked + dropped).flatMap { listOfNotNull(it.imdb, it.tmdb?.let { t -> (if (it.isShow) "s" else "m") + t }) }.toSet()
             // What people are watching and talking about online today (web and social media, twice a day), on your Plex.
             val trends = io { Trends.get() }.getOrNull().orEmpty()
             val trendingOnPlex = io {
@@ -839,6 +843,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 if (traktMovies.isNotEmpty()) appendLine("Movies watched (${traktMovies.size} in all, a sample): " + traktMovies.shuffled().take(40).joinToString("; ") { it.title })
                 if (plexWatched.isNotEmpty()) appendLine("Watched on Plex ($plexWatchedCount titles, most-watched first): " + plexWatched.take(60).joinToString("; ") { it.displayTitle })
                 if (loved.isNotEmpty()) appendLine("Rated highly: " + loved.joinToString("; "))
+                if (disliked.isNotEmpty()) appendLine("Rated low (1-4/10), avoid titles like these: " + disliked.take(25).joinToString("; ") { it.title })
+                if (dropped.isNotEmpty()) appendLine("Dropped (stopped watching), avoid titles like these: " + dropped.take(25).joinToString("; ") { it.title })
                 Taste.seeds().takeIf { it.isNotEmpty() }?.let { t -> appendLine("Picked as favourites when setting up: " + t.joinToString("; ") { it.title }) }
                 if (hubContinue.isNotEmpty()) appendLine("In progress: " + hubContinue.take(15).joinToString("; ") { it.title })
                 if (liveShows.isNotEmpty()) appendLine("Watches on live TV: " + liveShows.take(15).joinToString("; "))
@@ -846,6 +852,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Titles on the server (unwatched first, a fresh mix each day), numbered for Claude.
             val pool = (trendingOnPlex.map { it.first } + io { index.sample(false, 450) + index.sample(true, 100) }.getOrNull().orEmpty()).distinctBy { it.ratingKey }
+                .filterNot { m -> m.imdb in avoidKeys || m.tmdb?.let { t -> (if (m.type == "show") "s" else "m") + t in avoidKeys } == true }
             val candidates = pool.mapIndexed { i, m -> AiPicks.Candidate(i, m.title, m.year, if (m.type == "show") "show" else "movie") }
             aiInputs = listOfNotNull(
                 if (token != null) Ui.tr("Trakt: {0} shows and {1} movies watched, {2} recent plays, {3} rated highly", traktShows.size, traktMovies.size, history.size, loved.size) else Ui.tr("Trakt: not signed in"),
@@ -3998,6 +4005,27 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     fun traktSetCollection(id: TraktId, add: Boolean) = traktDo(id, if (add) "Added to your Trakt collection." else "Removed from your Trakt collection.") { k, t, i -> TraktApi.setCollection(k, t, i, add) }
     fun traktSetFavorite(id: TraktId, add: Boolean) = traktDo(id, if (add) "Added to your Trakt favorites." else "Removed from your Trakt favorites.") { k, t, i -> TraktApi.setFavorite(k, t, i, add) }
     fun traktUnwatch(id: TraktId) = traktDo(id, "Removed from your Trakt history.", { if (traktTab == TraktTab.HISTORY) loadTraktTab() }) { k, t, i -> TraktApi.unwatch(k, t, i) }
+    /**
+     * Saves an AI row as one of your private Trakt lists. Connect that list in MDBList as a source and MDBList keeps it
+     * tidy for you (drops what you've watched, sorts by score), and the app can show it without asking the AI again.
+     */
+    fun saveRowAsTraktList(title: String, cards: List<HubTitle>) {
+        val ids = cards.mapNotNull { c -> c.traktId ?: c.item?.let { i -> if (i.imdb == null && i.tmdb == null) null else TraktId(i.title, i.imdb, i.tmdb, i.tvdb, i.type != "movie") } }
+            .distinctBy { it.imdb ?: it.tmdb }
+        if (ids.isEmpty()) { notice = Ui.tr("These titles have no IDs Trakt can use."); return }
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val r = io {
+                val token = TraktAccount.token(ctx) ?: throw IllegalStateException(Ui.tr("Sign in to Trakt first (Settings › Trakt)."))
+                val key = traktKey()
+                val list = TraktApi.createList(key, token, title.removePrefix("✨ ").take(48))
+                TraktApi.addManyToList(key, token, list.id, ids)
+            }
+            notice = r.fold({ Ui.tr("Saved \"{0}\" to your Trakt lists ({1} titles).", title.removePrefix("✨ "), ids.size.toString()) },
+                { it.message ?: Ui.tr("Couldn't save the list.") })
+        }
+    }
+
     /** Dropping a show also stops the binge tracker from ever adding it back. */
     private fun neverAutoAdd(id: TraktId) {
         val keys = listOfNotNull(id.imdb, id.tmdb).toSet()

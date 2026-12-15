@@ -232,7 +232,8 @@ fun NetflixHome(vm: PlexViewModel) {
         vm.hubAi.take(3).forEach { row ->   // the rest show further down, between the endless rows
             val cards = vm.aiCards(keep(row.cards)).let { if (it.size >= 3) fresh(it) else it }
             // A mixed row on the Movies or TV Shows page keeps only its own kind: too few left and it's skipped.
-            if (cards.size >= 3) item(key = "ai:" + row.title) { NfRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason) { items(cards) { t -> NfPoster(t, cardW, badge = vm.aiBadge(t), caption = true) { Habits.picked(row.title, t.title); openTitle(t) } } } }
+            if (cards.size >= 3) item(key = "ai:" + row.title) { NfRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason,
+                onSave = if (TraktAccount.signedIn) ({ vm.saveRowAsTraktList(row.title, cards) }) else null) { items(cards) { t -> NfPoster(t, cardW, badge = vm.aiBadge(t), caption = true) { Habits.picked(row.title, t.title); openTitle(t) } } } }
         }
         // Rows from the titles you picked ("Pick 3 you like"), or an invite to pick some.
         if (!Profiles.kids) {
@@ -331,7 +332,9 @@ fun NetflixHome(vm: PlexViewModel) {
             vm.endless(sec).forEachIndexed { i, row ->
                 val cards = keep(row.cards).let { l -> l.filter { idKey(it) !in shown }.takeIf { it.size >= 6 } ?: l }
                 if (cards.size >= 6) item(key = "endless:$i") {
-                    NfRow(row.title, row.note) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } }
+                    NfRow(row.title, row.note, onSave = if (row.title.startsWith("✨ ") && TraktAccount.signedIn) ({ vm.saveRowAsTraktList(row.title, cards) }) else null) {
+                        items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } }
+                    }
                 }
             }
             val loaded = vm.endless(sec).size
@@ -439,7 +442,7 @@ private fun HeroButton(label: String, primary: Boolean = false, modifier: Modifi
 }
 
 @Composable
-private fun NfRow(title: String, note: String? = null, onSeeAll: (() -> Unit)? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+private fun NfRow(title: String, note: String? = null, onSeeAll: (() -> Unit)? = null, onSave: (() -> Unit)? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     val tv = rememberIsTv()
     Column(Modifier.padding(top = 14.dp)) {
         // The note goes under the title (beside a long title it was squeezed into a tall, empty-looking column).
@@ -449,6 +452,8 @@ private fun NfRow(title: String, note: String? = null, onSeeAll: (() -> Unit)? =
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 note?.let { Text(it, color = Color(0xFF8C8C8C), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
+            onSave?.let { Text("＋ " + Ui.tr("Save as Trakt list"), color = Color(0xFFBBBBBB), style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.focusRing(RoundedCornerShape(6.dp)).clickable(onClick = it).padding(4.dp)) }
             onSeeAll?.let { Text("See all ›", color = Color(0xFFBBBBBB), style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.focusRing(RoundedCornerShape(6.dp)).clickable(onClick = it).padding(4.dp)) }
         }

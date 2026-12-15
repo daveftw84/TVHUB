@@ -384,7 +384,8 @@ fun HomeScreen(
         }
         if (vod && show(HomeCategory.AI_PICKS)) plex.hubAi.forEach { row ->
             val cards = plex.aiCards(row.cards)
-            if (cards.isNotEmpty()) item(key = "ai:" + row.title) { HubRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason, cards.size, all = cards) { items(cards) { t -> PosterCard(t, posterW, badge = plex.aiBadge(t)) { Habits.picked(row.title, t.title); onTitle(t) } } } }
+            if (cards.isNotEmpty()) item(key = "ai:" + row.title) { HubRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason, cards.size, all = cards,
+                onSave = if (TraktAccount.signedIn) ({ plex.saveRowAsTraktList(row.title, cards) }) else null) { items(cards) { t -> PosterCard(t, posterW, badge = plex.aiBadge(t)) { Habits.picked(row.title, t.title); onTitle(t) } } } }
         }
         // The season's rows (Holiday in December...) and today's rotating picks: new every visit.
         if (vod && show(HomeCategory.TRENDING_ROWS)) plex.hubDynamic.forEach { (title, cards) ->
@@ -795,9 +796,9 @@ private fun SectionTitle(title: String, count: Int? = null, note: String? = null
 }
 
 @Composable
-private fun SeeAllLink(onClick: () -> Unit) {
+private fun SeeAllLink(label: String = "See All  ›", onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    Text("See All  ›", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+    Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
         color = if (focused) Color(0xFF0A0A0A) else Color(0xFFB3B3B3),
         modifier = Modifier.onFocusChanged { focused = it.isFocused }.clip(RoundedCornerShape(50))
             .background(if (focused) Color.White else Color.Transparent).clickable(onClick = onClick)
@@ -1204,9 +1205,16 @@ private fun HubRow(
     note: String? = null,
     count: Int? = null,
     all: List<HubTitle>? = null,   // rows of titles: "See All ›" opens them as a grid
+    onSave: (() -> Unit)? = null,  // AI rows: save as a Trakt list
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
-    val seeAll: (@Composable () -> Unit)? = if (all != null && all.size > 6) { { SeeAllLink { SeeAll.open = title to all } } } else null
+    val hasAll = all != null && all.size > 6
+    val seeAll: (@Composable () -> Unit)? = if (hasAll || onSave != null) { {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            onSave?.let { SeeAllLink(Ui.tr("Save as Trakt list"), it) }
+            if (hasAll) SeeAllLink { SeeAll.open = title to all!! }
+        }
+    } } else null
     Column {
         SectionTitle(title, count, note, action = seeAll)
         Spacer(Modifier.height(10.dp))

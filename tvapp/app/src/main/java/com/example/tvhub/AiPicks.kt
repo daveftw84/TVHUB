@@ -88,7 +88,8 @@ object AiPicks {
                 "taste they really show (\"Because you binged Severance\", \"More of the dark thrillers you finish\", \"Short comedies for " +
                 "your late nights\"), with a one-sentence honest reason. Lean into the genres they finish and away from what they drop; fit " +
                 "the time of day and season; give a row to titles trending online that suit their taste when there are some; mix favourites " +
-                "with discoveries; prefer unwatched titles; never repeat a title across rows. No hype, urgency or guilt in the wording. " +
+                "with discoveries; prefer unwatched titles; never repeat a title across rows; steer clear of titles like the ones they rated " +
+                "low or dropped. No hype, urgency or guilt in the wording. " +
                 "Write titles and reasons in the viewer's language.",
         "VIEWER\n$profile", candidates)
 

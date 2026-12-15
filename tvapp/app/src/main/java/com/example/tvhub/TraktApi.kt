@@ -431,6 +431,14 @@ object TraktApi {
     fun collection(clientId: String, token: String, kind: String): List<Title> =
         titles(clientId, "/sync/collection/$kind?extended=full,images", kind, token)
 
+    /** Titles you rated 4 or less (for AI picks: "avoid what's like these"), as IDs. */
+    fun ratedLow(clientId: String, token: String, kind: String): List<TraktId> =
+        parseItems(JSONArray(get(clientId, "/sync/ratings/$kind", token)), kind).filter { it.first.optInt("rating") in 1..4 }.map { it.second }
+
+    /** Shows you dropped (hidden from progress) on Trakt, as IDs. */
+    fun droppedShows(clientId: String, token: String): List<TraktId> =
+        parseItems(JSONArray(get(clientId, "/users/hidden/progress_watched?type=show&limit=500", token)), "shows").map { it.second }
+
     /** Titles you rated 8 or more, best first. */
     fun ratedHigh(clientId: String, token: String, kind: String): List<Title> =
         parseItems(JSONArray(get(clientId, "/sync/ratings/$kind?extended=full,images", token)), kind)
