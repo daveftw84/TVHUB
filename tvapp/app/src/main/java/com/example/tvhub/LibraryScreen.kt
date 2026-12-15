@@ -1585,9 +1585,18 @@ private fun PlexPlayerScreen(vm: PlexViewModel, media: PlexItem, url: String) {
     var rotationLocked by remember { mutableStateOf(false) }
     var tick by remember { mutableStateOf(0) }            // redraws the clock
     // The clock and the ⋯ button show and hide with the player's own controls (they used to stay on screen for good).
-    var controlsShown by remember { mutableStateOf(true) }
+    var controlsShown by remember { mutableStateOf(false) }   // set by the player's own controls (shown or hidden)
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); tick++ } }
+    // The clock and ⋯ follow the player's controls; if they ever miss the "hidden" signal, they catch up within a second.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000)
+            val v = playerViewRef ?: continue
+            val shown = v.isControllerFullyVisible
+            if (controlsShown && !shown && !showTools) { controlsShown = false; v.requestFocus() }
+        }
+    }
     LaunchedEffect(togetherOn) { if (togetherOn) Together.keepInSync(player) }
 
     DisposableEffect(Unit) {
