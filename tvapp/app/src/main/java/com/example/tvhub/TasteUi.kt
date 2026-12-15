@@ -31,6 +31,8 @@ import coil.compose.AsyncImage
  */
 private class TasteState(val chosen: androidx.compose.runtime.snapshots.SnapshotStateList<Taste.Seed>) {
     var grid by mutableStateOf<List<Taste.Seed>?>(null)
+    var round by mutableStateOf(0)
+    var loading by mutableStateOf(false)
     fun has(s: Taste.Seed) = chosen.any { it.title == s.title && it.show == s.show }
     fun toggle(s: Taste.Seed) { if (has(s)) chosen.removeAll { it.title == s.title && it.show == s.show } else chosen += s }
 }
@@ -38,12 +40,28 @@ private class TasteState(val chosen: androidx.compose.runtime.snapshots.Snapshot
 @Composable
 private fun rememberTasteState(vm: PlexViewModel): TasteState {
     val st = remember { TasteState(mutableStateListOf<Taste.Seed>().apply { addAll(Taste.seeds()) }) }
-    LaunchedEffect(Unit) {
-        val g = vm.tasteGrid()
-        // Earlier picks stay on the grid, first.
-        st.grid = (st.chosen.toList() + g).distinctBy { (if (it.show) "tv" else "m") + (it.tmdb ?: it.imdb ?: it.title) }
+    LaunchedEffect(st.round) {
+        st.loading = true
+        // "Show different titles": the titles on screen now are left out, so the new batch is all new.
+        val shown = if (st.round == 0) emptySet() else st.grid.orEmpty().map { seedKey(it) }.toSet()
+        val g = vm.tasteGrid(st.round, shown)
+        // Your picks stay on the grid, first (checked), whatever batch is showing.
+        st.grid = (st.chosen.toList() + g).distinctBy { seedKey(it) }
+        st.loading = false
     }
     return st
+}
+
+private fun seedKey(s: Taste.Seed) = (if (s.show) "tv" else "m") + (s.tmdb ?: s.imdb ?: s.title)
+
+/** "🔄 Show different titles": a fresh, just as varied batch; titles you've checked stay. */
+@Composable
+private fun RefreshPill(st: TasteState) {
+    if (!Tmdb.configured) return
+    TextButton(onClick = { if (!st.loading) st.round++ }, enabled = !st.loading,
+        modifier = Modifier.focusRing(RoundedCornerShape(50)).clip(RoundedCornerShape(50)).background(Color(0x22FFFFFF))) {
+        Text(if (st.loading && st.grid != null) Ui.tr("Loading…") else Ui.tr("🔄 Show different titles"), color = Color.White, style = MaterialTheme.typography.labelLarge)
+    }
 }
 
 /** One poster: tap / OK selects it (white border and a check), again to unselect. */
@@ -78,6 +96,7 @@ fun TastePicker(vm: PlexViewModel, columns: Int, onSaved: () -> Unit) {
     val chosen = st.chosen
     val g = st.grid
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (g != null && g.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { RefreshPill(st) }
         when {
             g == null -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp); Spacer(Modifier.width(12.dp)); Text(Ui.tr("Loading titles…"), color = Color.White)
@@ -118,8 +137,12 @@ fun TasteScreen(vm: PlexViewModel, onClose: () -> Unit) {
                             style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
                         TextButton(onClick = onClose, modifier = Modifier.focusRing(ButtonShape)) { Text(Ui.tr("Close"), color = Color(0xFFAAAAAA)) }
                     }
-                    Text(Ui.tr("This helps us find TV shows and movies you'll love. Select the ones you like."),
-                        color = Color(0xFFCCCCCC), textAlign = TextAlign.Start, modifier = Modifier.padding(top = 6.dp))
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(Ui.tr("This helps us find TV shows and movies you'll love. Select the ones you like."),
+                            color = Color(0xFFCCCCCC), textAlign = TextAlign.Start, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(12.dp))
+                        RefreshPill(st)
+                    }
                     if (TraktAccount.signedIn && !vm.couchMoneyFound)
                         Text(Ui.tr("Tip: connect CouchMoney (couchmoney.tv) to your Trakt account once. It turns your picks and ratings into recommendation lists that update by themselves, and TV Hub shows them as rows."),
                             color = Color(0xFF9FD3FF), modifier = Modifier.padding(top = 10.dp))

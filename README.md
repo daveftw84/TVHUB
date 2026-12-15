@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.40.** A much more varied "Select 3 or more you like" grid: titles now come from eight genre groups in turn (action & adventure, comedy, sci-fi & fantasy, crime & thrillers, drama, horror, adult animation, documentaries & true crime), so any 8 posters in a row cover all eight. Only well-known, already released titles; no talk shows, news or reality; at most one title from any franchise (TMDB collections, plus one Marvel, one DC and one Star Wars/Lucasfilm title) and no title twice. A new "🔄 Show different titles" button loads a fresh batch without losing what you've already picked.
+
 **5.39.** Fixes a build error from 5.31 (the "Drop show" menu line) that stopped 5.31–5.38 from being released. This version brings all of them out at once.
 
 **5.38.** No more "Because you picked …" rows: one per pick took a lot of room and repeated the same titles. Your picks still shape everything behind the scenes: they're blended into "Top picks for you" (when CouchMoney isn't connected), they're part of what the ✨ AI rows learn from alongside your Plex and Trakt history, and they're rated 9/10 on Trakt so CouchMoney learns them too.

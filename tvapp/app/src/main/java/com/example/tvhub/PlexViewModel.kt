@@ -542,8 +542,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     private var tasteJob: Job? = null
 
     /** Posters to pick from: TMDB's well-known titles (marked when on your Plex), else a mix from your Plex. */
-    suspend fun tasteGrid(): List<Taste.Seed> {
-        val fromTmdb = io { Taste.gridFromTmdb() }.getOrNull().orEmpty()
+    suspend fun tasteGrid(round: Int = 0, exclude: Set<String> = emptySet()): List<Taste.Seed> {
+        val fromTmdb = withContext(Dispatchers.IO) { runCatching { Taste.gridFromTmdb(round, exclude) } }.getOrNull().orEmpty()
         if (fromTmdb.isNotEmpty()) {
             val have = io { index.matchEach(fromTmdb.map { TraktId(it.title, null, it.tmdb, null, it.show) }) }.getOrNull()
             return fromTmdb.mapIndexed { i, sd -> if (have?.getOrNull(i) != null) sd.copy(onPlex = true) else sd }

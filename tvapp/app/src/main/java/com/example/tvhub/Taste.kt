@@ -2,6 +2,9 @@ package com.example.tvhub
 
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 
 /**
  * "Pick 3 you like": titles the viewer chose on day one, so recommendations are personal straight away.
@@ -42,37 +45,93 @@ object Taste {
     }
 
     /** Posters to choose from: well-known hits across genres, movies and shows mixed (TMDB). Empty without a TMDB key. */
-    fun gridFromTmdb(): List<Seed> {
+    /**
+     * The posters to pick from, built for variety: eight genre buckets (action, comedy, sci-fi & fantasy, crime &
+     * thrillers, drama, horror, adult animation, documentaries & true crime) taken in turn, so any 8 posters in a row
+     * cover all eight. Well-known released titles only (1500+ votes for films), no talk shows, news or reality, one
+     * title per franchise (TMDB collection, Marvel / DC / Lucasfilm, or the same base title) and no title twice.
+     * [round] picks other pages for "Show different titles"; [exclude] keys ("m123" / "tv123") are already on screen.
+     */
+    suspend fun gridFromTmdb(round: Int = 0, exclude: Set<String> = emptySet()): List<Seed> {
         if (!Tmdb.configured) return emptyList()
         val lang = Tmdb.lang()
-        fun list(path: String, show: Boolean?): List<Seed> = runCatching {
-            val a = Tmdb.get(path + (if ('?' in path) "&" else "?") + "language=$lang", 86_400_000L).optJSONArray("results") ?: return@runCatching emptyList()
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val page = round % 5 + 1
+        val sort = if (round % 2 == 0) "popularity.desc" else "vote_count.desc"
+        val noTalk = "10767%2C10763%2C10764"
+        fun movie(q: String) = "/discover/movie?$q&vote_count.gte=1500&primary_release_date.lte=$today&sort_by=$sort&page=$page"
+        fun tv(q: String, votes: Int = 500) = "/discover/tv?$q&vote_count.gte=$votes&first_air_date.lte=$today&sort_by=$sort&page=$page"
+        fun list(path: String, show: Boolean): List<Seed> = runCatching {
+            val a = Tmdb.get("$path&language=$lang", 86_400_000L).optJSONArray("results") ?: return@runCatching emptyList()
             (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { o ->
-                val isShow = show ?: (o.optString("media_type") == "tv")
-                if (show == null && o.optString("media_type") !in setOf("tv", "movie")) return@mapNotNull null
                 val poster = o.optString("poster_path").ifEmpty { return@mapNotNull null }
-                val date = o.optString(if (isShow) "first_air_date" else "release_date")
-                Seed(o.optInt("id").toString(), null, isShow, o.optString(if (isShow) "name" else "title"), date.take(4).toIntOrNull() ?: 0,
-                    o.optJSONArray("genre_ids")?.let { g -> (0 until g.length()).map { g.getInt(it) } }.orEmpty(), "https://image.tmdb.org/t/p/w342$poster")
+                val genres = o.optJSONArray("genre_ids")?.let { g -> (0 until g.length()).map { g.getInt(it) } }.orEmpty()
+                if (genres.any { it in TALK }) return@mapNotNull null
+                val date = o.optString(if (show) "first_air_date" else "release_date")
+                Seed(o.optInt("id").toString(), null, show, o.optString(if (show) "name" else "title"), date.take(4).toIntOrNull() ?: 0,
+                    genres, "https://image.tmdb.org/t/p/w342$poster")
             }
         }.getOrDefault(emptyList())
-        val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
-        val sources = listOf(
-            list("/trending/all/week", null),
-            list("/discover/movie?sort_by=vote_count.desc&primary_release_date.gte=${year - 12}-01-01", false),
-            list("/discover/tv?sort_by=vote_count.desc&first_air_date.gte=${year - 15}-01-01", true),
-            list("/discover/movie?sort_by=popularity.desc&vote_count.gte=500", false),
-            list("/discover/tv?sort_by=popularity.desc&vote_count.gte=300", true),
+        // Each bucket: its films and its shows, alternating.
+        val bucketPaths: List<List<Pair<String, Boolean>>> = listOf(
+            listOf(movie("with_genres=28%7C12&without_genres=16") to false, tv("with_genres=10759&without_genres=16%2C$noTalk") to true),
+            listOf(movie("with_genres=35&without_genres=16") to false, tv("with_genres=35&without_genres=16%2C$noTalk") to true),
+            listOf(movie("with_genres=878%7C14&without_genres=16") to false, tv("with_genres=10765&without_genres=16%2C$noTalk") to true),
+            listOf(movie("with_genres=80%7C53%7C9648") to false, tv("with_genres=80%7C9648&without_genres=$noTalk") to true),
+            listOf(movie("with_genres=18&without_genres=35%2C28%2C27%2C16") to false, tv("with_genres=18&without_genres=35%2C80%2C10765%2C16%2C$noTalk") to true),
+            listOf(movie("with_genres=27") to false),
+            listOf(movie("with_genres=16&without_genres=10751") to false, tv("with_genres=16&without_genres=10751%2C10762%2C$noTalk", 300) to true),
+            listOf(movie("with_genres=99").replace("vote_count.gte=1500", "vote_count.gte=300") to false, tv("with_genres=99&without_genres=$noTalk", 100) to true),
         )
-        // Take turns from each list so comedy, drama, horror, kids and true crime all show up near the top.
-        val out = LinkedHashMap<String, Seed>()
+        val buckets = kotlinx.coroutines.coroutineScope {
+            bucketPaths.map { paths -> paths.map { (p, show) -> async(kotlinx.coroutines.Dispatchers.IO) { list(p, show).shuffled(kotlin.random.Random(round * 31 + p.hashCode())) } } }
+                .map { parts -> parts.awaitAll().let { l -> (0 until (l.maxOfOrNull { it.size } ?: 0)).flatMap { i -> l.mapNotNull { it.getOrNull(i) } } } }
+        }
+        // Franchise of each film: its TMDB collection, or Marvel / DC / Lucasfilm (looked up once, kept a month).
+        val films = buckets.flatMap { b -> b.filter { !it.show }.take(12) }.distinctBy { it.tmdb }
+        val gate = kotlinx.coroutines.sync.Semaphore(6)
+        val franchise: Map<String, String?> = kotlinx.coroutines.coroutineScope {
+            films.mapNotNull { f -> f.tmdb }.map { id -> async(kotlinx.coroutines.Dispatchers.IO) { gate.withPermit { id to franchiseOf(id) } } }.awaitAll().toMap()
+        }
+        val out = ArrayList<Seed>()
+        val keys = HashSet(exclude); val titles = HashSet<String>(); val bases = HashSet<String>(); val sets = HashSet<String>()
         var i = 0
-        while (out.size < 48 && sources.any { i < it.size }) {
-            sources.forEach { l -> l.getOrNull(i)?.let { s -> out.putIfAbsent((if (s.show) "tv" else "m") + s.tmdb, s) } }
+        while (out.size < 48 && buckets.any { i < it.size }) {
+            for (b in buckets) {
+                // Each bucket gives one title per turn: the next one that isn't a repeat.
+                var j = i
+                while (j < b.size) {
+                    val sd = b[j]; j++
+                    val key = (if (sd.show) "tv" else "m") + sd.tmdb
+                    val title = sd.title.lowercase().trim()
+                    val base = baseTitle(sd.title)
+                    val set = if (sd.show) null else sd.tmdb?.let { franchise[it] }
+                    if (key in keys || title in titles || base in bases || (set != null && set in sets)) continue
+                    keys += key; titles += title; bases += base; set?.let { sets += it }
+                    out += sd; break
+                }
+            }
             i++
         }
-        return out.values.toList()
+        return out
     }
+
+    private val TALK = setOf(10767, 10763, 10764)
+    /** Marvel Studios, Marvel Entertainment, DC Entertainment, DC Films, DC Comics, Lucasfilm. */
+    private val FRANCHISE_STUDIOS = setOf(420, 7505, 9993, 128064, 429, 1)
+
+    /** A film's franchise: "c<collection>" or "s<studio>" for the big shared universes, else null. */
+    private fun franchiseOf(tmdb: String): String? = runCatching {
+        val o = Tmdb.get("/movie/$tmdb", 30 * 86_400_000L)
+        o.optJSONArray("production_companies")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).optInt("id") }.firstOrNull { it in FRANCHISE_STUDIOS } }?.let { return@runCatching "s$it" }
+        o.optJSONObject("belongs_to_collection")?.optInt("id")?.takeIf { it > 0 }?.let { "c$it" }
+    }.getOrNull()
+
+    /** "Avengers: Endgame", "Dune: Part Two", "Toy Story 3" -> "avengers", "dune", "toy story". */
+    private fun baseTitle(t: String): String = t.lowercase()
+        .substringBefore(":").substringBefore(" - ").substringBefore(" – ")
+        .replace(Regex("\\s+(part\\s+\\w+|chapter\\s+\\w+|\\d+|[ivx]+)$"), "")
+        .replace(Regex("^the\\s+"), "").trim()
 
     data class Rec(val title: TraktApi.Title, val genres: List<Int>)
 
