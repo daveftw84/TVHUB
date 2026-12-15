@@ -340,6 +340,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             "All" -> channels.distinctBy { it.key }
             "Favorites" -> channels.filter { it.key in favorites }.distinctBy { it.key }
             "Sports" -> channels.filter { Sports.isSportsChannel(it.name) || Sports.isSportsChannel(it.group) }.distinctBy { it.key }
+                .let { l -> val order = allGroups.withIndex().associate { it.value to it.index }; l.sortedBy { order[it.group] ?: Int.MAX_VALUE } }   // kept together by group
             MyChannels.GROUP -> MyChannels.asLive()
             SportMix.GROUP -> SportMix.asLive()
             in LiveThemes.groups.keys -> LiveThemes.groups[groupName].orEmpty()

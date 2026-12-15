@@ -134,6 +134,9 @@ object PlaylistMix {
         // Foreign channels first: never in your Sports or Entertainment, one group per country instead.
         if (rules[0].second.containsMatchIn(g)) return "Adult"
         regionOf(ch)?.let { return foreignGroup(it) }
+        // Your provider's own sports and event groups (NFL, NBA, ESPN+, PPV...) stay as they are: lumping them all into one
+        // "Sports" group made a huge list you couldn't find anything in.
+        if (rules.any { (cat, rx) -> (cat == "Sports" || cat == "Events & PPV") && rx.containsMatchIn(g) }) return g
         rules.firstOrNull { it.second.containsMatchIn(g) }?.let { return it.first }
         rules.firstOrNull { it.second.containsMatchIn(ch.name) }?.let { return it.first }
         return "Entertainment"

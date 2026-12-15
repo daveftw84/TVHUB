@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.24.** Live TV no longer lumps every sports channel into one big group. With Smart categories on, your provider's own sports and event groups (NFL, NBA, NHL, ESPN+, PPV and the rest) stay as they are; only channels in vague groups are sorted into Sports. The Sports shortcut at the top of Live TV keeps channels from the same group together instead of mixing them.
+
 **5.23.** Trailers have a fallback. When YouTube won't hand out a trailer's video file, or the file won't play, the trailer plays in YouTube's own player instead (muted behind the big picture, with sound on title pages). A Plex trailer that won't play is skipped from then on, so the YouTube trailer is used instead of retrying the broken one. Only a real trailer or teaser from Plex is used, not an interview or other extra.
 
 **5.22.** Search on the Movies and TV Shows pages is quicker and steadier. It answers from the copy of your library saved on the device as you type, and only asks the Plex server when that finds little, or when you press the keyboard's Search key (which also finds episodes by name). Results from the server are added after the ones already shown instead of reshuffling them. Searching from Movies shows only movies, and from TV Shows only shows and episodes. There's an ✕ to clear the box.
