@@ -17,3 +17,5 @@ tvapp/app/src/main/assets/groq_key.txt
 tvapp/app/src/main/assets/openrouter_key.txt
 tvapp/app/src/main/assets/youtube_key.txt
 tvapp/app/src/main/assets/sportsdb_key.txt
+tvapp/app/src/main/assets/google_client_id.txt
+tvapp/app/src/main/assets/google_client_secret.txt
