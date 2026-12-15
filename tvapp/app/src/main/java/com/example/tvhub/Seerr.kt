@@ -94,7 +94,7 @@ object MdbList {
         val a = try { org.json.JSONArray(json) } catch (_: Exception) { JSONObject(json).optJSONArray("lists") ?: org.json.JSONArray() }
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map {
             TraktApi.UserList(it.optString("id"), it.optString("name"), it.optInt("items"), "mdblist",
-                it.optString("mediatype").takeIf { m -> m.isNotEmpty() && m != "null" })
+                it.optString("mediatype").takeIf { m -> m.isNotEmpty() && m != "null" }, it.optInt("likes", -1))
         }.filter { it.id.isNotEmpty() && it.id != "null" }
     }
 
@@ -117,7 +117,10 @@ object MdbList {
         val pool = ArrayList<TraktApi.UserList>()
         runCatching { pool += topLists() }
         // A few search words a day, not all of them: each search uses the shared key's daily limit.
-        words.shuffled(java.util.Random(day + if (show) 7 else 3)).take(5).forEach { w -> runCatching { pool += searchLists(w) } }
+        // Found lists must be well liked (or, when MDBList doesn't say, big): no obscure one-person lists.
+        words.shuffled(java.util.Random(day + if (show) 7 else 3)).take(5).forEach { w ->
+            runCatching { pool += searchLists(w).filter { it.likes >= 20 || (it.likes < 0 && it.count >= 40) }.sortedByDescending { it.likes }.take(6) }
+        }
         val want = if (show) "show" else "movie"
         return pool.distinctBy { it.id }
             .filter { it.count >= 10 && (it.kind == null || it.kind.startsWith(want)) }

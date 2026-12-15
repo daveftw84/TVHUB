@@ -229,7 +229,7 @@ fun NetflixHome(vm: PlexViewModel) {
                 Pill(Ui.tr("Try again")) { vm.loadAiPicks(emptyList(), force = true) }
             }
         }
-        vm.hubAi.forEach { row ->
+        vm.hubAi.take(3).forEach { row ->   // the rest show further down, between the endless rows
             val cards = vm.aiCards(keep(row.cards)).let { if (it.size >= 3) fresh(it) else it }
             // A mixed row on the Movies or TV Shows page keeps only its own kind: too few left and it's skipped.
             if (cards.size >= 3) item(key = "ai:" + row.title) { NfRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason) { items(cards) { t -> NfPoster(t, cardW, badge = vm.aiBadge(t), caption = true) { Habits.picked(row.title, t.title); openTitle(t) } } } }

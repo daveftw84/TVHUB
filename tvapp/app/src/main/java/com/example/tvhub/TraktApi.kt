@@ -441,7 +441,7 @@ object TraktApi {
                 Title(id, obj.optInt("year"), obj.optString("overview").takeIf { it.isNotEmpty() && it != "null" }, image(obj) ?: cinemetaPoster(id), Facts.of(obj))
             }
 
-    data class UserList(val id: String, val name: String, val count: Int, val owner: String? = null, val kind: String? = null)
+    data class UserList(val id: String, val name: String, val count: Int, val owner: String? = null, val kind: String? = null, val likes: Int = -1)
 
     /** Your own lists, plus lists you liked. */
     fun myLists(clientId: String, token: String): List<UserList> {

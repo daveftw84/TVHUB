@@ -638,16 +638,6 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
-            if (MdbList.key.isNotEmpty()) {
-                // A different few each day, picked from many lists, not always the same top two.
-                val pick = io { MdbList.variety(section == "show", mdbWords(section == "show")) }.getOrNull().orEmpty().take(4)
-                for (l in pick) {
-                    val list = io { MdbList.items(l.id).map { e -> TraktApi.Title(e.id, e.year, e.overview, e.poster) } }.getOrNull().orEmpty()
-                    cards(list, max = 40).takeIf { it.size >= 4 }?.let {
-                        out += AiRow(l.name, Ui.tr("MDBList · IMDb, Rotten Tomatoes and Trakt scores"), it); listRows = out.toList()
-                    }
-                }
-            }
             listRows = out.toList()
         }
     }
@@ -1148,7 +1138,15 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             add(Ui.tr("Best of the {0}s", "$d"), "TMDB") { tmdbList(discover("$f.gte=$d-01-01&$f.lte=${d + 9}-12-31&sort_by=vote_count.desc"), show) }
         }
         // MDBList's top public lists.
-        runCatching { MdbList.variety(show, mdbWords(show)) }.getOrNull().orEmpty().drop(4).take(24).forEach { l ->
+        // More AI shelves than fit at the top (the first 3 show there), each still filtered and scored.
+        hubAi.drop(3).forEach { row -> add("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason) {
+            row.cards.mapNotNull { c ->
+                val id = c.traktId ?: c.item?.let { i -> if (i.imdb == null && i.tmdb == null) null else TraktId(i.title, i.imdb, i.tmdb, i.tvdb, i.type != "movie") }
+                id?.let { TraktApi.Title(it, c.item?.year ?: 0, c.overview, c.poster) }
+            }
+        } }
+        // Well-liked public MDBList lists (top lists and lists for your genres), only down here, never at the top.
+        runCatching { MdbList.variety(show, mdbWords(show)) }.getOrNull().orEmpty().take(24).forEach { l ->
             add(l.name, "MDBList") {
                 MdbList.items(l.id).filter { it.id.isShow == show }.map { e ->
                     TraktApi.Title(e.id, e.year, e.overview, e.poster ?: TmdbPosters.url(show, e.id.tmdb, e.id.imdb, 342, null))
@@ -1180,7 +1178,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     val got = cards(list, max = 40).filter { c ->
                         val isShow = c.item?.type?.let { it != "movie" } ?: c.traktId?.isShow
                         isShow == wantShow && !isHidden(c)
-                    }.sortedBy { if (it.item != null) 0 else 1 }
+                    }.sortedBy { if (it.item != null) 0 else 1 }.let { if (label.first.startsWith("✨ ")) aiCards(it) else it }   // AI: watched filter and score gate
                     // One key per title whether or not it's on Plex (TMDB number first), so it can't show twice.
                     val fresh = got.filter { st.seen.add(it.traktId?.tmdb?.let { n -> "tmdb:$n" } ?: it.item?.tmdb?.let { n -> "tmdb:$n" }
                         ?: it.item?.ratingKey ?: ("t:" + it.title.lowercase())) }
@@ -1348,12 +1346,20 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         notice = Ui.tr(if (removed) "Removed \"{0}\" from {1}'s profile." else "Pinned \"{0}\" to {1}'s profile.", name, who)
     }
 
+    /** What this kid watches (kept per kids' profile, never mixed with another child or a grown-up): show or movie → plays. */
+    private fun kidSignals(): org.json.JSONObject = runCatching { org.json.JSONObject(Opt.str("kid_watch_signals", "{}")) }.getOrElse { org.json.JSONObject() }
+    private fun kidWatched(item: PlexItem) {
+        val k = (if (item.type == "episode") item.showKey else item.ratingKey) ?: return
+        val o = kidSignals(); o.put(k, o.optInt(k) + 1); Opt.set("kid_watch_signals", o.toString())
+    }
+
     private fun loadKidsMdbRows() {
         if (!Profiles.kids || MdbList.key.isEmpty()) { kidsMdbRows = emptyList(); return }
         val me = Profiles.activeId
         viewModelScope.launch {
             val allowed = (kidsMovies + kidsShows).mapNotNull { it.ratingKey }.toSet()
             if (allowed.isEmpty()) return@launch
+            val sig = kidSignals()
             val pinned = kidsPins(me).map { (id, name) -> TraktApi.UserList(id, name, 99, "mdblist") }
             // Family lists: found by name, a few searches a day so the shared key lasts.
             val kid = Regex("(?i)kid|family|animat|cartoon|disney|pixar|dreamworks|ghibli|preschool|children")
@@ -1369,6 +1375,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 // a list's other titles have no rating we can trust, so they're left out.
                 val items = io { index.matchExternal(MdbList.items(l.id).map { it.id }) }.getOrNull().orEmpty()
                     .filter { it.ratingKey in allowed && Kids.safe(it) }
+                    .sortedByDescending { sig.optInt(it.ratingKey ?: "") }   // what this child watches most first
                 if (items.size >= 4) { out += ("✦ " + l.name) to items.take(40); kidsMdbRows = out.toList() }
             }
             kidsMdbRows = out.toList()
@@ -1396,6 +1403,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             // Spanish mode: Spanish titles first for the kids too.
             if (LangMode.on) { movies.sortBy { if (LangMode.hasModeAudio(this@PlexViewModel, it)) 0 else 1 }; shows.sortBy { if (LangMode.hasModeAudio(this@PlexViewModel, it)) 0 else 1 } }
             KidsGuard.boosted().takeIf { it.isNotEmpty() }?.let { up -> movies.sortBy { if (it.ratingKey in up) 0 else 1 }; shows.sortBy { if (it.ratingKey in up) 0 else 1 } }
+            kidSignals().let { sig -> if (sig.length() > 0) { movies.sortByDescending { sig.optInt(it.ratingKey ?: "") }; shows.sortByDescending { sig.optInt(it.ratingKey ?: "") } } }
             kidsMovies = movies; kidsShows = shows
             loadKidsEpisodeRows(shows)
             loadKidsMdbRows()
@@ -3674,6 +3682,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             } catch (_: Throwable) {
             }
             // Your viewing habits (on this device) teach AI picks what you finish and what you drop.
+            if (state == "stopped" && durationMs > 0 && Profiles.kids && timeMs >= 120_000L) runCatching { kidWatched(item) }
             if (state == "stopped" && durationMs > 0) runCatching {
                 Habits.record(item.title, if (item.type == "episode") "episode" else "movie", item.genres, timeMs, durationMs, item.showTitle.orEmpty())
             }
