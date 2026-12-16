@@ -202,6 +202,10 @@ fun NetflixHome(vm: PlexViewModel) {
             return use
         }
         cont.forEach { shown += idKey(it) }
+        // Studio (Movies) and network (TV Shows) tiles right under the billboard; each opens its Brand Hub.
+        if ((sec == "movie" || sec == "show") && Tmdb.configured && !Profiles.kids) item(key = "brands") {
+            StudioBrandRow(if (sec == "show") Brands.networks else Brands.studios) { vm.openBrand(it) }
+        }
         if (cont.isNotEmpty()) item {
             NfRow(if (sec == "movie") "Continue Watching" else "Continue Watching & New Episodes") {
                 items(cont) { t -> WideCard(vm, t, tv, badge = vm.upNextBadge(t)) { openTitle(t) } }
@@ -363,7 +367,11 @@ fun NetflixHome(vm: PlexViewModel) {
     }
     // "See All", or "More like this" from the title menu: the whole list as a grid.
     val seeAll = SeeAll.open
-    if (seeAll != null) {
+    val brand = vm.brandOpen
+    if (brand != null) {
+        androidx.activity.compose.BackHandler { vm.closeBrand() }
+        BrandHubScreen(vm, brand, cardW) { openTitle(it) }
+    } else if (seeAll != null) {
         androidx.activity.compose.BackHandler { SeeAll.open = null }
         Column(Modifier.fillMaxSize().background(NfBg).padding(top = if (tv) 24.dp else 8.dp)) {
             Text(seeAll.first, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
@@ -688,6 +696,74 @@ fun LibraryNetflix(vm: PlexViewModel, lib: PlexLibrary) {
                     }
                 }
             }
+        }
+    }
+}
+
+
+/** A row of studio / network tiles (TMDB logos drawn in white on a dark card). */
+@Composable
+private fun StudioBrandRow(brands: List<Brands.Brand>, onOpen: (Brands.Brand) -> Unit) {
+    val tv = rememberIsTv()
+    val w = if (tv) 150.dp else 128.dp
+    CardRows {
+        LazyRow(contentPadding = PaddingValues(horizontal = if (tv) 40.dp else 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(brands, key = { (if (it.network) "n" else "c") + it.id }) { b -> BrandTile(b, w) { onOpen(b) } }
+        }
+    }
+}
+
+@Composable
+private fun BrandTile(b: Brands.Brand, width: Dp, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    val logo by produceState<String?>(null, b) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Brands.logo(b) } }
+    Box(
+        Modifier.width(width).aspectRatio(16f / 9f).focusRing(shape, 1.05f).clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF1B1E26), Color(0xFF252A35))))
+            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (logo != null) AsyncImage(model = logo, contentDescription = b.name, contentScale = ContentScale.Fit,
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White), modifier = Modifier.fillMaxSize())
+        else Text(b.name, color = Color.White, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
+    }
+}
+
+/** A studio's or network's page: banner with its logo, "Only on My Plex", and shelves from TMDB. */
+@Composable
+private fun BrandHubScreen(vm: PlexViewModel, b: Brands.Brand, cardW: Dp, open: (HubTitle) -> Unit) {
+    val tv = rememberIsTv()
+    val logo by produceState<String?>(null, b) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Brands.logo(b) } }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(b) { if (tv) runCatching { kotlinx.coroutines.delay(150); first.requestFocus() } }
+    LazyColumn(Modifier.fillMaxSize().background(NfBg), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item(key = "banner") {
+            Box(Modifier.fillMaxWidth().height(if (tv) 260.dp else 220.dp)) {
+                vm.brandBackdrop?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x88000000), Color(0x55000000), NfBg))))
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (logo != null) AsyncImage(model = logo, contentDescription = b.name, contentScale = ContentScale.Fit,
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White), modifier = Modifier.height(if (tv) 80.dp else 64.dp).width(280.dp))
+                    else Text(b.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 34.sp)
+                    Spacer(Modifier.height(14.dp))
+                    Box(Modifier.focusRequester(first)) {
+                        Pill((if (vm.brandPlexOnly) "✓ " else "") + Ui.tr("Only on My Plex")) { vm.brandPlexOnly = !vm.brandPlexOnly }
+                    }
+                }
+            }
+        }
+        val shelves = vm.brandShelves.map { (t, l) -> t to (if (vm.brandPlexOnly) l.filter { it.item != null } else l) }.filter { it.second.isNotEmpty() }
+        shelves.forEachIndexed { i, (title, cards) ->
+            item(key = "bshelf:$i:$title") {
+                NfRow(title) { items(cards) { t -> NfPoster(t, cardW, badge = vm.brandBadge(t), caption = true) { open(t) } } }
+            }
+        }
+        if (vm.brandLoading) item(key = "bload") {
+            Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), color = Color(0xFF888888), strokeWidth = 3.dp)
+            }
+        } else if (shelves.isEmpty()) item(key = "bnone") {
+            Text(Ui.tr(if (vm.brandPlexOnly) "Nothing from here is on your Plex yet." else "Nothing found."), color = Color(0xFFBBBBBB), modifier = Modifier.padding(40.dp))
         }
     }
 }

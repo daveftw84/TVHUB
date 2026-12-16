@@ -1135,6 +1135,56 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         return emptyList()
     }
 
+    // --- Brand Hub: a studio's or network's page (TMDB with_companies / with_networks) ---
+    var brandOpen by mutableStateOf<Brands.Brand?>(null)
+        private set
+    var brandShelves by mutableStateOf<List<Pair<String, List<HubTitle>>>>(emptyList())
+        private set
+    var brandBackdrop by mutableStateOf<String?>(null)
+        private set
+    var brandLoading by mutableStateOf(false)
+        private set
+    var brandPlexOnly by mutableStateOf(false)
+    private var brandJob: Job? = null
+    fun closeBrand() { brandJob?.cancel(); brandOpen = null; brandShelves = emptyList(); brandBackdrop = null }
+    fun openBrand(b: Brands.Brand) {
+        brandJob?.cancel()
+        brandOpen = b; brandShelves = emptyList(); brandBackdrop = null; brandLoading = true
+        brandJob = viewModelScope.launch {
+            try {
+                val show = b.network
+                val date = if (show) "first_air_date" else "primary_release_date"
+                val votes = if (show) 200 else 500
+                // The banner: the brand's best-rated title's backdrop.
+                brandBackdrop = io {
+                    val r = Tmdb.get(Brands.discover(b, "sort_by=vote_average.desc&vote_count.gte=$votes&page=1"), 86_400_000L).optJSONArray("results")
+                    (0 until (r?.length() ?: 0)).mapNotNull { r?.optJSONObject(it)?.optString("backdrop_path")?.takeIf { p -> p.isNotEmpty() && p != "null" } }
+                        .firstOrNull()?.let { "https://image.tmdb.org/t/p/w1280$it" }
+                }.getOrNull()
+                val out = ArrayList<Pair<String, List<HubTitle>>>()
+                suspend fun shelf(title: String, extra: String, pages: Int = 3) {
+                    val c = cards(io { tmdbList(Brands.discover(b, extra), show, pages) }.getOrNull().orEmpty(), max = 60)
+                    if (c.isNotEmpty() && brandOpen == b) { out += title to c; brandShelves = out.toList() }
+                }
+                shelf(Ui.tr("Popular & Trending"), "sort_by=popularity.desc")
+                shelf(Ui.tr("Critically Acclaimed"), "sort_by=vote_average.desc&vote_count.gte=$votes")
+                shelf(Ui.tr("New & Recent Releases"), "$date.lte=${day(0)}&sort_by=$date.desc&vote_count.gte=" + (if (show) 5 else 20))
+                // Ready on your Plex: a deeper read of the brand's catalog, only what's in your libraries.
+                val ready = cards(io { tmdbList(Brands.discover(b, "sort_by=popularity.desc"), show, 10) }.getOrNull().orEmpty(), max = 400)
+                    .filter { it.item != null }
+                val have = (out.flatMap { it.second } + ready).filter { it.item != null }.distinctBy { it.item?.ratingKey }
+                if (have.isNotEmpty() && brandOpen == b) { out += Ui.tr("Ready on Your Plex") to have; brandShelves = out.toList() }
+                scoreCards(out.flatMap { it.second })
+            } finally { if (brandOpen == b) brandLoading = false }
+        }
+    }
+    /** A Brand Hub card's badge: MDBList's IMDb / RT scores and "On Plex". */
+    fun brandBadge(t: HubTitle): String? {
+        val sc = t.item?.ratingKey?.let { aiScores[it] }?.let { (i, r) ->
+            listOfNotNull(i?.let { "IMDb %.1f".format(it) }, r?.let { "RT ${it.toInt()}%" }).joinToString(" · ").ifEmpty { null } }
+        return listOfNotNull(sc, if (t.item != null) Ui.tr("ON PLEX") else null).joinToString(" · ").ifEmpty { null }
+    }
+
     /** A row on Movies or TV Shows from MDBList or TMDB: [kind] is "movie" or "show". */
     data class ChartRow(val kind: String, val title: String, val note: String, val cards: List<HubTitle>)
     /** Top Rated, New to Streaming & Digital, In Theaters / Airing Today (Trending is in hubTrendingMovies / Shows). */
@@ -1270,6 +1320,14 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         // Charts (Trending, Top Rated, New to Streaming, In Theaters / Airing Today) and the big services are rows up top.
         add(Ui.tr("Popular right now"), "TMDB") { tmdbList("/$t/popular", show) }
         if (show) add(Ui.tr("On the air this week"), "TMDB") { tmdbList("/tv/on_the_air", true) }
+        // Studios (movies) and networks (shows), straight from TMDB; original movies from MDBList's curated lists.
+        if (show) Brands.networks.forEach { b -> add(Ui.tr("{0} Originals", b.name), "TMDB") { tmdbList(Brands.discover(b, "sort_by=popularity.desc"), true) } }
+        else {
+            Brands.studios.forEach { b -> add(Ui.tr("From {0}", b.name), "TMDB") { tmdbList(Brands.discover(b, "sort_by=popularity.desc"), false) } }
+            listOf("Netflix Originals", "Apple TV+ Originals", "Amazon Originals").forEach { l ->
+                add(Ui.tr("{0} Movies", l.removeSuffix(" Originals") + " Original"), "MDBList") { mdbChart(listOf(l, l.removeSuffix("s") + " Movies"), false) }
+            }
+        }
         // Smaller streaming services (US availability from TMDB / JustWatch).
         listOf("Paramount+" to 531, "Peacock" to 386)
             .forEach { (name, id) -> add(Ui.tr("Popular on {0}", name), "TMDB") { tmdbList(discover("with_watch_providers=$id&watch_region=US&sort_by=popularity.desc"), show) } }
@@ -2647,24 +2705,20 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 DynamicRows.forVisit(movies, visit, 8).forEachIndexed { i, p ->
                     slot(20 + i) { OurRow(p.title, "for you today", fromTrakt(pickSource(kind, p) { pg -> entriesToTitles(TraktApi.browse(key, kind, p.genre, p.years, p.list, 100, p.extra, pg)) })) }
                 }
-                // Originals: TV shows by their real network on TMDB (with_networks); movies from MDBList's curated Originals lists.
-                // MDBList fills in for shows when TMDB has no key.
-                listOf(Triple("Netflix", 213, "Netflix Originals"), Triple("HBO", 49, "HBO Originals"), Triple("Disney+", 2739, "Disney+ Originals"),
-                    Triple("Prime Video", 1024, "Amazon Originals"), Triple("Apple TV+", 2552, "Apple TV+ Originals"), Triple("Hulu", 453, "Hulu Originals"))
-                    .forEachIndexed { i, (n, net, list) ->
-                        if (movies && n == "Hulu") return@forEachIndexed
-                        slot(50 + i) {
-                            val tmdb = !movies && Tmdb.configured
-                            OurRow("$n Originals", if (tmdb) "TMDB" else "MDBList", fromTrakt({ p ->
-                                if (p != 1) emptyList()
-                                else if (tmdb) tmdbList("/discover/tv?include_adult=false&with_networks=$net&sort_by=popularity.desc", true, 5)
-                                else mdbChart(listOf(list, "$n Original " + (if (movies) "Movies" else "Series")), !movies)
-                            }))
-                        }
-                    }
+                // Networks: TV shows by their real network on TMDB (with_networks). Movies: MDBList's curated Originals lists.
+                if (!movies) Brands.networks.forEachIndexed { i, b ->
+                    slot(60 + i) { OurRow(Ui.tr("{0} Originals", b.name), "TMDB", fromTrakt({ p -> if (p == 1) tmdbList(Brands.discover(b, "sort_by=popularity.desc"), true, 5) else emptyList() })) }
+                }
+                else listOf("Netflix", "Apple TV+", "Amazon", "Disney+", "HBO").forEachIndexed { i, n ->
+                    slot(60 + i) { OurRow(Ui.tr("{0} Movies", "$n Original"), "MDBList", fromTrakt({ p -> if (p == 1) mdbChart(listOf("$n Originals", "$n Original Movies"), false) else emptyList() })) }
+                }
             }
-            if (movies) listOf("Marvel Studios", "Pixar", "Walt Disney Pictures", "Universal Pictures", "A24").forEachIndexed { i, st ->
-                slot(50 + i) { OurRow("From $st", null, plex("/library/sections/${lib.id}/all?studio=${enc(st)}&sort=year:desc", 30), seeAll = "/library/sections/${lib.id}/all?studio=${enc(st)}") }
+            // Studios: TMDB's production companies (with_companies), matched to this library; Plex's studio field without a TMDB key.
+            if (movies && Tmdb.configured) Brands.studios.forEachIndexed { i, b ->
+                slot(70 + i) { OurRow(Ui.tr("From {0}", b.name), "TMDB", fromTrakt({ p -> if (p == 1) tmdbList(Brands.discover(b, "sort_by=popularity.desc"), false, 5) else emptyList() })) }
+            }
+            else if (movies) listOf("Marvel Studios", "Pixar", "Walt Disney Pictures", "Universal Pictures", "A24").forEachIndexed { i, st ->
+                slot(70 + i) { OurRow("From $st", null, plex("/library/sections/${lib.id}/all?studio=${enc(st)}&sort=year:desc", 30), seeAll = "/library/sections/${lib.id}/all?studio=${enc(st)}") }
             }
             slot(90) { OurRow("Recently Added", null, plex("/library/sections/${lib.id}/all?sort=addedAt:desc", 30), seeAll = "/library/sections/${lib.id}/all?sort=addedAt:desc") }
             jobs.joinAll()
