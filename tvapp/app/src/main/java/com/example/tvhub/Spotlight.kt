@@ -61,12 +61,24 @@ val PivotScroll = object : BringIntoViewSpec {
 
 /** Up and down through rows: the focused card sits [titleRoom] px from the top, so the row's title above it stays in view. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-fun rowPivot(titleRoom: Float) = object : BringIntoViewSpec {
+fun rowPivot(titleRoom: Float): BringIntoViewSpec = RowPivot(titleRoom)
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+class RowPivot(private val titleRoom: Float) : BringIntoViewSpec {
     override val scrollAnimationSpec: AnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 1100f)
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val d = offset - titleRoom
         return if (kotlin.math.abs(d) < 2f) 0f else d
     }
+}
+
+/** Card rows inside a list that keeps row titles in view: sideways they still glide to the left edge. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@androidx.compose.runtime.Composable
+fun CardRows(content: @androidx.compose.runtime.Composable () -> Unit) {
+    val cur = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+    if (cur is RowPivot) androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides PivotScroll, content = content)
+    else content()
 }
 
 /**

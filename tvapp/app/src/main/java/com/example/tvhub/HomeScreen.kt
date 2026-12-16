@@ -268,15 +268,17 @@ fun HomeScreen(
             onPlay = { t -> resolve(t, true) },
             onInfo = { t -> resolve(t, false) })
     }
+    // TV: the row you move to sits low enough that its title is clear of the faded top edge.
+    val homeRowPivot = with(androidx.compose.ui.platform.LocalDensity.current) { remember { rowPivot(84.dp.toPx()) } }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
-        (if (spot) PivotScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current)) {
+        (if (spot) homeRowPivot else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current)) {
     LazyColumn(
         // Under the billboard, the row above the one you're on fades out at the top edge instead of being cut in half.
         (if (spot) Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                drawRect(Brush.verticalGradient(0f to Color.Transparent, (48.dp.toPx() / size.height).coerceIn(0f, 1f) to Color.Transparent,
-                    (100.dp.toPx() / size.height).coerceIn(0f, 1f) to Color.Black),
+                drawRect(Brush.verticalGradient(0f to Color.Transparent, (8.dp.toPx() / size.height).coerceIn(0f, 1f) to Color.Transparent,
+                    (40.dp.toPx() / size.height).coerceIn(0f, 1f) to Color.Black),
                     blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
             } else Modifier).fillMaxSize(),
         contentPadding = PaddingValues(vertical = 16.dp),
@@ -1218,11 +1220,13 @@ private fun HubRow(
     Column {
         SectionTitle(title, count, note, action = seeAll)
         Spacer(Modifier.height(10.dp))
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (rememberIsTv()) 10.dp else 12.dp),
-            content = content,
-        )
+        CardRows {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (rememberIsTv()) 10.dp else 12.dp),
+                content = content,
+            )
+        }
     }
 }
 
