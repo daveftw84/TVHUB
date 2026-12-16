@@ -1178,6 +1178,12 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         trendingNote = if (fromMdb) "MDBList" else "TMDB"
     }
 
+    /** Where a library page's seasonal / rotating pick reads from: TMDB discover (5 pages at once), else [trakt]. */
+    private fun pickSource(kind: String, p: DynamicRows.Pick, trakt: (Int) -> List<TraktApi.Title>): (Int) -> List<TraktApi.Title> {
+        val path = if (Tmdb.configured) tmdbPick(kind, p) else null
+        return if (path == null) trakt else ({ pg -> if (pg == 1) tmdbList(path, kind == "shows", 5) else emptyList() })
+    }
+
     /** TMDB discover for one of the season's / rotating picks (genre, decade, rating and length filters). Null if it can't be expressed. */
     private fun tmdbPick(kind: String, p: DynamicRows.Pick): String? {
         val show = kind == "shows"; val t = if (show) "tv" else "movie"
@@ -2634,16 +2640,28 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             if (key.isNotEmpty()) {
                 // The season's row near the top (Holiday in December, Halloween in October...).
                 DynamicRows.seasonal(movies)?.let { p ->
-                    slot(2) { OurRow(p.title, "this season", fromTrakt({ pg -> entriesToTitles(TraktApi.browse(key, kind, p.genre, p.years, p.list, 100, p.extra, pg)) })) }
+                    slot(2) { OurRow(p.title, "this season", fromTrakt(pickSource(kind, p) { pg -> entriesToTitles(TraktApi.browse(key, kind, p.genre, p.years, p.list, 100, p.extra, pg)) })) }
                 }
                 // Cycling micro-genres: a different set every visit (AutoWidget-style), so the page always feels new.
                 val visit = DynamicRows.nextVisit("lib_${lib.id}")
                 DynamicRows.forVisit(movies, visit, 8).forEachIndexed { i, p ->
-                    slot(20 + i) { OurRow(p.title, "for you today", fromTrakt({ pg -> entriesToTitles(TraktApi.browse(key, kind, p.genre, p.years, p.list, 100, p.extra, pg)) })) }
+                    slot(20 + i) { OurRow(p.title, "for you today", fromTrakt(pickSource(kind, p) { pg -> entriesToTitles(TraktApi.browse(key, kind, p.genre, p.years, p.list, 100, p.extra, pg)) })) }
                 }
-                if (!movies) listOf("Netflix", "HBO", "Disney+", "Prime Video", "Apple TV+", "Hulu").forEachIndexed { i, n ->
-                    slot(50 + i) { OurRow("$n Originals", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "popular", 100, p, network = n) })) }
-                }
+                // Originals: TV shows by their real network on TMDB (with_networks); movies from MDBList's curated Originals lists.
+                // MDBList fills in for shows when TMDB has no key.
+                listOf(Triple("Netflix", 213, "Netflix Originals"), Triple("HBO", 49, "HBO Originals"), Triple("Disney+", 2739, "Disney+ Originals"),
+                    Triple("Prime Video", 1024, "Amazon Originals"), Triple("Apple TV+", 2552, "Apple TV+ Originals"), Triple("Hulu", 453, "Hulu Originals"))
+                    .forEachIndexed { i, (n, net, list) ->
+                        if (movies && n == "Hulu") return@forEachIndexed
+                        slot(50 + i) {
+                            val tmdb = !movies && Tmdb.configured
+                            OurRow("$n Originals", if (tmdb) "TMDB" else "MDBList", fromTrakt({ p ->
+                                if (p != 1) emptyList()
+                                else if (tmdb) tmdbList("/discover/tv?include_adult=false&with_networks=$net&sort_by=popularity.desc", true, 5)
+                                else mdbChart(listOf(list, "$n Original " + (if (movies) "Movies" else "Series")), !movies)
+                            }))
+                        }
+                    }
             }
             if (movies) listOf("Marvel Studios", "Pixar", "Walt Disney Pictures", "Universal Pictures", "A24").forEachIndexed { i, st ->
                 slot(50 + i) { OurRow("From $st", null, plex("/library/sections/${lib.id}/all?studio=${enc(st)}&sort=year:desc", 30), seeAll = "/library/sections/${lib.id}/all?studio=${enc(st)}") }
