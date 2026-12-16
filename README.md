@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.50.** A clean split of where Movies and TV Shows rows come from. MDBList: Trending (Top Watched of the Week), Top Rated and New to Streaming & Digital, found by name on MDBList. TMDB: the streaming service rows (Netflix, Max, Disney+, Apple TV+, Prime Video, Hulu: movies and shows), In Theaters and Airing Today, Coming Soon to Theaters, the season's and rotating rows, and the fallback for every MDBList row when MDBList is over its limit or down. Trakt: only your own rows (Continue Watching, New Episodes, Watchlist, Collection, CouchMoney, recommendations, saved lists); the generic Trakt trending, popular and most-watched rows are gone. The airing calendar and Coming Up on Your Shows cover the next 14 days and only shows in your Watchlist or Collection, without hidden shows.
+
 **5.49.** AI rows fill up too: the AI is asked for 25-35 titles per row instead of 10-20, and with "Hide watched" on it is only offered unwatched titles that pass the IMDb score gate, so its shelves stay full after filtering. Changing either hide-watched switch makes the AI pick again next time.
 
 **5.48.** TV Home: moving up and down the rows no longer hides the row you are on under the picture at the top. The focused row now stops low enough that its title is always readable, and the fade at the top edge is much thinner.

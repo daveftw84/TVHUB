@@ -609,6 +609,12 @@ object TraktApi {
         }.sortedBy { it.airsAt }
     }
 
+    /** Your airing calendar, only shows in your Watchlist or Collection (hidden shows left out). */
+    fun trackedAiring(clientId: String, token: String, start: String, days: Int): List<Airing> {
+        val (keep, hide) = trackedShows(clientId, token)
+        return myShowsAiring(clientId, token, start, days).filter { a -> val k = keysOf(a.show); k.any { it in keep } && k.none { it in hide } }
+    }
+
     /** Poster (and whether it's a movie) for a title seen in the TV guide, by name. */
     fun lookupArtwork(clientId: String, title: String): String? {
         val q = java.net.URLEncoder.encode(title, "UTF-8")

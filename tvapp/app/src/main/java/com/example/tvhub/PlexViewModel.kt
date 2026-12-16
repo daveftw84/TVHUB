@@ -1045,15 +1045,16 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     /** "New & Popular on Netflix / Hulu / Prime Video / Disney+": each service's shows from Trakt, on Plex or not. */
     var hubServices by mutableStateOf<List<Pair<String, List<HubTitle>>>>(emptyList())
         private set
-    private suspend fun loadServiceRows(key: String) {
+    private suspend fun loadServiceRows(@Suppress("UNUSED_PARAMETER") key: String) {
+        // TMDB / JustWatch (US): movies and shows on each service, taking turns; the page keeps its own kind.
+        if (!Tmdb.configured) { hubServices = emptyList(); return }
         val out = ArrayList<Pair<String, List<HubTitle>>>()
-        for (service in listOf("Netflix", "Hulu", "Prime Video", "Disney+")) {
-            val list = io { TraktApi.publicList(key, "shows", "trending", 30 * fillMore, 1, network = service) }.getOrNull().orEmpty()
-                .ifEmpty { io { TraktApi.publicList(key, "shows", "popular", 30 * fillMore, 1, network = service) }.getOrNull().orEmpty() }
-            val have = io { matchAll(list.map { it.id }) }.getOrNull() ?: list.map { null }
-            val cards = list.mapIndexed { i, t -> HubTitle(t.id.title, service, have.getOrNull(i)?.let { poster(it) } ?: t.poster, have.getOrNull(i), 0f, t.overview, traktId = t.id, facts = t.facts) }
-                .filter { it.poster != null }.let { dropWatched(it) }.take(30)
-            if (cards.size >= 4) { out += service to cards; hubServices = out.toList() }
+        for ((service, id) in listOf("Netflix" to 8, "Max" to 1899, "Disney+" to 337, "Apple TV+" to 350, "Prime Video" to 9, "Hulu" to 15)) {
+            val q = "include_adult=false&with_watch_providers=$id&watch_region=US&sort_by=popularity.desc"
+            val movies = cards(io { tmdbList("/discover/movie?$q", false, 2) }.getOrNull().orEmpty(), max = 30)
+            val shows = cards(io { tmdbList("/discover/tv?$q", true, 2) }.getOrNull().orEmpty(), max = 30)
+            val mixed = (0 until maxOf(movies.size, shows.size)).flatMap { i -> listOfNotNull(movies.getOrNull(i), shows.getOrNull(i)) }
+            if (mixed.size >= 4) { out += service to mixed; hubServices = out.toList() }
         }
     }
 
@@ -1077,7 +1078,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             }.getOrNull().orEmpty().forEach { m ->
                 acc += HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m, traktId = TraktId(m.title, m.imdb, m.tmdb, m.tvdb, m.type == "show"))
             }
-            for (page in 1..5) {
+            val tm = if (Tmdb.configured) tmdbPick(kind, p) else null
+            if (tm != null) acc += cards(io { tmdbList(tm, kind == "shows", 3) }.getOrNull().orEmpty(), max = 100)
+            else for (page in 1..5) {
                 val list = io { TraktApi.browse(key, kind, p.genre, p.years, p.list, 100, p.extra, page) }.getOrNull() ?: break
                 acc += cards(list.map { TraktApi.Title(it.id, it.year, it.overview, it.poster, it.facts) }, max = 100)
                 if (acc.size >= 40 || list.size < 100) break
@@ -1115,17 +1118,100 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         return out.distinctBy { it.id.tmdb }.take(40)
     }
 
-    private suspend fun loadTrendingRows(key: String) {
-        for (kind in listOf("movies", "shows")) {
-            // TMDB's trending-today chart first (what people are actually watching); Trakt only without a TMDB key.
-            val list = io { tmdbTrending(kind == "shows") }.getOrNull().orEmpty().ifEmpty { io { TraktApi.trending(key, kind, 40) }.getOrNull().orEmpty() }
-            val have = io { matchAll(list.map { it.id }) }.getOrNull() ?: list.map { null }
-            val cards = list.mapIndexed { i, t ->
-                val item = have.getOrNull(i)
-                HubTitle(t.id.title, t.year.takeIf { it > 0 }?.toString().orEmpty(), item?.let { poster(it) } ?: t.poster, item, 0f, t.overview, traktId = t.id, facts = t.facts)
-            }.filter { it.poster != null }
-            if (kind == "movies") hubTrendingMovies = cards else hubTrendingShows = cards
+    /**
+     * One of MDBList's charts ("Top Watched Movies of the Week"…), found by name and kept for a day.
+     * The exact name first, then the best-liked list whose name has it. Empty when MDBList has no key, is over
+     * its limit or doesn't answer, so the caller falls back to TMDB.
+     */
+    private fun mdbChart(names: List<String>, show: Boolean): List<TraktApi.Title> {
+        if (MdbList.key.isEmpty()) return emptyList()
+        val want = if (show) "show" else "movie"
+        for (q in names) {
+            val found = runCatching { MdbList.searchLists(q) }.getOrNull().orEmpty().filter { it.kind == null || it.kind.startsWith(want) }
+            val best = found.firstOrNull { it.name.equals(q, true) } ?: found.filter { it.name.contains(q, true) }.maxByOrNull { it.likes } ?: continue
+            val items = runCatching { MdbList.items(best.id) }.getOrNull().orEmpty().filter { it.id.isShow == show }
+            if (items.size >= 6) return items.map { e -> TraktApi.Title(e.id, e.year, e.overview, e.poster ?: TmdbPosters.url(show, e.id.tmdb, e.id.imdb, 342, null)) }
         }
+        return emptyList()
+    }
+
+    /** A row on Movies or TV Shows from MDBList or TMDB: [kind] is "movie" or "show". */
+    data class ChartRow(val kind: String, val title: String, val note: String, val cards: List<HubTitle>)
+    /** Top Rated, New to Streaming & Digital, In Theaters / Airing Today (Trending is in hubTrendingMovies / Shows). */
+    var hubCharts by mutableStateOf<List<ChartRow>>(emptyList())
+        private set
+    var trendingNote by mutableStateOf("TMDB")
+        private set
+
+    private fun day(offset: Int): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        .format(java.util.Date(System.currentTimeMillis() + offset * 86_400_000L))
+
+    /**
+     * The three-way split: MDBList for the quality-filtered Trending, Top Rated and New to Streaming & Digital rows,
+     * TMDB for In Theaters / Airing Today, Coming Soon to Theaters and as the fallback when MDBList can't answer.
+     * Trakt is only used for your own rows.
+     */
+    private suspend fun loadTrendingRows(@Suppress("UNUSED_PARAMETER") key: String) {
+        val charts = ArrayList<ChartRow>()
+        var fromMdb = false
+        for (show in listOf(false, true)) {
+            val k = if (show) "show" else "movie"; val t = if (show) "tv" else "movie"
+            suspend fun chart(names: List<String>, fallback: () -> List<TraktApi.Title>): Pair<List<HubTitle>, String> {
+                val m = io { mdbChart(names, show) }.getOrNull().orEmpty()
+                val list = m.ifEmpty { io { fallback() }.getOrNull().orEmpty() }
+                return cards(list, max = 40) to (if (m.isNotEmpty()) "MDBList" else "TMDB")
+            }
+            val (trend, tn) = chart(if (show) listOf("Top Watched TV Shows of the Week", "Trending TV Shows") else listOf("Top Watched Movies of the Week", "Trending Movies")) { tmdbTrending(show) }
+            if (tn == "MDBList") fromMdb = true
+            if (show) hubTrendingShows = trend else hubTrendingMovies = trend
+            val (top, topN) = chart(if (show) listOf("Top Rated TV Shows", "IMDb Top Rated TV Shows") else listOf("IMDb Top 250", "Top Rated Movies")) { tmdbList("/$t/top_rated", show, 2) }
+            if (top.size >= 4) charts += ChartRow(k, Ui.tr("Top Rated"), topN, top)
+            val (fresh, fn) = chart(if (show) listOf("Latest TV Shows", "New TV Shows") else listOf("Latest Streaming Movies", "Latest Digital Releases", "New on Streaming")) {
+                if (show) tmdbList("/tv/on_the_air", true, 2)
+                else tmdbList("/discover/movie?include_adult=false&region=US&with_release_type=4%7C6&release_date.gte=${day(-60)}&release_date.lte=${day(0)}&sort_by=popularity.desc", false, 2)
+            }
+            if (fresh.size >= 4) charts += ChartRow(k, Ui.tr("New to Streaming & Digital"), fn, fresh)
+            val now = cards(io { tmdbList(if (show) "/tv/airing_today" else "/movie/now_playing", show, 2) }.getOrNull().orEmpty(), max = 40)
+            if (now.size >= 4) charts += ChartRow(k, Ui.tr(if (show) "Airing Today" else "In Theaters"), "TMDB", now)
+            hubCharts = charts.toList()
+        }
+        trendingNote = if (fromMdb) "MDBList" else "TMDB"
+    }
+
+    /** TMDB discover for one of the season's / rotating picks (genre, decade, rating and length filters). Null if it can't be expressed. */
+    private fun tmdbPick(kind: String, p: DynamicRows.Pick): String? {
+        val show = kind == "shows"; val t = if (show) "tv" else "movie"
+        val genres = if (show) mapOf("drama" to "18", "comedy" to "35", "crime" to "80", "animation" to "16", "reality" to "10764", "science-fiction" to "10765",
+            "documentary" to "99", "anime" to "16", "mystery" to "9648", "fantasy" to "10765", "action" to "10759", "adventure" to "10759", "thriller" to "80%7C9648",
+            "family" to "10751")
+        else mapOf("action" to "28", "comedy" to "35", "horror" to "27", "animation" to "16", "science-fiction" to "878", "thriller" to "53", "family" to "10751",
+            "romance" to "10749", "crime" to "80", "adventure" to "12", "fantasy" to "14", "mystery" to "9648", "documentary" to "99", "war" to "10752",
+            "western" to "37", "music" to "10402", "drama" to "18")
+        val keywords = mapOf("holiday" to "207317", "superhero" to "9715", "sporting-event" to "6075")
+        val q = ArrayList<String>()
+        p.genre?.let { g ->
+            when {
+                genres[g] != null -> { q += "with_genres=" + genres[g]; if (g == "anime") q += "with_original_language=ja" }
+                keywords[g] != null && !(show && g != "holiday") -> q += "with_keywords=" + keywords[g]
+                else -> return null
+            }
+        }
+        val date = if (show) "first_air_date" else "primary_release_date"
+        p.years?.split("-")?.takeIf { it.size == 2 }?.let { (a, b) -> q += "$date.gte=$a-01-01"; q += "$date.lte=$b-12-31" }
+        p.extra?.split("&")?.forEach { part ->
+            val (name, range) = part.split("=").let { (it.getOrNull(0) ?: "") to (it.getOrNull(1) ?: "") }
+            val (lo, hi) = range.split("-").let { (it.getOrNull(0)?.toIntOrNull() ?: 0) to (it.getOrNull(1)?.toIntOrNull()) }
+            when (name) {
+                "ratings" -> { q += "vote_average.gte=" + (lo / 10.0); if (p.extra.contains("votes=").not()) q += "vote_count.gte=" + (if (show) 150 else 500) }
+                "votes" -> { q += "vote_count.gte=$lo"; hi?.let { q += "vote_count.lte=$it" } }
+                "runtimes" -> { q += "with_runtime.gte=$lo"; hi?.let { q += "with_runtime.lte=$it" } }
+                else -> return null
+            }
+        }
+        if (p.list == "trending" && p.years == null) q += "$date.gte=" + day(-730)
+        if (p.list == "popular" && p.extra == null) q += "vote_count.gte=100"
+        q += "sort_by=popularity.desc"
+        return "/discover/$t?include_adult=false&" + q.joinToString("&")
     }
 
     // --- Endless Movies / TV Shows: more rows load as you reach the bottom (TMDB, Trakt, MDBList, services, genres, your Plex) ---
@@ -1175,17 +1261,11 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         seeds.forEach { s -> add(Ui.tr("Because you watched {0}", s.title.substringBefore(" · ")), "TMDB") { tmdbList("/$t/${s.traktId!!.tmdb}/recommendations", show, 1) } }
         if (key.isNotEmpty()) TraktAccount.token(getApplication())?.let { tok -> add(Ui.tr("Recommended for you"), "Trakt") { TraktApi.recommended(key, tok, kind, 40) } }
         // Charts.
+        // Charts (Trending, Top Rated, New to Streaming, In Theaters / Airing Today) and the big services are rows up top.
         add(Ui.tr("Popular right now"), "TMDB") { tmdbList("/$t/popular", show) }
-        add(Ui.tr("Top rated of all time"), "TMDB") { tmdbList("/$t/top_rated", show) }
-        if (show) { add(Ui.tr("On the air this week"), "TMDB") { tmdbList("/tv/on_the_air", true) }; add(Ui.tr("Airing today"), "TMDB") { tmdbList("/tv/airing_today", true) } }
-        else { add(Ui.tr("In theaters now"), "TMDB") { tmdbList("/movie/now_playing", false) }; add(Ui.tr("Coming soon"), "TMDB") { tmdbList("/movie/upcoming", false) } }
-        if (key.isNotEmpty()) TraktApi.PUBLIC_LISTS.filter { !(show && it.moviesOnly) && it.path != "trending" }.forEach { l ->
-            add(Ui.tr(l.label), "Trakt") { TraktApi.publicList(key, kind, l.path, 40) }
-        }
-        if (key.isNotEmpty() && !show) add(Ui.tr("Most anticipated"), "Trakt") { TraktApi.publicList(key, kind, "anticipated", 40) }
-        if (key.isNotEmpty() && show) add(Ui.tr("Most anticipated"), "Trakt") { TraktApi.publicList(key, kind, "anticipated", 40) }
-        // Streaming services (US availability from TMDB / JustWatch).
-        listOf("Netflix" to 8, "Prime Video" to 9, "Disney+" to 337, "Max" to 1899, "Hulu" to 15, "Apple TV+" to 350, "Paramount+" to 531, "Peacock" to 386)
+        if (show) add(Ui.tr("On the air this week"), "TMDB") { tmdbList("/tv/on_the_air", true) }
+        // Smaller streaming services (US availability from TMDB / JustWatch).
+        listOf("Paramount+" to 531, "Peacock" to 386)
             .forEach { (name, id) -> add(Ui.tr("Popular on {0}", name), "TMDB") { tmdbList(discover("with_watch_providers=$id&watch_region=US&sort_by=popularity.desc"), show) } }
         // Genres: popular and best-rated of each.
         val genres = if (show) listOf("Comedy" to 35, "Drama" to 18, "Crime" to 80, "Sci-Fi & Fantasy" to 10765, "Animation" to 16, "Mystery" to 9648,
@@ -2020,7 +2100,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             HubTitle(e.title, if (ep != null) "New · S${e.season} E${e.episode}" else "S${e.season} E${e.episode} · not on Plex yet",
                 e.poster ?: freshShows.getOrNull(i)?.let { poster(it) }, ep ?: freshShows.getOrNull(i), 0f, e.overview, resume = ep != null, traktId = e.id)
         }.sortedByDescending { it.resume }   // ready to watch first
-        val soon = io { TraktApi.upcomingEpisodes(key, token, 30) }.getOrNull().orEmpty()
+        val soon = io { TraktApi.upcomingEpisodes(key, token, 14) }.getOrNull().orEmpty()
         val soonShows = io { matchAll(soon.map { it.id }) }.getOrNull() ?: soon.map { null }
         // This week's, for the end of Up Next. Shows on Plex only, one card per show.
         val week = io { TraktApi.upcomingEpisodes(key, token, 7) }.getOrNull().orEmpty()
@@ -2042,11 +2122,29 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }.distinctBy { it.title + it.subtitle }
     }
 
-    private suspend fun loadComingSoon(key: String, token: String?) {
-        val movies = io { TraktApi.comingSoon(key, token) }.getOrNull().orEmpty().take(40)
-        val have = io { matchAll(movies.map { it.id }) }.getOrNull() ?: movies.map { null }
-        hubComingSoon = movies.mapIndexed { i, e ->
-            HubTitle(e.title, e.subtitle.substringBefore(" · "), e.poster ?: have.getOrNull(i)?.let { poster(it) }, have.getOrNull(i), 0f, e.overview, traktId = e.id, facts = e.facts)
+    private suspend fun loadComingSoon(@Suppress("UNUSED_PARAMETER") key: String, @Suppress("UNUSED_PARAMETER") token: String?) {
+        // TMDB's theatrical calendar (US), only titles still to come.
+        if (!Tmdb.configured) { hubComingSoon = emptyList(); return }
+        val today = day(0)
+        val list = io {
+            val out = ArrayList<Pair<TraktApi.Title, String>>()
+            for (page in 1..3) {
+                val r = Tmdb.get("/movie/upcoming?region=US&page=$page&language=" + Tmdb.lang(), 12 * 3_600_000L).optJSONArray("results") ?: break
+                for (i in 0 until r.length()) {
+                    val o = r.optJSONObject(i) ?: continue
+                    val date = o.optString("release_date"); if (date < today || o.optBoolean("adult")) continue
+                    val poster = o.optString("poster_path").ifEmpty { null }?.let { "https://image.tmdb.org/t/p/w342$it" } ?: continue
+                    out += TraktApi.Title(TraktId(o.optString("title"), null, o.optLong("id").takeIf { it > 0 }?.toString(), null, false),
+                        date.take(4).toIntOrNull() ?: 0, o.optString("overview").ifEmpty { null }, poster) to date
+                }
+            }
+            out.distinctBy { it.first.id.tmdb }.sortedBy { it.second }
+        }.getOrNull().orEmpty()
+        val dates = list.associate { it.first.id.tmdb to it.second }
+        val fmt = java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault())
+        hubComingSoon = cards(list.map { it.first }, max = 40).map { c ->
+            val d = dates[c.traktId?.tmdb]?.let { runCatching { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(it) }.getOrNull() }
+            if (d != null) c.copy(subtitle = Ui.tr("Out") + " " + fmt.format(d)) else c
         }
     }
     var hubLoading by mutableStateOf(false)
@@ -2125,7 +2223,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     val start = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
                     val watchlist = io { TraktApi.watchlistTitles(key, token, "shows") + TraktApi.watchlistTitles(key, token, "movies") }.getOrNull().orEmpty()
                     traktFollowed = (watchlist.map { it.id.title } + cw.orEmpty().map { it.title }).distinct()
-                    io { TraktApi.myShowsAiring(key, token, start, 7) }.getOrNull()?.let { airing ->
+                    io { TraktApi.trackedAiring(key, token, start, 7) }.getOrNull()?.let { airing ->
                         traktFollowed = (traktFollowed + airing.map { it.show.title }).distinct()
                         val shows = io { index.matchIn(airing.map { it.show }) }.getOrNull() ?: airing.map { null }
                         hubCalendar = airing.mapIndexedNotNull { i, a ->
@@ -2176,11 +2274,12 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             suspend fun get(kind: String): List<HubTitle> {
                 val acc = ArrayList<HubTitle>()
-                for (page in 1..3) {
-                    val list = io { TraktApi.publicList(key, kind, "trending", 100, page) }.getOrNull() ?: break
-                    acc += cards(list, max = 100)
-                    if (acc.size >= 10 || list.size < 100) break
-                }
+                val show = kind == "shows"
+                val list = io {
+                    mdbChart(if (show) listOf("Top Watched TV Shows of the Week") else listOf("Top Watched Movies of the Week"), show) +
+                        tmdbList("/trending/" + (if (show) "tv" else "movie") + "/week", show, 5)
+                }.getOrNull().orEmpty()
+                acc += cards(list, max = 100).filter { it.item != null }
                 return acc.distinctBy { it.item?.ratingKey }.filter { it.poster != null }
             }
             val movies = get("movies")
@@ -2234,15 +2333,6 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 rows += HubRow2("Your Favorites", cards(fetch("fav$kind") { TraktApi.favorites(key, token, kind) }, skip = spanish, avoid = fourK, keepWatched = true), "Trakt", keepWatched = true)
                 rows += HubRow2("You Rated Highly", cards(fetch("rated$kind") { TraktApi.ratedHigh(key, token, kind) }, skip = spanish, avoid = fourK, keepWatched = true), "Trakt", keepWatched = true)
             }
-            for (spec in TraktApi.PUBLIC_LISTS) {
-                if (spec.moviesOnly && kind != "movies") continue
-                // Up to 3 pages (300 titles), so rows aren't nearly empty when few of the top 100 are in your library.
-                val list = fetch(kind + spec.path) {
-                    if (spec.path == "boxoffice") TraktApi.publicList(key, kind, spec.path)
-                    else (1..3).flatMap { p -> runCatching { TraktApi.publicList(key, kind, spec.path, 100, p) }.getOrDefault(emptyList()) }
-                }
-                rows += HubRow2(spec.label, cards(list, skip = spanish, avoid = fourK), "Trakt")
-            }
             for (lib in libs.filter { it.type == libType && it.id !in spanish && it.id !in fourK }) {
                 rows += HubRow2("Recently Added in ${lib.title}", plexCards("/library/sections/${lib.id}/all?sort=addedAt:desc"))
             }
@@ -2259,8 +2349,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             if (fourK.isNotEmpty()) {
                 for (kind in listOf("movies", "shows")) {
                     val word = if (kind == "movies") "Movies" else "Shows"
-                    rows += HubRow2("Trending $word in 4K", cards(fetch(kind + "trending") { TraktApi.publicList(key, kind, "trending") }, only = fourK), "Trakt")
-                    rows += HubRow2("Popular $word in 4K", cards(fetch(kind + "popular") { TraktApi.publicList(key, kind, "popular") }, only = fourK), "Trakt")
+                    rows += HubRow2("Trending $word in 4K", cards(fetch(kind + "trending") { tmdbList("/trending/" + (if (kind == "shows") "tv" else "movie") + "/week", kind == "shows", 5) }, only = fourK), "Trakt")
+                    rows += HubRow2("Popular $word in 4K", cards(fetch(kind + "popular") { tmdbList("/" + (if (kind == "shows") "tv" else "movie") + "/popular", kind == "shows", 5) }, only = fourK), "Trakt")
                 }
                 for (lib in libs.filter { it.id in fourK }) {
                     rows += HubRow2("Recently Added in ${lib.title}", plexCards("/library/sections/${lib.id}/all?sort=addedAt:desc"))
@@ -2281,9 +2371,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             for (kind in listOf("movies", "shows")) {
                 val word = if (kind == "movies") "Películas" else "Series"
                 if (token != null) rows += HubRow2("Recomendadas · $word", cards(fetch("rec$kind") { TraktApi.recommended(key, token, kind, 100) }, only = spanish), "Trakt")
-                rows += HubRow2("Tendencias · $word", cards(fetch(kind + "trending") { TraktApi.publicList(key, kind, "trending") }, only = spanish), "Trakt")
-                rows += HubRow2("Populares · $word", cards(fetch(kind + "popular") { TraktApi.publicList(key, kind, "popular") }, only = spanish), "Trakt")
-                rows += HubRow2("Más vistas esta semana · $word", cards(fetch(kind + "watched/weekly") { TraktApi.publicList(key, kind, "watched/weekly") }, only = spanish), "Trakt")
+                rows += HubRow2("Tendencias · $word", cards(fetch(kind + "trending") { tmdbList("/trending/" + (if (kind == "shows") "tv" else "movie") + "/week", kind == "shows", 5) }, only = spanish), "Trakt")
+                rows += HubRow2("Populares · $word", cards(fetch(kind + "popular") { tmdbList("/" + (if (kind == "shows") "tv" else "movie") + "/popular", kind == "shows", 5) }, only = spanish), "Trakt")
+                rows += HubRow2("Más vistas esta semana · $word", cards(fetch(kind + "watched/weekly") { mdbChart(if (kind == "shows") listOf("Top Watched TV Shows of the Week") else listOf("Top Watched Movies of the Week"), kind == "shows") }, only = spanish), "Trakt")
             }
             for (lib in libs.filter { it.id in spanish }) {
                 rows += HubRow2("Recién agregadas en ${lib.title}", plexCards("/library/sections/${lib.id}/all?sort=addedAt:desc"))
@@ -2530,11 +2620,14 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     val last = plex("/library/sections/${lib.id}/all?sort=lastViewedAt:desc&includeGuids=1&viewCount%3E%3E=0", 3).firstOrNull { it.imdb != null } ?: return@slot null
                     OurRow("Because You Watched ${last.displayTitle}", "Trakt", fromTrakt({ _ -> TraktApi.related(key, kind, last.imdb!!, 100) }))
                 }
-                slot(3) { OurRow("Top 10 in ${lib.title} Today", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "trending", 100, p) }, 10), "top10") }
+                // Charts from TMDB / MDBList (Trakt only for your own rows): 5 TMDB pages in one go, matched to this library.
+                val tk = if (kind == "shows") "tv" else "movie"
+                fun tmdbAll(path: String): (Int) -> List<TraktApi.Title> = { p -> if (p == 1) tmdbList(path, kind == "shows", 5) else emptyList() }
+                slot(3) { OurRow("Top 10 in ${lib.title} Today", "TMDB", fromTrakt(tmdbAll("/trending/$tk/day"), 10), "top10") }
                 if (token != null) slot(4) { OurRow("Recommended for You", "Trakt", fromTrakt({ _ -> TraktApi.recommended(key, token, kind, 100) })) }
-                slot(10) { OurRow("Popular Right Now", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "popular", 100, p) })) }
-                slot(5) { OurRow("Most Watched This Week", "Trakt", fromTrakt({ p -> TraktApi.publicList(key, kind, "watched/weekly", 100, p) })) }
-                if (movies) slot(6) { OurRow("Box Office Hits", "Trakt", fromTrakt({ _ -> TraktApi.publicList(key, kind, "boxoffice", 100, 1) }, 10)) }
+                slot(10) { OurRow("Popular Right Now", "TMDB", fromTrakt(tmdbAll("/$tk/popular"))) }
+                slot(5) { OurRow("Most Watched This Week", "MDBList", fromTrakt({ p -> if (p == 1) mdbChart(if (kind == "shows") listOf("Top Watched TV Shows of the Week") else listOf("Top Watched Movies of the Week"), kind == "shows").ifEmpty { tmdbList("/trending/$tk/week", kind == "shows", 5) } else emptyList() })) }
+                if (movies) slot(6) { OurRow("In Theaters", "TMDB", fromTrakt(tmdbAll("/movie/now_playing"), 10)) }
             }
             slot(7) { OurRow("Critically Acclaimed", "IMDb · TMDB ratings", plex("/library/sections/${lib.id}/all?sort=audienceRating:desc&audienceRating>>=7.5", 40)) }
             slot(8) { OurRow("Hidden Gems You Haven't Watched", "rated 7+", plex("/library/sections/${lib.id}/all?unwatched=1&sort=audienceRating:desc&audienceRating>>=7&X-Plex-Container-Start=40", 40).shuffled().take(25)) }

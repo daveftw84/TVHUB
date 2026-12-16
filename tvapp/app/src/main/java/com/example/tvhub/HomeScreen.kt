@@ -402,10 +402,10 @@ fun HomeScreen(
                 }
             }
             if (plex.hubTrendingMovies.isNotEmpty()) item {
-                HubRow("Trending Movies", "on TMDB today", plex.hubTrendingMovies.size, all = plex.hubTrendingMovies) { items(plex.hubTrendingMovies) { t -> PosterCard(t, posterW) { onTitle(t) } } }
+                HubRow("Trending Movies", if (plex.trendingNote == "MDBList") "this week on MDBList" else "on TMDB today", plex.hubTrendingMovies.size, all = plex.hubTrendingMovies) { items(plex.hubTrendingMovies) { t -> PosterCard(t, posterW) { onTitle(t) } } }
             }
             if (plex.hubTrendingShows.isNotEmpty()) item {
-                HubRow("Trending TV Shows", "on TMDB today", plex.hubTrendingShows.size, all = plex.hubTrendingShows) { items(plex.hubTrendingShows) { t -> PosterCard(t, posterW) { onTitle(t) } } }
+                HubRow("Trending TV Shows", if (plex.trendingNote == "MDBList") "this week on MDBList" else "on TMDB today", plex.hubTrendingShows.size, all = plex.hubTrendingShows) { items(plex.hubTrendingShows) { t -> PosterCard(t, posterW) { onTitle(t) } } }
             }
         }
 
@@ -607,12 +607,12 @@ fun HomeScreen(
         }
 
         if (vod && show(HomeCategory.UPCOMING_EPISODES) && plex.hubUpcoming.isNotEmpty()) item {
-            HubRow("Coming Up on Your Shows", "next 30 days", plex.hubUpcoming.size, all = plex.hubUpcoming) {
+            HubRow("Coming Up on Your Shows", "next 14 days", plex.hubUpcoming.size, all = plex.hubUpcoming) {
                 items(plex.hubUpcoming) { t -> PosterCard(t, posterW, keep = true) { info = t } }
             }
         }
         if (vod && show(HomeCategory.COMING_SOON) && plex.hubComingSoon.isNotEmpty()) item {
-            HubRow("Coming Soon Movies", "add them to your collection", plex.hubComingSoon.size, all = plex.hubComingSoon) {
+            HubRow("Coming Soon to Theaters", "TMDB", plex.hubComingSoon.size, all = plex.hubComingSoon) {
                 items(plex.hubComingSoon) { t -> PosterCard(t, posterW) { info = t } }
             }
         }

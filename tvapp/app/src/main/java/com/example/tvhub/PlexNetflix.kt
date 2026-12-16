@@ -306,23 +306,32 @@ fun NetflixHome(vm: PlexViewModel) {
             val cards = keep(all)
             if (cards.isNotEmpty()) item(key = "dyn:$ri:$title") { NfRow(title.removePrefix("🎲 "), if (title.startsWith("🎲")) "changes every visit" else "this season") { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
         }
-        // Trending right now (Trakt): what's on Plex plays, the rest can be added or requested.
-        if (sec != "show" && vm.hubTrendingMovies.isNotEmpty()) item {
-            NfRow("Trending Movies", "today on TMDB") { items(vm.hubTrendingMovies) { t -> NfPoster(t, cardW) { openTitle(t) } } }
+        // Trending (MDBList's most watched this week, TMDB's chart if MDBList can't answer): what's on Plex plays,
+        // the rest can be added or requested. Then Top Rated, New to Streaming & Digital, In Theaters / Airing Today.
+        if (sec != "show" && vm.hubTrendingMovies.isNotEmpty()) item(key = "trendm") {
+            NfRow("Trending Movies", if (vm.trendingNote == "MDBList") Ui.tr("this week on MDBList") else Ui.tr("today on TMDB")) { items(keep(vm.hubTrendingMovies)) { t -> NfPoster(t, cardW) { openTitle(t) } } }
         }
-        if (sec != "movie" && vm.hubTrendingShows.isNotEmpty()) item {
-            NfRow("Trending TV Shows", "today on TMDB") { items(vm.hubTrendingShows) { t -> NfPoster(t, cardW) { openTitle(t) } } }
+        if (sec != "movie" && vm.hubTrendingShows.isNotEmpty()) item(key = "trends") {
+            NfRow("Trending TV Shows", if (vm.trendingNote == "MDBList") Ui.tr("this week on MDBList") else Ui.tr("today on TMDB")) { items(keep(vm.hubTrendingShows)) { t -> NfPoster(t, cardW) { openTitle(t) } } }
+        }
+        vm.hubCharts.filter { sec == null || it.kind == sec }.forEachIndexed { ri, row ->
+            val cards = keep(row.cards)
+            if (cards.size >= 4) item(key = "chart:$ri:${row.kind}:${row.title}") {
+                NfRow(row.title + (if (sec == null) " · " + Ui.tr(if (row.kind == "show") "TV Shows" else "Movies") else ""), row.note) {
+                    items(cards) { t -> NfPoster(t, cardW) { openTitle(t) } }
+                }
+            }
         }
         val trendMore = keep(vm.hubTrending.drop(10))
         if (trendMore.isNotEmpty()) item {
             NfRow("Trending Now") { items(trendMore) { t -> NfPoster(t, cardW) { openTitle(t) } } }
         }
         if (sec != "movie" && vm.hubUpcoming.isNotEmpty()) item {
-            NfRow("Coming Up on Your Shows", "next 30 days") { items(vm.hubUpcoming) { t -> NfPoster(t, cardW, keep = true, badge = t.subtitle.substringBefore(" ·")) { traktCard = t } } }
+            NfRow("Coming Up on Your Shows", Ui.tr("next 14 days · your Watchlist and Collection")) { items(vm.hubUpcoming) { t -> NfPoster(t, cardW, keep = true, badge = t.subtitle.substringBefore(" ·")) { traktCard = t } } }
         }
         val soon = keep(vm.hubComingSoon)
-        if (soon.isNotEmpty()) item {
-            NfRow("Coming Soon", "add to your collection") { items(soon) { t -> NfPoster(t, cardW, badge = "SOON") { traktCard = t } } }
+        if (sec != "show" && soon.isNotEmpty()) item {
+            NfRow("Coming Soon to Theaters", Ui.tr("TMDB · add to your collection")) { items(soon) { t -> NfPoster(t, cardW, badge = "SOON") { traktCard = t } } }
         }
         vm.hubSections.forEachIndexed { gi, group ->
             group.rows.map { it.copy(cards = keep(it.cards)) }.filter { it.cards.isNotEmpty() }.forEachIndexed { ri, row ->
