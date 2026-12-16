@@ -64,7 +64,8 @@ enum class GridSort(val label: String, val param: String) {
 data class HomeRow(val title: String, val items: List<PlexItem>, val seeAll: String? = null)
 
 /** A row of cards on the app's Home tab. [source] is shown beside the title (e.g. "Trakt"). */
-data class HubRow2(val title: String, val cards: List<HubTitle>, val source: String? = null)
+/** [keepWatched]: a row of your own history (collection, favorites, ratings), which "Hide watched" leaves alone. */
+data class HubRow2(val title: String, val cards: List<HubTitle>, val source: String? = null, val keepWatched: Boolean = false)
 
 /** A titled group of rows on Home: Movies, TV Shows, 4K, Español. */
 data class HubSection(val title: String, val rows: List<HubRow2>)
@@ -1307,6 +1308,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Pinned rows of your own history (collection, favorites, watchlist): "Hide watched" leaves them alone. */
+    fun keepsWatched(row: CustomRow) = row.type == "trakt_tab" && row.id in setOf("WATCHLIST", "COLLECTION", "FAVORITES")
     var customRowItems by mutableStateOf<Map<CustomRow, List<HubTitle>>>(emptyMap())
         private set
     fun loadCustomRowItems() {
@@ -1343,7 +1346,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 val matches = io { matchAll(entries.map { it.id }) }.getOrNull() ?: entries.map { null }
                 val cards = entries.zip(matches).map { (e, item) ->
                     HubTitle(e.title, e.subtitle, item?.let { poster(it) } ?: e.poster, item, 0f, e.overview, traktId = e.id)
-                }.let { if (row.id == "WATCHLIST") it else dropWatched(it) }.take(60)
+                }.let { if (keepsWatched(row)) it else dropWatched(it) }.take(60)
                     .sortedByDescending { it.item != null }   // what you can play first
                 customRowItems = customRowItems + (row to cards)
             }
@@ -2218,11 +2221,11 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             if (token != null) {
                 // Your Trakt collection leads (Settings > Trakt > Collection first).
                 if (Opt.bool("trakt_collection_first", true))
-                    rows += HubRow2("From Your Collection", cards(fetch("col$kind") { TraktApi.collection(key, token, kind).shuffled() }, skip = spanish, avoid = fourK), "Trakt")
+                    rows += HubRow2("From Your Collection", cards(fetch("col$kind") { TraktApi.collection(key, token, kind).shuffled() }, skip = spanish, avoid = fourK, keepWatched = true), "Trakt", keepWatched = true)
                 rows += HubRow2("Recommended for You", cards(fetch("rec$kind") { TraktApi.recommended(key, token, kind, 100) }, skip = spanish, avoid = fourK), "Trakt")
                 rows += HubRow2("On Your Watchlist", cards(fetch("wl$kind") { TraktApi.watchlistTitles(key, token, kind) }, skip = spanish, avoid = fourK), "Trakt")
-                rows += HubRow2("Your Favorites", cards(fetch("fav$kind") { TraktApi.favorites(key, token, kind) }, skip = spanish, avoid = fourK), "Trakt")
-                rows += HubRow2("You Rated Highly", cards(fetch("rated$kind") { TraktApi.ratedHigh(key, token, kind) }, skip = spanish, avoid = fourK), "Trakt")
+                rows += HubRow2("Your Favorites", cards(fetch("fav$kind") { TraktApi.favorites(key, token, kind) }, skip = spanish, avoid = fourK, keepWatched = true), "Trakt", keepWatched = true)
+                rows += HubRow2("You Rated Highly", cards(fetch("rated$kind") { TraktApi.ratedHigh(key, token, kind) }, skip = spanish, avoid = fourK, keepWatched = true), "Trakt", keepWatched = true)
             }
             for (spec in TraktApi.PUBLIC_LISTS) {
                 if (spec.moviesOnly && kind != "movies") continue

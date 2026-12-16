@@ -551,7 +551,7 @@ fun HomeScreen(
         plex.customRows.filter { !it.rotate || it == plex.rotatingPick }.forEach { row ->
             val cards = plex.customRowItems[row].orEmpty()
             if (full && vod && cards.isNotEmpty()) item(key = "custom:" + row.type + row.id) {
-                HubRow(row.name, "pinned", cards.size, all = cards) { items(cards) { t -> PosterCard(t, posterW) { onTitle(t) } } }
+                HubRow(row.name, "pinned", cards.size, all = cards) { items(cards) { t -> PosterCard(t, posterW, keep = plex.keepsWatched(row)) { onTitle(t) } } }
             }
         }
         // Your own MDBList lists (with your own MDBList key). Public MDBList lists never show on Home.

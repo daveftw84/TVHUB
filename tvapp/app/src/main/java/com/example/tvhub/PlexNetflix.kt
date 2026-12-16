@@ -264,7 +264,7 @@ fun NetflixHome(vm: PlexViewModel) {
         vm.customRows.filter { !it.rotate || it == vm.rotatingPick }.forEach { row ->
             val cards = keep(vm.customRowItems[row].orEmpty())
             if (cards.isNotEmpty()) item(key = "custom:" + row.type + row.id) {
-                NfRow(row.name) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } }
+                NfRow(row.name) { items(cards) { t -> NfPoster(t, cardW, caption = true, keep = vm.keepsWatched(row)) { openTitle(t) } } }
             }
         }
         // Streaming apps, then New & Popular on each service (titles on your Plex play here; others open the service's app).
@@ -328,7 +328,7 @@ fun NetflixHome(vm: PlexViewModel) {
             group.rows.map { it.copy(cards = keep(it.cards)) }.filter { it.cards.isNotEmpty() }.forEachIndexed { ri, row ->
                 item(key = "sec:$gi:$ri:" + group.title + row.title) {
                     NfRow(if (row.title.contains(group.title, true)) row.title else "${row.title} · ${group.title}") {
-                        items(row.cards) { t -> NfPoster(t, cardW) { openTitle(t) } }
+                        items(row.cards) { t -> NfPoster(t, cardW, keep = row.keepWatched) { openTitle(t) } }
                     }
                 }
             }
