@@ -219,9 +219,12 @@ fun NetflixHome(vm: PlexViewModel) {
             } }
         }
         // ✨ Claude's picks for you.
-        if (vm.hubAi.isNotEmpty() || vm.personalRows.isNotEmpty()) item(key = "aiwatched") {
-            Row(Modifier.padding(horizontal = if (rememberIsTv()) 48.dp else 16.dp)) {
-                Pill(if (vm.hideWatchedAi) "✓ " + Ui.tr("Hide watched in AI rows") else Ui.tr("Hide watched in AI rows")) { vm.toggleHideWatchedAi() }
+        // Hide watched: everywhere on the menus (Continue Watching and New Episodes stay), or only in the AI rows.
+        item(key = "aiwatched") {
+            Row(Modifier.padding(horizontal = if (rememberIsTv()) 48.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill((if (vm.hideWatchedMenus) "✓ " else "") + Ui.tr("Hide watched")) { vm.toggleHideWatchedMenus() }
+                if (!vm.hideWatchedMenus && (vm.hubAi.isNotEmpty() || vm.personalRows.isNotEmpty()))
+                    Pill((if (vm.hideWatchedAi) "✓ " else "") + Ui.tr("Hide watched in AI rows")) { vm.toggleHideWatchedAi() }
             }
         }
         // While picks are being made, or when making them failed: say so, with a way to try again.
@@ -288,7 +291,7 @@ fun NetflixHome(vm: PlexViewModel) {
         val newEps = vm.hubNewEpisodes.filter { idKey(it) !in shown && (it.item == null || cont.none { c -> c.item?.ratingKey == it.item.ratingKey }) }
         if (sec != "movie" && newEps.isNotEmpty()) item {
             NfRow("New Episodes", "of shows you watch") {
-                items(newEps) { t -> NfPoster(t, cardW, badge = if (t.resume) "NEW EPISODE" else null) { openTitle(t) } }
+                items(newEps) { t -> NfPoster(t, cardW, keep = true, badge = if (t.resume) "NEW EPISODE" else null) { openTitle(t) } }
             }
         }
         val top = keep(vm.hubTrending + vm.hubTrendingMovies + vm.hubTrendingShows).filter { it.item != null }.distinctBy { it.item?.ratingKey }.take(10)
@@ -315,7 +318,7 @@ fun NetflixHome(vm: PlexViewModel) {
             NfRow("Trending Now") { items(trendMore) { t -> NfPoster(t, cardW) { openTitle(t) } } }
         }
         if (sec != "movie" && vm.hubUpcoming.isNotEmpty()) item {
-            NfRow("Coming Up on Your Shows", "next 30 days") { items(vm.hubUpcoming) { t -> NfPoster(t, cardW, badge = t.subtitle.substringBefore(" ·")) { traktCard = t } } }
+            NfRow("Coming Up on Your Shows", "next 30 days") { items(vm.hubUpcoming) { t -> NfPoster(t, cardW, keep = true, badge = t.subtitle.substringBefore(" ·")) { traktCard = t } } }
         }
         val soon = keep(vm.hubComingSoon)
         if (soon.isNotEmpty()) item {
@@ -505,7 +508,7 @@ fun MyStuffScreen(vm: PlexViewModel, onClose: () -> Unit) {
         val cont = vm.hubContinue
         if (cont.isNotEmpty()) item { NfRow("Continue Watching") { items(cont) { t -> WideCard(vm, t, tv) { open(t) } } } }
         vm.myStuff.forEachIndexed { ri, (name, cards) ->
-            item(key = "ms:$ri:$name") { NfRow(name, "${cards.size}") { items(cards) { t -> NfPoster(t, cardW, caption = true, badge = if (t.item == null) Ui.tr("NOT ON PLEX") else null) { open(t) } } } }
+            item(key = "ms:$ri:$name") { NfRow(name, "${cards.size}") { items(cards) { t -> NfPoster(t, cardW, caption = true, keep = true, badge = if (t.item == null) Ui.tr("NOT ON PLEX") else null) { open(t) } } } }
         }
         if (vm.myStuffLoading && vm.myStuff.isEmpty()) item { Text(Ui.tr("Loading…"), color = Color(0xFFBBBBBB), modifier = Modifier.padding(40.dp)) }
         if (!TraktAccount.signedIn) item {
@@ -522,12 +525,12 @@ fun MyStuffScreen(vm: PlexViewModel, onClose: () -> Unit) {
 }
 
 @Composable
-private fun NfPoster(t: HubTitle, width: Dp, badge: String? = null, caption: Boolean = false, onClick: () -> Unit) {
-    if (TitleMenu.isHidden(t)) return
+private fun NfPoster(t: HubTitle, width: Dp, badge: String? = null, caption: Boolean = false, keep: Boolean = false, onClick: () -> Unit) {
+    if (TitleMenu.isGone(t, keep)) return
     val shape = RoundedCornerShape(6.dp)
     // Picked-for-you rows (lectures, documentaries, odd artwork): the name under the picture, so you know what it is.
     if (caption) Column(Modifier.width(width)) {
-        NfPoster(t, width, badge, false, onClick)
+        NfPoster(t, width, badge, false, keep, onClick)
         Text(t.title, color = Color(0xFFDDDDDD), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 4.dp))
     } else Box(Modifier.width(width).aspectRatio(2f / 3f).onFocusChanged { if (it.isFocused) Previews.focus(t.item) }.focusRing(shape, 1.1f).clip(shape).background(Color(0xFF2A2A2A)).titleMenuKey(t)

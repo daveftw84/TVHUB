@@ -580,7 +580,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     sd to tm.ifEmpty { sd.imdb?.let { im -> runCatching { TraktApi.related(key, if (sd.show) "shows" else "movies", im, 30) }.getOrNull() }.orEmpty() }
                 }
             }.awaitAll().let { all ->
-                val seen = watchedJob.await().also { if (it.isNotEmpty()) traktSeen = it }
+                val seen = watchedJob.await().also { if (it.isNotEmpty()) withContext(Dispatchers.Main) { traktSeen = it } }
                 fun watched(t: TraktApi.Title): Boolean { val p = if (t.id.isShow) "tv" else "m"; return t.id.tmdb?.let { "${p}t$it" in seen } == true || t.id.imdb?.let { "${p}i$it" in seen } == true }
                 all.map { (sd, l) -> sd to (if (hideWatchedAi) l.filterNot(::watched) else l) }
             }
@@ -698,7 +698,29 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         private set
     fun toggleHideWatchedAi() { hideWatchedAi = !hideWatchedAi; Opt.set("ai_hide_watched", hideWatchedAi) }
     /** What you've watched on Trakt ("mt…"/"mi…" movies, "tvt…"/"tvi…" shows), filled when personal rows load. */
-    @Volatile private var traktSeen: Set<String> = emptySet()
+    private var traktSeen by mutableStateOf<Set<String>>(emptySet())
+    /** "Hide watched" on every menu row (not Continue Watching / New Episodes). */
+    val hideWatchedMenus get() = TitleMenu.hideWatched
+    fun toggleHideWatchedMenus() {
+        TitleMenu.hideWatched = !TitleMenu.hideWatched; Opt.set("hide_watched_menus", TitleMenu.hideWatched)
+        if (TitleMenu.hideWatched) loadTraktSeen()
+    }
+    private var seenLoading = false
+    /** Your Trakt watched movies and shows, once, so "Hide watched" works before the personal rows load. */
+    fun loadTraktSeen() {
+        if (traktSeen.isNotEmpty() || seenLoading || !TraktAccount.signedIn) return
+        seenLoading = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val ctx = getApplication<Application>(); val key = traktKey()
+                val token = runCatching { TraktAccount.token(ctx) }.getOrNull() ?: return@launch
+                val m = runCatching { TraktApi.watchedMovies(key, token) }.getOrNull().orEmpty().flatMap { i -> listOfNotNull(i.tmdb?.let { "mt$it" }, i.imdb?.let { "mi$it" }) }
+                val t = runCatching { TraktApi.watchedShows(key, token) }.getOrNull().orEmpty().flatMap { (i, _) -> listOfNotNull(i.tmdb?.let { "tvt$it" }, i.imdb?.let { "tvi$it" }) }
+                val all = (m + t).toSet()
+                if (all.isNotEmpty() && traktSeen.isEmpty()) withContext(Dispatchers.Main) { traktSeen = all }
+            } finally { seenLoading = false }
+        }
+    }
 
     fun isWatched(t: HubTitle): Boolean {
         val i = t.item
@@ -1799,7 +1821,12 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         private set
     fun isHidden(t: HubTitle) = hidden.isNotEmpty() && keysOf(t).any { it in hidden }
     // Cards ask through TitleMenu; set here (before any card draws) so a hidden title never shows, even on the first frame.
-    init { TitleMenu.hiddenCheck = { isHidden(it) } }
+    init {
+        TitleMenu.hiddenCheck = { isHidden(it) }
+        TitleMenu.watchedCheck = { isWatched(it) }
+        TitleMenu.hideWatched = Opt.prefs()?.getBoolean("hide_watched_menus", false) ?: false
+        if (TitleMenu.hideWatched) loadTraktSeen()
+    }
     fun hide(t: HubTitle) {
         hidden = hidden + keysOf(t); prefs.edit().putStringSet("hidden_titles", hidden).apply()
         notice = Ui.tr("Hidden. Settings › AI › Show hidden titles again brings it back.")

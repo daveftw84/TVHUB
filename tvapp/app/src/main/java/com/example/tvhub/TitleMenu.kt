@@ -41,6 +41,12 @@ object TitleMenu {
     /** Set by the host: whether a title is hidden (cards with it don't draw). */
     var hiddenCheck: (HubTitle) -> Boolean = { false }
     fun isHidden(t: HubTitle) = hiddenCheck(t)
+    /** "Hide watched" on the menus: titles you've finished (Plex or Trakt) don't draw. */
+    var hideWatched by mutableStateOf(false)
+    var watchedCheck: (HubTitle) -> Boolean = { false }
+    /** Whether a card shouldn't draw. [keep] is for rows about what you're watching (Continue, New Episodes, calendar, search). */
+    fun isGone(t: HubTitle, keep: Boolean = false) = hiddenCheck(t) ||
+        (hideWatched && !keep && !t.resume && t.item?.type != "episode" && watchedCheck(t))
 }
 
 /** The remote's Menu (☰) key opens the title menu too. */

@@ -572,7 +572,7 @@ fun HomeScreen(
         if (!full && vod && (show(HomeCategory.CONTINUE_MOVIES) || show(HomeCategory.CONTINUE_SHOWS)) && upNext.isNotEmpty()) item(key = "cont") {
             HubRow("Continue Watching & New Episodes", "from ${plex.hubContinueFrom}", upNext.size, all = upNext) {
                 // 16:9 cards with the episode's own still (S·E and name under it), like a streaming app's Continue Watching.
-                items(upNext) { t -> PosterCard(t, posterW * 1.9f, onLongClick = { if (t in plex.hubContinue || t.item?.type == "episode") cwMenu = t },
+                items(upNext) { t -> PosterCard(t, posterW * 1.9f, keep = true, onLongClick = { if (t in plex.hubContinue || t.item?.type == "episode") cwMenu = t },
                     badge = plex.upNextBadge(t), caption = true, wide = t.item?.let { plex.landscape(it) }, forceWide = true) { onTitle(t) } }
             }
         }
@@ -588,25 +588,25 @@ fun HomeScreen(
         // New episodes of your shows: ready-to-play ones lead. (On the landing page they're in Up Next above.)
         if (full && vod && show(HomeCategory.NEW_EPISODES) && plex.hubNewEpisodes.isNotEmpty()) item {
             HubRow("New Episodes", "your shows · last 10 days", plex.hubNewEpisodes.size, all = plex.hubNewEpisodes) {
-                items(plex.hubNewEpisodes) { t -> PosterCard(t, posterW) { onTitle(t) } }
+                items(plex.hubNewEpisodes) { t -> PosterCard(t, posterW, keep = true) { onTitle(t) } }
             }
         }
         if (full && vod && show(HomeCategory.CONTINUE_MOVIES) && (contMovies.isNotEmpty() || empties)) item {
             if (contMovies.isEmpty()) EmptyRow("Continue Watching Movies", "Watch your first movie to populate this category", goVod)
             else HubRow("Continue Watching Movies", "from ${plex.hubContinueFrom}", contMovies.size, all = contMovies) {
-                items(contMovies) { t -> PosterCard(t, posterW, onLongClick = { cwMenu = t }) { onTitle(t) } }
+                items(contMovies) { t -> PosterCard(t, posterW, keep = true, onLongClick = { cwMenu = t }) { onTitle(t) } }
             }
         }
         if (full && vod && show(HomeCategory.CONTINUE_SHOWS) && (contShows.isNotEmpty() || empties)) item {
             if (contShows.isEmpty()) EmptyRow("Continue Watching TV Shows", "Watch your first episode to populate this category", goVod)
             else HubRow("Continue Watching TV Shows", "from ${plex.hubContinueFrom}", contShows.size, all = contShows) {
-                items(contShows) { t -> PosterCard(t, posterW, onLongClick = { cwMenu = t }) { onTitle(t) } }
+                items(contShows) { t -> PosterCard(t, posterW, keep = true, onLongClick = { cwMenu = t }) { onTitle(t) } }
             }
         }
 
         if (vod && show(HomeCategory.UPCOMING_EPISODES) && plex.hubUpcoming.isNotEmpty()) item {
             HubRow("Coming Up on Your Shows", "next 30 days", plex.hubUpcoming.size, all = plex.hubUpcoming) {
-                items(plex.hubUpcoming) { t -> PosterCard(t, posterW) { info = t } }
+                items(plex.hubUpcoming) { t -> PosterCard(t, posterW, keep = true) { info = t } }
             }
         }
         if (vod && show(HomeCategory.COMING_SOON) && plex.hubComingSoon.isNotEmpty()) item {
@@ -621,7 +621,7 @@ fun HomeScreen(
         }
         if (vod && show(HomeCategory.UP_NEXT) && plex.hubCalendar.isNotEmpty()) item {
             HubRow("On TV This Week", "your shows on Trakt", all = plex.hubCalendar) {
-                items(plex.hubCalendar) { t -> PosterCard(t, posterW) { onTitle(t) } }
+                items(plex.hubCalendar) { t -> PosterCard(t, posterW, keep = true) { onTitle(t) } }
             }
         }
 
@@ -1052,7 +1052,7 @@ private fun UniversalSearch(
             HubRow("Movies & Shows", "Plex") {
                 items(plexHits) { it ->
                     val t = HubTitle(it.displayTitle, it.displaySubtitle.orEmpty(), plex.poster(it), it)
-                    PosterCard(t, posterW) { saveTerm(q); onOpenPlex(it) }
+                    PosterCard(t, posterW, keep = true) { saveTerm(q); onOpenPlex(it) }
                 }
             }
         }
@@ -1233,8 +1233,8 @@ fun plainTitle(s: String): String = s.trimStart { !it.isLetterOrDigit() && it !=
 
 @Composable
 private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null, caption: Boolean? = null, badge: String? = null,
-                       wide: String? = null, forceWide: Boolean = false, onClick: () -> Unit) {
-    if (TitleMenu.isHidden(t)) return
+                       wide: String? = null, forceWide: Boolean = false, keep: Boolean = false, onClick: () -> Unit) {
+    if (TitleMenu.isGone(t, keep)) return
     val tv = rememberIsTv()
     // Wide (16:9) cards: the episode's still from Plex, else TMDB's backdrop for titles not on your Plex.
     val isWide = wide != null || forceWide

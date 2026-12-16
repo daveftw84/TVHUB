@@ -311,6 +311,9 @@ fun LibraryLookSettings() {
             Text(if (Taste.picked) Taste.seeds().joinToString(", ") { it.title } else Ui.tr("None yet."), style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
             Row {
                 TextButton(onClick = { picking = true }, modifier = Modifier.focusRing()) { Text("Pick 3 again") }
+                TextButton(onClick = { plexAi.toggleHideWatchedMenus() }, modifier = Modifier.focusRing()) {
+                    Text((if (plexAi.hideWatchedMenus) "✓ " else "") + Ui.tr("Hide watched on all menus"))
+                }
                 TextButton(onClick = { plexAi.toggleHideWatchedAi() }, modifier = Modifier.focusRing()) {
                     Text((if (plexAi.hideWatchedAi) "✓ " else "") + Ui.tr("Hide watched in AI rows"))
                 }
