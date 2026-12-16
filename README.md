@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.44.** "Save as Trakt list" on an AI row no longer makes a second list with the same name when pressed again: the titles go into the list you saved before.
+
 **5.43.** Fixes a crash on Home (and possible ones on Movies and TV Shows) when two of your rows have the same name, for example the same AI row saved as a Trakt list twice.
 
 **5.42.** The first build with TV Hub's own Google sign-in inside: "Sign in to YouTube" shows a code to enter at google.com/device, with no Client ID or secret to paste. Until Google verifies the app, Google shows an "unverified app" screen: tap Advanced, then Go to TV Hub.

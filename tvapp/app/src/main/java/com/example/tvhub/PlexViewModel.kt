@@ -4093,7 +4093,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             val r = io {
                 val token = TraktAccount.token(ctx) ?: throw IllegalStateException(Ui.tr("Sign in to Trakt first (Settings › Trakt)."))
                 val key = traktKey()
-                val list = TraktApi.createList(key, token, title.removePrefix("✨ ").take(48))
+                val name = title.removePrefix("✨ ").take(48)
+                // Saved before (or pressed twice): add to that list instead of making a second one with the same name.
+                val list = runCatching { TraktApi.ownLists(key, token) }.getOrNull().orEmpty().firstOrNull { it.name.equals(name, true) }
+                    ?: TraktApi.createList(key, token, name)
                 TraktApi.addManyToList(key, token, list.id, ids)
             }
             notice = r.fold({ Ui.tr("Saved \"{0}\" to your Trakt lists ({1} titles).", title.removePrefix("✨ "), ids.size.toString()) },
