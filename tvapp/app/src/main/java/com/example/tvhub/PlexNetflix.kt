@@ -232,19 +232,19 @@ fun NetflixHome(vm: PlexViewModel) {
                 Pill(Ui.tr("Try again")) { vm.loadAiPicks(emptyList(), force = true) }
             }
         }
-        vm.hubAi.take(3).forEach { row ->   // the rest show further down, between the endless rows
+        vm.hubAi.take(3).forEachIndexed { ri, row ->   // the rest show further down, between the endless rows
             val cards = vm.aiCards(keep(row.cards)).let { if (it.size >= 3) fresh(it) else it }
             // A mixed row on the Movies or TV Shows page keeps only its own kind: too few left and it's skipped.
-            if (cards.size >= 3) item(key = "ai:" + row.title) { NfRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason,
+            if (cards.size >= 3) item(key = "ai:$ri:" + row.title) { NfRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason,
                 onSave = if (TraktAccount.signedIn) ({ vm.saveRowAsTraktList(row.title, cards) }) else null) { items(cards) { t -> NfPoster(t, cardW, badge = vm.aiBadge(t), caption = true) { Habits.picked(row.title, t.title); openTitle(t) } } } }
         }
         // Rows from the titles you picked ("Pick 3 you like"), or an invite to pick some.
         if (!Profiles.kids) {
-            vm.personalRows.forEach { row ->
+            vm.personalRows.forEachIndexed { ri, row ->
                 // Titles on your Plex first.
                 val cards = vm.aiCards(keep(row.cards)).let { l -> if (vm.plexOnly) l.filter { it.item != null } else l }
                     .sortedByDescending { it.item != null }.let { if (it.size >= 3) fresh(it) else it }
-                if (cards.size >= 3) item(key = "mine:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
+                if (cards.size >= 3) item(key = "mine:$ri:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
             }
             if (!Taste.picked) item(key = "tastecta") {
                 Row(Modifier.padding(start = 40.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -268,9 +268,9 @@ fun NetflixHome(vm: PlexViewModel) {
         val pinsHere = keep(vm.pinnedTitles)
         if (pinsHere.isNotEmpty()) item(key = "pinnedtitles") { NfRow("📌 Pinned") { items(pinsHere) { t -> NfPoster(t, cardW) { openTitle(t) } } } }
         if ((sec == "movie" || sec == "show") && !Profiles.kids) item(key = "streamapps") { NfRow("Streaming Apps") { streamingAppItems() } }
-        if ((sec == "movie" || sec == "show") && !Profiles.kids) vm.hubServices.forEach { (service, all) ->
+        if ((sec == "movie" || sec == "show") && !Profiles.kids) vm.hubServices.forEachIndexed { ri, (service, all) ->
             val cards = keep(all)
-            if (cards.isNotEmpty()) item(key = "svc:$service") {
+            if (cards.isNotEmpty()) item(key = "svc:$ri:$service") {
                 NfRow("New & Popular on $service") { items(cards) { t -> NfPoster(t, cardW) { openTitle(t) } } }
             }
         }
@@ -299,9 +299,9 @@ fun NetflixHome(vm: PlexViewModel) {
         }
         // No Recently Added row here: new episodes have their own row, and new titles carry a "Recently Added" label.
         // The season's rows and today's rotating picks (new every visit).
-        vm.hubDynamic.forEach { (title, all) ->
+        vm.hubDynamic.forEachIndexed { ri, (title, all) ->
             val cards = keep(all)
-            if (cards.isNotEmpty()) item(key = "dyn:$title") { NfRow(title.removePrefix("🎲 "), if (title.startsWith("🎲")) "changes every visit" else "this season") { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
+            if (cards.isNotEmpty()) item(key = "dyn:$ri:$title") { NfRow(title.removePrefix("🎲 "), if (title.startsWith("🎲")) "changes every visit" else "this season") { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
         }
         // Trending right now (Trakt): what's on Plex plays, the rest can be added or requested.
         if (sec != "show" && vm.hubTrendingMovies.isNotEmpty()) item {
@@ -321,9 +321,9 @@ fun NetflixHome(vm: PlexViewModel) {
         if (soon.isNotEmpty()) item {
             NfRow("Coming Soon", "add to your collection") { items(soon) { t -> NfPoster(t, cardW, badge = "SOON") { traktCard = t } } }
         }
-        vm.hubSections.forEach { group ->
-            group.rows.map { it.copy(cards = keep(it.cards)) }.filter { it.cards.isNotEmpty() }.forEach { row ->
-                item(key = "sec:" + group.title + row.title) {
+        vm.hubSections.forEachIndexed { gi, group ->
+            group.rows.map { it.copy(cards = keep(it.cards)) }.filter { it.cards.isNotEmpty() }.forEachIndexed { ri, row ->
+                item(key = "sec:$gi:$ri:" + group.title + row.title) {
                     NfRow(if (row.title.contains(group.title, true)) row.title else "${row.title} · ${group.title}") {
                         items(row.cards) { t -> NfPoster(t, cardW) { openTitle(t) } }
                     }
@@ -504,8 +504,8 @@ fun MyStuffScreen(vm: PlexViewModel, onClose: () -> Unit) {
         }
         val cont = vm.hubContinue
         if (cont.isNotEmpty()) item { NfRow("Continue Watching") { items(cont) { t -> WideCard(vm, t, tv) { open(t) } } } }
-        vm.myStuff.forEach { (name, cards) ->
-            item(key = "ms:$name") { NfRow(name, "${cards.size}") { items(cards) { t -> NfPoster(t, cardW, caption = true, badge = if (t.item == null) Ui.tr("NOT ON PLEX") else null) { open(t) } } } }
+        vm.myStuff.forEachIndexed { ri, (name, cards) ->
+            item(key = "ms:$ri:$name") { NfRow(name, "${cards.size}") { items(cards) { t -> NfPoster(t, cardW, caption = true, badge = if (t.item == null) Ui.tr("NOT ON PLEX") else null) { open(t) } } } }
         }
         if (vm.myStuffLoading && vm.myStuff.isEmpty()) item { Text(Ui.tr("Loading…"), color = Color(0xFFBBBBBB), modifier = Modifier.padding(40.dp)) }
         if (!TraktAccount.signedIn) item {
@@ -665,8 +665,8 @@ fun LibraryNetflix(vm: PlexViewModel, lib: PlexLibrary) {
             }
         }
         if (rows.isEmpty()) item { Text("Building your rows…", color = Color.White, modifier = Modifier.padding(horizontal = 40.dp, vertical = 16.dp)) }
-        rows.forEach { r ->
-            item(key = "lib:" + r.title) {
+        rows.forEachIndexed { ri, r ->
+            item(key = "lib:$ri:" + r.title) {
                 NfRow(r.title, note = r.note, onSeeAll = r.seeAll?.let { path -> { vm.openGrid(r.title, path) } }) {
                     if (r.style == "top10") itemsIndexed(r.items) { i, m ->
                         TopTenCard(i + 1, HubTitle(m.displayTitle, "", vm.poster(m), m), cardW) { vm.open(m) }

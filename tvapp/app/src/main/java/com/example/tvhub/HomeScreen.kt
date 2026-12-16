@@ -382,14 +382,14 @@ fun HomeScreen(
         if (vod && show(HomeCategory.AI_PICKS)) plex.personalRows.firstOrNull()?.let { row ->
             item(key = "taste:" + row.title) { HubRow(row.title, row.reason, row.cards.size, all = row.cards) { items(row.cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
         }
-        if (vod && show(HomeCategory.AI_PICKS)) plex.hubAi.forEach { row ->
+        if (vod && show(HomeCategory.AI_PICKS)) plex.hubAi.forEachIndexed { ri, row ->
             val cards = plex.aiCards(row.cards)
-            if (cards.isNotEmpty()) item(key = "ai:" + row.title) { HubRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason, cards.size, all = cards,
+            if (cards.isNotEmpty()) item(key = "ai:$ri:" + row.title) { HubRow("✨ " + row.title, Ui.tr("AI pick") + " · " + row.reason, cards.size, all = cards,
                 onSave = if (TraktAccount.signedIn) ({ plex.saveRowAsTraktList(row.title, cards) }) else null) { items(cards) { t -> PosterCard(t, posterW, badge = plex.aiBadge(t)) { Habits.picked(row.title, t.title); onTitle(t) } } } }
         }
         // The season's rows (Holiday in December...) and today's rotating picks: new every visit.
-        if (vod && show(HomeCategory.TRENDING_ROWS)) plex.hubDynamic.forEach { (title, cards) ->
-            item(key = "dyn:$title") { HubRow(title, if (title.startsWith("🎲")) "changes every visit" else "this season", cards.size, all = cards) { items(cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
+        if (vod && show(HomeCategory.TRENDING_ROWS)) plex.hubDynamic.forEachIndexed { ri, (title, cards) ->
+            item(key = "dyn:$ri:$title") { HubRow(title, if (title.startsWith("🎲")) "changes every visit" else "this season", cards.size, all = cards) { items(cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
         }
         // Trending right now on Trakt: movies and TV shows ("ON PLEX" ones play; the rest can be added or requested).
         if (vod && show(HomeCategory.TRENDING_ROWS)) {
@@ -508,8 +508,8 @@ fun HomeScreen(
             }
         }
         // New & Popular on each service: on your Plex it plays here, otherwise it opens in that service's own app.
-        if (vod && show(HomeCategory.SERVICE_ROWS) && !Profiles.kids) plex.hubServices.forEach { (service, cards) ->
-            item(key = "svc:$service") {
+        if (vod && show(HomeCategory.SERVICE_ROWS) && !Profiles.kids) plex.hubServices.forEachIndexed { ri, (service, cards) ->
+            item(key = "svc:$ri:$service") {
                 HubRow("New & Popular on $service", "opens in the $service app", all = cards) {
                     items(cards) { t ->
                         PosterCard(t, posterW) {
@@ -556,9 +556,9 @@ fun HomeScreen(
         }
         // Your own MDBList lists (with your own MDBList key). Public MDBList lists never show on Home.
         val pinnedNames = plex.customRows.map { it.name }.toSet()
-        plex.ownMdbRows.filter { it.title !in pinnedNames }.take(3).forEach { row ->
+        plex.ownMdbRows.filter { it.title !in pinnedNames }.take(3).forEachIndexed { ri, row ->
             val cards = row.cards.filterNot { plex.isHidden(it) }
-            if (full && vod && cards.size >= 3) item(key = "ownmdb:" + row.title) {
+            if (full && vod && cards.size >= 3) item(key = "ownmdb:$ri:" + row.title) {
                 HubRow(row.title, "MDBList", cards.size, all = cards) { items(cards) { t -> PosterCard(t, posterW) { onTitle(t) } } }
             }
         }
@@ -582,8 +582,8 @@ fun HomeScreen(
                 items(plex.hubMyList) { t -> PosterCard(t, posterW) { onTitle(t) } }
             }
         }
-        if (vod && show(HomeCategory.MY_LISTS)) plex.hubUserLists.forEach { row ->
-            item(key = "ul:" + row.title) { HubRow(row.title, row.reason, row.cards.size, all = row.cards) { items(row.cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
+        if (vod && show(HomeCategory.MY_LISTS)) plex.hubUserLists.forEachIndexed { ri, row ->
+            item(key = "ul:$ri:" + row.title) { HubRow(row.title, row.reason, row.cards.size, all = row.cards) { items(row.cards) { t -> PosterCard(t, posterW) { onTitle(t) } } } }
         }
         // New episodes of your shows: ready-to-play ones lead. (On the landing page they're in Up Next above.)
         if (full && vod && show(HomeCategory.NEW_EPISODES) && plex.hubNewEpisodes.isNotEmpty()) item {
