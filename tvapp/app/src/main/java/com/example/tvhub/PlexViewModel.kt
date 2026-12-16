@@ -17,6 +17,7 @@ import kotlinx.coroutines.joinAll
 import org.json.JSONObject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -703,23 +704,39 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     val hideWatchedMenus get() = TitleMenu.hideWatched
     fun toggleHideWatchedMenus() {
         TitleMenu.hideWatched = !TitleMenu.hideWatched; Opt.set("hide_watched_menus", TitleMenu.hideWatched)
-        if (TitleMenu.hideWatched) loadTraktSeen()
+        // Rebuild the rows so each fills back up (or gets its watched titles back) instead of just showing fewer.
+        viewModelScope.launch {
+            if (TitleMenu.hideWatched) ensureSeen()
+            endlessStates.clear(); endlessRows = emptyMap()
+            loadHub(force = true); loadCustomRowItems(); loadTasteRows(force = true)
+        }
     }
-    private var seenLoading = false
+    private val seenLock = kotlinx.coroutines.sync.Mutex()
+    private var seenTried = 0L
     /** Your Trakt watched movies and shows, once, so "Hide watched" works before the personal rows load. */
-    fun loadTraktSeen() {
-        if (traktSeen.isNotEmpty() || seenLoading || !TraktAccount.signedIn) return
-        seenLoading = true
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
+    fun loadTraktSeen() { viewModelScope.launch { ensureSeen() } }
+    private suspend fun ensureSeen() {
+        if (traktSeen.isNotEmpty() || !TraktAccount.signedIn) return
+        seenLock.withLock {
+            if (traktSeen.isNotEmpty() || System.currentTimeMillis() - seenTried < 120_000) return
+            seenTried = System.currentTimeMillis()
+            val all = withContext(Dispatchers.IO) {
                 val ctx = getApplication<Application>(); val key = traktKey()
-                val token = runCatching { TraktAccount.token(ctx) }.getOrNull() ?: return@launch
+                val token = runCatching { TraktAccount.token(ctx) }.getOrNull() ?: return@withContext emptySet<String>()
                 val m = runCatching { TraktApi.watchedMovies(key, token) }.getOrNull().orEmpty().flatMap { i -> listOfNotNull(i.tmdb?.let { "mt$it" }, i.imdb?.let { "mi$it" }) }
                 val t = runCatching { TraktApi.watchedShows(key, token) }.getOrNull().orEmpty().flatMap { (i, _) -> listOfNotNull(i.tmdb?.let { "tvt$it" }, i.imdb?.let { "tvi$it" }) }
-                val all = (m + t).toSet()
-                if (all.isNotEmpty() && traktSeen.isEmpty()) withContext(Dispatchers.Main) { traktSeen = all }
-            } finally { seenLoading = false }
+                (m + t).toSet()
+            }
+            if (all.isNotEmpty()) traktSeen = all
         }
+    }
+    /** With "Hide watched" on, rows fetch this many times more so they still fill after watched titles are taken out. */
+    private val fillMore get() = if (TitleMenu.hideWatched) 3 else 1
+    /** Takes out watched titles when "Hide watched" is on (before a row is cut to size, so it stays full). */
+    private suspend fun dropWatched(l: List<HubTitle>): List<HubTitle> {
+        if (!TitleMenu.hideWatched) return l
+        ensureSeen()
+        return l.filterNot { !it.resume && it.item?.type != "episode" && isWatched(it) }
     }
 
     fun isWatched(t: HubTitle): Boolean {
@@ -735,7 +752,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun aiCards(l: List<HubTitle>): List<HubTitle> {
         val gate = aiQualityOn; val min = aiMinImdb()
-        return (if (hideWatchedAi) l.filterNot(::isWatched) else l).filterNot { gate && tooLow(it, min) }
+        return (if (hideWatchedAi || TitleMenu.hideWatched) l.filterNot(::isWatched) else l).filterNot { gate && tooLow(it, min) }
     }
     fun watchedBadge(t: HubTitle): String? = if (!hideWatchedAi && isWatched(t)) "✓ " + Ui.tr("Watched") else null
 
@@ -1023,11 +1040,11 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadServiceRows(key: String) {
         val out = ArrayList<Pair<String, List<HubTitle>>>()
         for (service in listOf("Netflix", "Hulu", "Prime Video", "Disney+")) {
-            val list = io { TraktApi.publicList(key, "shows", "trending", 30, 1, network = service) }.getOrNull().orEmpty()
-                .ifEmpty { io { TraktApi.publicList(key, "shows", "popular", 30, 1, network = service) }.getOrNull().orEmpty() }
+            val list = io { TraktApi.publicList(key, "shows", "trending", 30 * fillMore, 1, network = service) }.getOrNull().orEmpty()
+                .ifEmpty { io { TraktApi.publicList(key, "shows", "popular", 30 * fillMore, 1, network = service) }.getOrNull().orEmpty() }
             val have = io { matchAll(list.map { it.id }) }.getOrNull() ?: list.map { null }
             val cards = list.mapIndexed { i, t -> HubTitle(t.id.title, service, have.getOrNull(i)?.let { poster(it) } ?: t.poster, have.getOrNull(i), 0f, t.overview, traktId = t.id, facts = t.facts) }
-                .filter { it.poster != null }
+                .filter { it.poster != null }.let { dropWatched(it) }.take(30)
             if (cards.size >= 4) { out += service to cards; hubServices = out.toList() }
         }
     }
@@ -1121,7 +1138,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         if (!Tmdb.configured) return emptyList()
         val out = ArrayList<TraktApi.Title>()
         val sep = if ('?' in path) "&" else "?"
-        for (page in 1..pages) {
+        for (page in 1..pages * fillMore) {
             val r = runCatching { Tmdb.get("$path${sep}page=$page&language=" + Tmdb.lang(), 12 * 3_600_000L).optJSONArray("results") }.getOrNull() ?: break
             for (i in 0 until r.length()) {
                 val o = r.optJSONObject(i) ?: continue
@@ -1316,7 +1333,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         else -> emptyList()
                     }
-                }.getOrNull().orEmpty().take(60)
+                }.getOrNull().orEmpty().take(60 * fillMore)
                 if (row.type == "auto") {
                     val items = autoPlaylistItems(row.kind, row.genre)
                     customRowItems = customRowItems + (row to items.map { m -> HubTitle(m.displayTitle, m.year.takeIf { it > 0 }?.toString().orEmpty(), poster(m), m, traktId = TraktId(m.title, m.imdb, m.tmdb, m.tvdb, m.type == "show")) })
@@ -1326,7 +1343,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 val matches = io { matchAll(entries.map { it.id }) }.getOrNull() ?: entries.map { null }
                 val cards = entries.zip(matches).map { (e, item) ->
                     HubTitle(e.title, e.subtitle, item?.let { poster(it) } ?: e.poster, item, 0f, e.overview, traktId = e.id)
-                }.sortedByDescending { it.item != null }   // what you can play first
+                }.let { if (row.id == "WATCHLIST") it else dropWatched(it) }.take(60)
+                    .sortedByDescending { it.item != null }   // what you can play first
                 customRowItems = customRowItems + (row to cards)
             }
         }
@@ -2002,10 +2020,10 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             HubTitle(e.title, Ui.tr("Airs") + " " + (e.badge ?: "") + " · S${e.season} E${e.episode}", e.poster ?: poster(show), show, 0f, e.overview, traktId = e.id)
         }.distinctBy { it.title }
         // My List and your own lists.
-        hubMyList = cards(io { TraktApi.watchlistTitles(key, token, "shows") + TraktApi.watchlistTitles(key, token, "movies") }.getOrNull().orEmpty(), max = 40)
+        hubMyList = cards(io { TraktApi.watchlistTitles(key, token, "shows") + TraktApi.watchlistTitles(key, token, "movies") }.getOrNull().orEmpty(), max = 40, keepWatched = true)
         val own = io { TraktApi.ownLists(key, token) }.getOrNull().orEmpty().filter { it.count > 0 }.take(4)
         hubUserLists = own.mapNotNull { l ->
-            cards(io { TraktApi.listItems(key, token, l.id) }.getOrNull().orEmpty(), max = 40).takeIf { it.isNotEmpty() }
+            cards(io { TraktApi.listItems(key, token, l.id) }.getOrNull().orEmpty(), max = 40, keepWatched = true).takeIf { it.isNotEmpty() }
                 ?.let { AiRow(l.name, Ui.tr("Your Trakt list"), it) }
         }
         hubUpcoming = soon.mapIndexed { i, e ->
@@ -2163,7 +2181,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun cards(list: List<TraktApi.Title>, only: Collection<String>? = null, skip: Collection<String> = emptyList(),
-                              avoid: Collection<String> = emptyList(), max: Int = 25): List<HubTitle> {
+                              avoid: Collection<String> = emptyList(), max: Int = 25, keepWatched: Boolean = false): List<HubTitle> {
         val matches = io { index.matchIn(list.map { it.id }, only, skip, avoid) }.getOrNull() ?: list.map { null }
         // Titles not on your Plex stay in the row too (Watch on… / Request / add to Trakt); only library-specific rows and Kid Mode keep to Plex.
         val showMissing = only == null && skip.isEmpty() && !Profiles.kids
@@ -2173,7 +2191,8 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             val item = matches.getOrNull(i)
             if (item == null && (!showMissing || t.poster == null)) return@mapIndexedNotNull null
             HubTitle(t.id.title, t.year.takeIf { it > 0 }?.toString().orEmpty(), item?.let { poster(it) } ?: t.poster, item, 0f, t.overview, traktId = t.id, facts = t.facts)
-        }.distinctBy { it.item?.ratingKey ?: ("t:" + it.title + it.subtitle) }.sortedBy { if (it.traktId?.imdb != null && it.traktId.imdb in owned) 0 else 1 }.take(max)
+        }.distinctBy { it.item?.ratingKey ?: ("t:" + it.title + it.subtitle) }.let { if (keepWatched) it else dropWatched(it) }
+            .sortedBy { if (it.traktId?.imdb != null && it.traktId.imdb in owned) 0 else 1 }.take(max)
     }
 
     private suspend fun plexCards(path: String, max: Int = 25): List<HubTitle> {
@@ -2486,7 +2505,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 val found = ArrayList<PlexItem>()
                 for (page in 1..3) {
                     val list = io { fetch(page) }.getOrNull() ?: break
-                    found += cards(list, only = listOf(lib.id), max = 100).mapNotNull { it.item }
+                    found += cards(list, only = listOf(lib.id), max = 100, keepWatched = true).mapNotNull { it.item }
                     if (found.distinctBy { it.ratingKey }.size >= want || list.size < 100) break
                 }
                 return found.distinctBy { it.ratingKey }.take(want)
@@ -2609,7 +2628,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                         else -> emptyList()
                     }
                 }.getOrNull().orEmpty()
-                val found = if (list != null) cards(list, only = listOf(lib.id), max = 100) else {
+                val found = if (list != null) cards(list, only = listOf(lib.id), max = 100, keepWatched = true) else {
                     // Public lists: read pages until 60 titles are in this library (up to 6 pages), filtered by TV network if one is picked.
                     val acc = ArrayList<HubTitle>()
                     // Studio picked: the library's titles from that studio (Plex), to keep only those.
@@ -2621,7 +2640,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     for (page in 1..(if (menu == "boxoffice") 1 else if (studio != null) 10 else 6)) {
                         val pageList = io { TraktApi.publicList(key, kind, menu, 100, page, libTraktNetwork.takeIf { lib.type == "show" }) }.getOrNull() ?: break
-                        acc += cards(pageList, only = listOf(lib.id), max = 100).filter { studioKeys == null || it.item?.ratingKey in studioKeys }
+                        acc += cards(pageList, only = listOf(lib.id), max = 100, keepWatched = true).filter { studioKeys == null || it.item?.ratingKey in studioKeys }
                         if (gen == libGen) libTraktItems = acc.distinctBy { it.item?.ratingKey }
                         if (acc.size >= 60 || pageList.size < 100) break
                     }
@@ -2651,7 +2670,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 val found = ArrayList<PlexItem>()
                 for (page in 1..(if (path == "boxoffice") 1 else 3)) {
                     val list = io { TraktApi.publicList(key, kind, path, 100, page) }.getOrNull() ?: break
-                    found += cards(list, only = listOf(lib.id), max = 100).mapNotNull { it.item }
+                    found += cards(list, only = listOf(lib.id), max = 100, keepWatched = true).mapNotNull { it.item }
                     if (found.distinctBy { it.ratingKey }.size >= 20 || list.size < 100) break
                 }
                 if (gen != libGen) return@launch

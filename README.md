@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.46.** "Hide watched" now refills rows instead of just leaving them short: watched titles are taken out while a row is being built, and the row keeps fetching more (extra TMDB pages, longer Trakt and MDBList pulls) until it is full again. Turning the switch on or off rebuilds Home, Movies, TV Shows and your pinned rows straight away. AI rows follow the switch too.
+
 **5.45.** "Hide watched" on the menus: a switch at the top of Movies and TV Shows (and in Settings) that hides every movie you have seen and every show you have finished, on Plex or Trakt, from all rows on Home, Movies and TV Shows. Continue Watching, New Episodes, Coming Up, the calendar, your history lists and search still show them. Off by default.
 
 **5.44.** "Save as Trakt list" on an AI row no longer makes a second list with the same name when pressed again: the titles go into the list you saved before.
