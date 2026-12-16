@@ -698,13 +698,14 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
      */
     var hideWatchedAi by mutableStateOf(Opt.prefs()?.getBoolean("ai_hide_watched", true) ?: true)
         private set
-    fun toggleHideWatchedAi() { hideWatchedAi = !hideWatchedAi; Opt.set("ai_hide_watched", hideWatchedAi) }
+    fun toggleHideWatchedAi() { hideWatchedAi = !hideWatchedAi; Opt.set("ai_hide_watched", hideWatchedAi); prefs.edit().remove("ai_rows_v2_at").apply() }
     /** What you've watched on Trakt ("mt…"/"mi…" movies, "tvt…"/"tvi…" shows), filled when personal rows load. */
     private var traktSeen by mutableStateOf<Set<String>>(emptySet())
     /** "Hide watched" on every menu row (not Continue Watching / New Episodes). */
     val hideWatchedMenus get() = TitleMenu.hideWatched
     fun toggleHideWatchedMenus() {
         TitleMenu.hideWatched = !TitleMenu.hideWatched; Opt.set("hide_watched_menus", TitleMenu.hideWatched)
+        prefs.edit().remove("ai_rows_v2_at").apply()   // AI rows are picked again (from unwatched titles) next time
         // Rebuild the rows so each fills back up (or gets its watched titles back) instead of just showing fewer.
         viewModelScope.launch {
             if (TitleMenu.hideWatched) ensureSeen()
@@ -900,8 +901,14 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 if (history.isEmpty() && loved.isEmpty() && hubContinue.isEmpty() && plexWatched.isEmpty() && traktShows.isEmpty()) appendLine("New viewer: no history yet; make broadly appealing, varied rows.")
             }
             // Titles on the server (unwatched first, a fresh mix each day), numbered for Claude.
-            val pool = (trendingOnPlex.map { it.first } + io { index.sample(false, 450) + index.sample(true, 100) }.getOrNull().orEmpty()).distinctBy { it.ratingKey }
+            // With "Hide watched" on, watched titles and ones under the IMDb score gate are never offered, so no row is half-empty after filtering.
+            val hiding = hideWatchedAi || TitleMenu.hideWatched
+            if (hiding) ensureSeen()
+            val gateMin = aiMinImdb()
+            val pool = (trendingOnPlex.map { it.first } + io { index.sample(false, if (hiding) 650 else 450) + (if (hiding) emptyList() else index.sample(true, 100)) }.getOrNull().orEmpty()).distinctBy { it.ratingKey }
                 .filterNot { m -> m.imdb in avoidKeys || m.tmdb?.let { t -> (if (m.type == "show") "s" else "m") + t in avoidKeys } == true }
+                .filterNot { m -> hiding && isWatched(HubTitle(m.displayTitle, "", null, m, traktId = TraktId(m.title, m.imdb, m.tmdb, m.tvdb, m.type != "movie"))) }
+                .filterNot { m -> aiQualityOn && m.ratingKey?.let { aiScores[it]?.first }?.let { it < gateMin } == true }
             val candidates = pool.mapIndexed { i, m -> AiPicks.Candidate(i, m.title, m.year, if (m.type == "show") "show" else "movie") }
             aiInputs = listOfNotNull(
                 if (token != null) Ui.tr("Trakt: {0} shows and {1} movies watched, {2} recent plays, {3} rated highly", traktShows.size, traktMovies.size, history.size, loved.size) else Ui.tr("Trakt: not signed in"),

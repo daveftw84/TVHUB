@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.49.** AI rows fill up too: the AI is asked for 25-35 titles per row instead of 10-20, and with "Hide watched" on it is only offered unwatched titles that pass the IMDb score gate, so its shelves stay full after filtering. Changing either hide-watched switch makes the AI pick again next time.
+
 **5.48.** TV Home: moving up and down the rows no longer hides the row you are on under the picture at the top. The focused row now stops low enough that its title is always readable, and the fade at the top edge is much thinner.
 
 **5.47.** Rows of your own history ignore "Hide watched": From Your Collection, Your Favorites, You Rated Highly, and pinned Watchlist, Collection and Favorites rows always show everything.

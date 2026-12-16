@@ -86,7 +86,7 @@ object AiPicks {
      */
     fun build(profile: String, candidates: List<Candidate>): List<Row> = run(
         "You curate a personal home screen for one viewer. Study their viewing habits (what they finish, what they drop, " +
-                "binges, the hours they watch, which rows they used last time) and make 6 rows of 10-20 titles each, picked only from the " +
+                "binges, the hours they watch, which rows they used last time) and make 6 rows of 25-35 titles each (some get filtered out later, so fill every row), picked only from the " +
                 "CANDIDATES list (use their numeric ids). Make each row feel made for them: name it after something they really watched or a " +
                 "taste they really show (\"Because you binged Severance\", \"More of the dark thrillers you finish\", \"Short comedies for " +
                 "your late nights\"), with a one-sentence honest reason. Lean into the genres they finish and away from what they drop; fit " +
