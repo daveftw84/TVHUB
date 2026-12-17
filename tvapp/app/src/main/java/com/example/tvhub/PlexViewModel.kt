@@ -2714,7 +2714,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             // Studios: TMDB's production companies (with_companies), matched to this library; Plex's studio field without a TMDB key.
-            if (movies && Tmdb.configured) Brands.studios.forEachIndexed { i, b ->
+            if (movies && Tmdb.configured) Brands.studios.take(10).forEachIndexed { i, b ->   // the big ten here (each reads 5 TMDB pages)
                 slot(70 + i) { OurRow(Ui.tr("From {0}", b.name), "TMDB", fromTrakt({ p -> if (p == 1) tmdbList(Brands.discover(b, "sort_by=popularity.desc"), false, 5) else emptyList() })) }
             }
             else if (movies) listOf("Marvel Studios", "Pixar", "Walt Disney Pictures", "Universal Pictures", "A24").forEachIndexed { i, st ->

@@ -71,9 +71,13 @@ fun TvFullLive(vm: LiveViewModel) {
 
     if (list) BackHandler { list = false }
     else if (banner) BackHandler { banner = false }
+    // Nothing open: Back leaves the full-screen picture for the side menu (the channel keeps playing behind it),
+    // instead of the system closing the whole app.
+    else BackHandler { vm.listMode = true; TvMenuRequest.ask++ }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
+            .onFocusChanged { if (it.hasFocus && vm.listMode) vm.listMode = false }   // back in the picture: full screen again
             .focusRequester(rootFocus).focusable()
             .onPreviewKeyEvent { e ->
                 if (list || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -251,4 +255,9 @@ private fun ChannelOverlay(vm: LiveViewModel, all: List<Channel>, onPick: (Chann
             }
         }
     }
+}
+
+/** Asks the TV side menu to take focus (Live TV's Back from full screen). */
+object TvMenuRequest {
+    var ask by androidx.compose.runtime.mutableIntStateOf(0)
 }

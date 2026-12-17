@@ -81,8 +81,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                     // Fell behind the live window (the provider moved its edge): back to live quietly, up to 3 times a minute.
                     if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && catchupOf == null) {
                         val now = System.currentTimeMillis()
-                        if (now - edgeSince > 60_000L) { edgeSince = now; edgeTries = 0 }
-                        if (edgeTries++ < 3) { player.seekToDefaultPosition(); player.prepare(); player.playWhenReady = playbackAllowed; return }
+                        if (now - edgeSince > 300_000L) { edgeSince = now; edgeTries = 0 }
+                        if (edgeTries++ < 3) { lastSeekAt = now; player.seekToDefaultPosition(); player.prepare(); player.playWhenReady = playbackAllowed; return }
                     }
                     // Merged duplicates: try the channel's next source.
                     val alts = cur?.let { PlaylistMix.backups[it.url] }.orEmpty()
@@ -121,6 +121,10 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     if (isPlaying) { playError = null; reconnects = 0 }
                 }
+                override fun onPositionDiscontinuity(old: androidx.media3.common.Player.PositionInfo, new: androidx.media3.common.Player.PositionInfo, reason: Int) {
+                    if (reason == androidx.media3.common.Player.DISCONTINUITY_REASON_SEEK || reason == androidx.media3.common.Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT)
+                        lastSeekAt = System.currentTimeMillis()
+                }
                 // Auto frame rate: match the TV's refresh rate to the channel.
                 override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                     val fps = tracks.groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO && it.isSelected }
@@ -150,11 +154,29 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun freezeWatch() {
         var lastPos = -1L; var still = 0
         var lastFrames = -1; var noFrames = 0
+        var lastAbs = -1L; var lastKey: String? = null
+        val loops = ArrayList<Long>()
         while (true) {
             delay(3_000)
-            if (!Opt.bool(Opt.LIVE_RECONNECT, true) || catchupOf != null || current == null) { still = 0; noFrames = 0; continue }
+            if (!Opt.bool(Opt.LIVE_RECONNECT, true) || catchupOf != null || current == null) { still = 0; noFrames = 0; lastAbs = -1; continue }
             val playing = player.playbackState == androidx.media3.common.Player.STATE_READY && player.playWhenReady
             val pos = player.currentPosition
+            // Looping: the stream's own clock (live window start + position) jumps backwards on its own, so the same
+            // stretch of the event plays again and again (a stuck provider playlist, or the live edge slipping).
+            // Twice in 3 minutes (not counting your own rewinds): the next link or feed, else a fresh reload.
+            val key = current?.key
+            if (key != lastKey) { lastKey = key; lastAbs = -1; loops.clear() }
+            val abs = runCatching {
+                val tl = player.currentTimeline
+                if (tl.isEmpty) -1L else tl.getWindow(player.currentMediaItemIndex, androidx.media3.common.Timeline.Window()).let { w ->
+                    if (w.isLive && w.windowStartTimeMs != androidx.media3.common.C.TIME_UNSET) w.windowStartTimeMs + pos else -1L }
+            }.getOrDefault(-1L)
+            val now = System.currentTimeMillis()
+            if (playing && abs > 0 && lastAbs > 0 && abs < lastAbs - 2_000 && now - lastSeekAt > 8_000) {
+                loops += now; loops.removeAll { now - it > 180_000 }
+                if (loops.size >= 2) { loops.clear(); lastAbs = -1; failover("loop"); continue }
+            }
+            if (abs > 0) lastAbs = abs
             val limit = if (gameFeeds.size > 1) 3 else 4
             if (playing && pos == lastPos) { if (++still >= limit) { still = 0; noFrames = 0; failover("frozen") } } else still = 0
             lastPos = pos
@@ -178,7 +200,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         if (alts.size > 1) {
             val next = alts[stalls % alts.size]
             player.setMediaItem(MediaItem.fromUri(next)); player.prepare(); player.playWhenReady = playbackAllowed
-            android.widget.Toast.makeText(getApplication(), Ui.tr(if (why == "frozen") "Picture froze: switched to another link" else "Buffering: switched to another link"), android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(getApplication(), Ui.tr(when (why) { "frozen" -> "Picture froze: switched to another link"; "loop" -> "The stream kept repeating: switched to another link"; else -> "Buffering: switched to another link" }), android.widget.Toast.LENGTH_SHORT).show()
         } else if (stalls >= 2 && nextFeed()) Unit else reconnect()
     }
     /** Reconnect attempts for the channel on screen; reset when it plays or another channel starts. */
@@ -222,6 +244,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         return playCatchup(ch, p.copy(start = from))
     }
     private var edgeSince = 0L
+    @Volatile private var lastSeekAt = 0L
     private var edgeTries = 0
     /** The programme being watched from the archive (null when live). */
     var catchupOf by mutableStateOf<Programme?>(null)

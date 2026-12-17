@@ -11,6 +11,12 @@ object Brands {
         Brand("Marvel Studios", 420, false), Brand("A24", 41077, false), Brand("Pixar", 3, false), Brand("Warner Bros.", 174, false),
         Brand("Universal", 33, false), Brand("Blumhouse", 3172, false), Brand("Lucasfilm", 1, false), Brand("DreamWorks", 521, false),
         Brand("20th Century", 127928, false), Brand("DC", 9993, false),
+        // The rest of the big studios (the same ones the library pages' studio pills list).
+        Brand("Walt Disney Pictures", 2, false), Brand("Paramount", 4, false), Brand("Columbia Pictures", 5, false),
+        Brand("Sony Pictures Animation", 2251, false), Brand("Lionsgate", 1632, false), Brand("Neon", 90733, false),
+        Brand("Legendary", 923, false), Brand("New Line Cinema", 12, false), Brand("Illumination", 6704, false),
+        Brand("Studio Ghibli", 10342, false), Brand("Focus Features", 10146, false), Brand("Searchlight Pictures", 127929, false),
+        Brand("MGM", 21, false), Brand("Miramax", 14, false), Brand("Summit Entertainment", 491, false), Brand("Toho", 882, false),
     )
     val networks = listOf(
         Brand("HBO", 49, true), Brand("Netflix", 213, true), Brand("Apple TV+", 2552, true), Brand("FX", 88, true),

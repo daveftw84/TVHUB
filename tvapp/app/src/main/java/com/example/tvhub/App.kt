@@ -507,6 +507,13 @@ private fun AppContent() {
                     runCatching { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
                 }
                 LaunchedEffect(tvFullVideo) { if (tvFullVideo) menuOpen = false }
+                // Live TV asked to leave full screen (Back): open the side menu with the remote's focus on it.
+                LaunchedEffect(TvMenuRequest.ask) {
+                    if (TvMenuRequest.ask == 0) return@LaunchedEffect
+                    if (Profiles.kids) menuOpen = true
+                    kotlinx.coroutines.delay(120)
+                    runCatching { menuFocus.requestFocus() }
+                }
                 Box(Modifier.fillMaxSize()) {
                     val tabs = Tab.values().filter { !hidden(it) }.mapIndexed { i, t ->
                         SideItem(t.label, t.icon, if (Profiles.kids) KidColors[i % KidColors.size] else tabColor(t.name), tab == t) { tab = t } }
