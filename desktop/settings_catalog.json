@@ -183,6 +183,14 @@
   "subtitle": "Open Live TV on your Favorites"
  },
  {
+  "section": "Live TV",
+  "title": "Start the last channel on a TV",
+  "kind": "switch",
+  "key": "tv_live_autostart",
+  "default": "false",
+  "subtitle": "Off: Live TV opens on the channel list"
+ },
+ {
   "section": "Not available yet",
   "title": "Download on Wi-Fi only",
   "kind": "switch",

@@ -348,6 +348,19 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Channels you watched, newest first (for Home). */
     private var recentKeys by mutableStateOf(prefs.recentChannels)
+    /** On a TV, opening Live TV shows the channel list (the last channel picked) instead of
+     *  starting a stream out of nowhere. Phones keep starting the last channel straight away. */
+    private val onTv: Boolean by lazy {
+        val app = getApplication<Application>()
+        (app.getSystemService(android.content.Context.UI_MODE_SERVICE) as android.app.UiModeManager).currentModeType ==
+            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+            app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+    }
+    private fun autoStart() {
+        if (current != null) return
+        if (onTv && !Opt.bool("tv_live_autostart", false)) return
+        (recentChannels.firstOrNull() ?: channels.firstOrNull())?.let { play(it, remember = false) }
+    }
     val recentChannels: List<Channel> by derivedStateOf {
         val byKey = channels.associateBy { it.key }
         recentKeys.mapNotNull { byKey[it] }
@@ -415,7 +428,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 groupIndex = if (Opt.bool("live_favorites_default", false) && favorites.isNotEmpty()) 1 else 0
                 log("Opened your saved channel list (${allChannels.size} channels)")
                 loadState = "done"
-                (recentChannels.firstOrNull() ?: channels.firstOrNull())?.let { play(it, remember = false) }
+                autoStart()
                 // The guide from its saved copy too; downloaded again only when it's old.
                 launch { loadGuide(guide, useSaved = true); runCatching { SeriesRecordings.apply(app, this@LiveViewModel) } }
                 themesJob?.cancel()
@@ -449,7 +462,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 markNew(allChannels)
                 val toSave = allChannels
                 launch(Dispatchers.IO) { LiveCache.saveChannels(app, cacheKey(pl), toSave) }
-                (recentChannels.firstOrNull() ?: channels.firstOrNull())?.let { play(it, remember = false) }
+                autoStart()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 val pass = pl.pass

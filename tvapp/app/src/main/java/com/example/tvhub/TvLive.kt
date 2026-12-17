@@ -53,7 +53,9 @@ private fun clock(ms: Long) = SimpleDateFormat("h:mm a", Locale.getDefault()).fo
 fun TvFullLive(vm: LiveViewModel) {
     val all = vm.channels.distinctBy { it.key }
     var banner by remember { mutableStateOf(true) }
-    var list by remember { mutableStateOf(false) }
+    // Nothing playing yet (TV opens on the list, not on the last stream): show the channel list.
+    var list by remember { mutableStateOf(vm.current == null) }
+    LaunchedEffect(vm.current == null) { if (vm.current == null) list = true }
     var digits by remember { mutableStateOf("") }
     val rootFocus = remember { FocusRequester() }
 
@@ -69,7 +71,8 @@ fun TvFullLive(vm: LiveViewModel) {
     }
     LaunchedEffect(list) { if (!list) try { rootFocus.requestFocus() } catch (_: Exception) {} }
 
-    if (list) BackHandler { list = false }
+    if (list && vm.current == null) BackHandler { vm.listMode = true; TvMenuRequest.ask++ }
+    else if (list) BackHandler { list = false }
     else if (banner) BackHandler { banner = false }
     // Nothing open: Back leaves the full-screen picture for the side menu (the channel keeps playing behind it),
     // instead of the system closing the whole app.
@@ -201,7 +204,7 @@ private fun InfoBanner(vm: LiveViewModel, ch: Channel, number: Int) {
 private fun ChannelOverlay(vm: LiveViewModel, all: List<Channel>, onPick: (Channel) -> Unit) {
     val listState = rememberLazyListState()
     val chans = vm.visibleChannels
-    val start = chans.indexOfFirst { it.key == vm.current?.key }.coerceAtLeast(0)
+    val start = chans.indexOfFirst { it.key == (vm.current ?: vm.recentChannels.firstOrNull())?.key }.coerceAtLeast(0)
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(vm.groupName) {
         listState.scrollToItem((start - 3).coerceAtLeast(0))

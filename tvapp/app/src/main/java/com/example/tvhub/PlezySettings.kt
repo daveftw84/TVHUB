@@ -90,6 +90,7 @@ fun AppearanceSettings() {
     SettingsHeader("Live TV")
     SettingsCard {
         SwitchRow("Default to Favorite Channels", "live_favorites_default", false, "Open Live TV on your Favorites")
+        SwitchRow("Start the last channel on a TV", "tv_live_autostart", false, "Off: Live TV opens on the channel list")
     }
 }
 
