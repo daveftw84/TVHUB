@@ -33,12 +33,12 @@ object KidsVoice {
         }
     }
 
-    private val schema = com.anthropic.models.messages.JsonOutputFormat.Schema.builder()
+    private val schema by lazy { com.anthropic.models.messages.JsonOutputFormat.Schema.builder()
         .putAdditionalProperty("type", com.anthropic.core.JsonValue.from("object"))
         .putAdditionalProperty("properties", com.anthropic.core.JsonValue.from(mapOf("i" to mapOf("type" to "integer"))))
         .putAdditionalProperty("required", com.anthropic.core.JsonValue.from(listOf("i")))
         .putAdditionalProperty("additionalProperties", com.anthropic.core.JsonValue.from(false))
-        .build()
+        .build() }
 
     private fun ask(said: String, list: List<String>): Int {
         val params = com.anthropic.models.messages.MessageCreateParams.builder().forTask(AiModels.Task.KIDS_VOICE).maxTokens(200L)

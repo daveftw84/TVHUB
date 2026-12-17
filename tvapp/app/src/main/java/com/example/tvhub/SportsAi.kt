@@ -16,13 +16,13 @@ object SportsAi {
     data class Pick(val channel: Channel, val why: String)
     private val cache = HashMap<String, Pair<Long, List<Pick>>>()
 
-    private val schema = JsonOutputFormat.Schema.builder()
+    private val schema by lazy { JsonOutputFormat.Schema.builder()
         .putAdditionalProperty("type", JsonValue.from("object"))
         .putAdditionalProperty("properties", JsonValue.from(mapOf("picks" to mapOf("type" to "array", "items" to mapOf("type" to "object",
             "properties" to mapOf("i" to mapOf("type" to "integer"), "why" to mapOf("type" to "string")), "required" to listOf("i", "why"), "additionalProperties" to false)))))
         .putAdditionalProperty("required", JsonValue.from(listOf("picks")))
         .putAdditionalProperty("additionalProperties", JsonValue.from(false))
-        .build()
+        .build() }
 
     /** Likely channels, a few hundred at most: network names, team/league words, event channels, guide hits. */
     private fun candidates(live: LiveViewModel, m: Espn.Match): List<Channel> {

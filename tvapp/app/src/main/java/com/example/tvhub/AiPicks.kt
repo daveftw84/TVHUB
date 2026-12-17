@@ -22,7 +22,7 @@ object AiPicks {
     const val MODEL = "claude-opus-5-5"
     /** Prompt caching: the stable start of every request (instructions, tools, the conversation so far) is reused for
      *  up to 5 minutes, so repeat calls cost about a tenth and answer faster. Automatic: it caches up to the last block. */
-    val CACHE: com.anthropic.models.messages.CacheControlEphemeral = com.anthropic.models.messages.CacheControlEphemeral.builder().build()
+    val CACHE: com.anthropic.models.messages.CacheControlEphemeral by lazy { com.anthropic.models.messages.CacheControlEphemeral.builder().build() }
 
     data class Candidate(val id: Int, val title: String, val year: Int, val type: String)
     /** [names]: more titles Claude knows fit (looked up in the whole library, not only the candidates). [kind]: movie, show or mixed. */
@@ -37,7 +37,9 @@ object AiPicks {
         "every title is that kind, else mixed; prefer rows of a single kind."
 
     /** This TV's Anthropic key, or the PC hub's pairing token when Claude goes through TV Hub for Windows. */
-    val apiKey: String get() = if (PcHub.forAi) PcHub.token else Opt.str("anthropic_key", "").trim()
+    /** Android 7 and older (Fire TV Stick 2nd gen): the Claude library's JSON code needs Android 8, so Claude is off there
+     *  and the free AI providers answer instead. */
+    val apiKey: String get() = if (android.os.Build.VERSION.SDK_INT < 26) "" else if (PcHub.forAi) PcHub.token else Opt.str("anthropic_key", "").trim()
 
     /** A Claude client: straight to Anthropic, or through the PC hub (which adds the PC's key). */
     fun newClient(k: String): AnthropicClient =
@@ -56,7 +58,7 @@ object AiPicks {
         return client!!
     }
 
-    private val schema = JsonOutputFormat.Schema.builder()
+    private val schema by lazy { JsonOutputFormat.Schema.builder()
         .putAdditionalProperty("type", JsonValue.from("object"))
         .putAdditionalProperty("properties", JsonValue.from(mapOf(
             "rows" to mapOf(
@@ -78,7 +80,7 @@ object AiPicks {
         )))
         .putAdditionalProperty("required", JsonValue.from(listOf("rows")))
         .putAdditionalProperty("additionalProperties", JsonValue.from(false))
-        .build()
+        .build() }
 
     /**
      * Asks Claude for rows. [profile] is a plain description of the viewer's taste; [candidates] are titles on

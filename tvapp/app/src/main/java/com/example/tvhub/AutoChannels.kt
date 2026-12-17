@@ -71,14 +71,14 @@ object AutoChannels {
         return libs.sumOf { l -> plex.listing("/library/sections/${l.id}/all", 3000).count { i -> rx.containsMatchIn(i.title + " " + i.genres.joinToString(" ") + " " + l.title) } }
     }
 
-    private val schema = JsonOutputFormat.Schema.builder()
+    private val schema by lazy { JsonOutputFormat.Schema.builder()
         .putAdditionalProperty("type", JsonValue.from("object"))
         .putAdditionalProperty("properties", JsonValue.from(mapOf("ideas" to mapOf("type" to "array", "items" to mapOf("type" to "object",
             "properties" to mapOf("name" to mapOf("type" to "string"), "keywords" to mapOf("type" to "array", "items" to mapOf("type" to "string"))),
             "required" to listOf("name", "keywords"), "additionalProperties" to false)))))
         .putAdditionalProperty("required", JsonValue.from(listOf("ideas")))
         .putAdditionalProperty("additionalProperties", JsonValue.from(false))
-        .build()
+        .build() }
 
     /** Claude's channel ideas from your library names and a sample of titles (blocking). */
     private fun aiIdeas(plex: PlexViewModel, libs: List<PlexLibrary>): List<Idea> {

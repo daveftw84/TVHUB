@@ -171,12 +171,12 @@ object Ui {
         f.writeText(o.toString())
     }
 
-    private val schema = JsonOutputFormat.Schema.builder()
+    private val schema by lazy { JsonOutputFormat.Schema.builder()
         .putAdditionalProperty("type", JsonValue.from("object"))
         .putAdditionalProperty("properties", JsonValue.from(mapOf("es" to mapOf("type" to "array", "items" to mapOf("type" to "string")))))
         .putAdditionalProperty("required", JsonValue.from(listOf("es")))
         .putAdditionalProperty("additionalProperties", JsonValue.from(false))
-        .build()
+        .build() }
 
     private fun withClaude(batch: List<String>): Map<String, String> {
         val params = MessageCreateParams.builder().cacheControl(AiPicks.CACHE)

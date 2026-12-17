@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.55.** Fixed TV Hub crashing at start on Android 7 devices (Fire TV Stick 2nd gen and similar). The Claude library needs Android 8, so on older devices Claude is turned off and the free AI providers answer instead.
+
 **5.54.** On a TV, opening Live TV no longer starts the last channel by itself: it opens on the channel list with your last channel highlighted, so one OK press resumes it. Back from that list goes to the side menu. Phones still start the last channel. Settings › Live TV › "Start the last channel on a TV" brings the old behavior back.
 
 **5.53.** Live TV on a TV: Back with nothing open no longer closes the whole app; it goes to the side menu while the channel keeps playing (Right brings the picture back full screen). A live stream that keeps replaying the same stretch is caught: when the stream's own clock jumps back twice in 3 minutes (not counting your rewinds), the next link or feed takes over, else it reloads at the live edge; and jumping back to the live edge after falling behind is limited to 3 times in 5 minutes instead of every minute. The Movies studio tiles now include every big studio (Walt Disney Pictures, Paramount, Columbia, Sony Pictures Animation, Lionsgate, Neon, Legendary, New Line, Illumination, Studio Ghibli, Focus Features, Searchlight, MGM, Miramax, Summit, Toho).

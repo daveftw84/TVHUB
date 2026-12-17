@@ -306,13 +306,13 @@ fun KidModeSettings() {
 
 /** Claude checks kids titles the rules can't be sure about (a mis-rated grown-up show looks fine by its rating alone). */
 object KidsScreen {
-    private val schema = com.anthropic.models.messages.JsonOutputFormat.Schema.builder()
+    private val schema by lazy { com.anthropic.models.messages.JsonOutputFormat.Schema.builder()
         .putAdditionalProperty("type", com.anthropic.core.JsonValue.from("object"))
         .putAdditionalProperty("properties", com.anthropic.core.JsonValue.from(mapOf("unsafe" to mapOf("type" to "array", "items" to mapOf("type" to "integer")),
             "boost" to mapOf("type" to "array", "items" to mapOf("type" to "integer")))))
         .putAdditionalProperty("required", com.anthropic.core.JsonValue.from(listOf("unsafe", "boost")))
         .putAdditionalProperty("additionalProperties", com.anthropic.core.JsonValue.from(false))
-        .build()
+        .build() }
 
     /** ratingKey -> safe, for up to ~150 titles at a time. Blocking. */
     fun check(items: List<PlexItem>): Map<String, Boolean> {

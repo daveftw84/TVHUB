@@ -19,12 +19,12 @@ object ClaudeTranslate {
     val forFiles: Boolean get() = available && Opt.str(ENGINE, "auto") != "device"
     val forLines: Boolean get() = available && Opt.str(ENGINE, "auto") == "claude"
 
-    private val schema = JsonOutputFormat.Schema.builder()
+    private val schema by lazy { JsonOutputFormat.Schema.builder()
         .putAdditionalProperty("type", JsonValue.from("object"))
         .putAdditionalProperty("properties", JsonValue.from(mapOf("t" to mapOf("type" to "array", "items" to mapOf("type" to "string")))))
         .putAdditionalProperty("required", JsonValue.from(listOf("t")))
         .putAdditionalProperty("additionalProperties", JsonValue.from(false))
-        .build()
+        .build() }
 
     private fun name(code: String) = java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.ENGLISH).ifEmpty { code }
 

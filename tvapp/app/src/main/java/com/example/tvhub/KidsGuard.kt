@@ -114,14 +114,14 @@ object KidsGuard {
     private val notKids = Regex("(?i)\\b(sports?|news|ppv|nfl|nba|nhl|mlb|ufc|wwe|espn|dazn|sky\\s*sports|bein|golf|racing|f1|soccer|football|cricket|" +
         "radio|xxx|adult|18\\+|porn|playboy|weather|business|bloomberg|cnbc|cnn|msnbc|fox\\s*news|parliament|religio\\w*|church|shopping|qvc|hsn|bet|casino)\\b")
 
-    private val schema = com.anthropic.models.messages.JsonOutputFormat.Schema.builder()
+    private val schema by lazy { com.anthropic.models.messages.JsonOutputFormat.Schema.builder()
         .putAdditionalProperty("type", com.anthropic.core.JsonValue.from("object"))
         .putAdditionalProperty("properties", com.anthropic.core.JsonValue.from(mapOf("kids" to mapOf("type" to "array", "items" to mapOf(
             "type" to "object", "properties" to mapOf("i" to mapOf("type" to "integer"), "age" to mapOf("type" to "string", "enum" to ages)),
             "required" to listOf("i", "age"), "additionalProperties" to false)))))
         .putAdditionalProperty("required", com.anthropic.core.JsonValue.from(listOf("kids")))
         .putAdditionalProperty("additionalProperties", com.anthropic.core.JsonValue.from(false))
-        .build()
+        .build() }
 
     @Volatile private var sorting = false
 
