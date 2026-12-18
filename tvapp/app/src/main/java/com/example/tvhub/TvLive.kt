@@ -51,7 +51,8 @@ private fun clock(ms: Long) = SimpleDateFormat("h:mm a", Locale.getDefault()).fo
  */
 @Composable
 fun TvFullLive(vm: LiveViewModel) {
-    val all = vm.channels.distinctBy { it.key }
+    val chans0 = vm.channels
+    val all = remember(chans0) { chans0.distinctBy { it.key } }
     var banner by remember { mutableStateOf(true) }
     // Nothing playing yet (TV opens on the list, not on the last stream): show the channel list.
     var list by remember { mutableStateOf(vm.current == null) }
@@ -208,12 +209,12 @@ private fun ChannelOverlay(vm: LiveViewModel, all: List<Channel>, onPick: (Chann
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(vm.groupName) {
         listState.scrollToItem((start - 3).coerceAtLeast(0))
-        delay(80)
-        try { firstFocus.requestFocus() } catch (_: Exception) {}
+        // A slow box can take a few frames to lay the row out: keep trying so focus never stays behind the list.
+        repeat(12) { delay(50); if (runCatching { firstFocus.requestFocus() }.isSuccess) return@LaunchedEffect }
     }
     Row(Modifier.fillMaxHeight().width(820.dp).background(Brush.horizontalGradient(listOf(Color(0xF20A0F1A), Color(0xE60A0F1A), Color.Transparent)))) {
         LazyColumn(Modifier.width(230.dp).fillMaxHeight().padding(vertical = 24.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-            itemsIndexed(vm.groups) { i, g ->
+            itemsIndexed(vm.groups, key = { i, g -> "$i:$g" }) { i, g ->
                 val sel = g == vm.groupName
                 var focused by remember { mutableStateOf(false) }
                 Text(g, color = if (sel) Accent else Color.White, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
@@ -224,8 +225,8 @@ private fun ChannelOverlay(vm: LiveViewModel, all: List<Channel>, onPick: (Chann
             }
         }
         LazyColumn(Modifier.width(560.dp).fillMaxHeight().padding(vertical = 24.dp), state = listState, contentPadding = PaddingValues(end = 12.dp)) {
-            itemsIndexed(chans) { i, ch ->
-                val n = all.indexOfFirst { it.key == ch.key } + 1
+            itemsIndexed(chans, key = { _, c -> c.key }) { i, ch ->
+                val n = vm.channelNumbers[ch.key] ?: 0
                 val playing = ch.key == vm.current?.key
                 val now = vm.nowNext(ch).first
                 var focused by remember { mutableStateOf(false) }
@@ -243,8 +244,7 @@ private fun ChannelOverlay(vm: LiveViewModel, all: List<Channel>, onPick: (Chann
                         Text((if (ch.key in vm.favorites) "★ " else "") + vm.nameOf(ch), color = fg, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         // Event names can be long: two lines, and they scroll when the row is selected.
                         Text(now?.title ?: "No information", color = if (focused) Color(0xFF333333) else Color(0xFFAAAAAA), fontSize = 13.sp,
-                            maxLines = if (focused) 1 else 2, overflow = TextOverflow.Ellipsis,
-                            modifier = if (focused) Modifier.basicMarquee() else Modifier)
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)   // same height focused or not: no jumping while you move
                         if (now != null) {
                             val t = System.currentTimeMillis()
                             val frac = ((t - now.start).toFloat() / (now.end - now.start).coerceAtLeast(1)).coerceIn(0f, 1f)

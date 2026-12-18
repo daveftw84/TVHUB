@@ -60,7 +60,9 @@ fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _
     }
     val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     // What the info panel at the top shows: the focused programme (or channel without a guide).
-    var focused by remember { mutableStateOf<Pair<Channel, Programme?>?>(null) }
+    // Read only inside the info panel, so moving around the grid doesn't redraw the whole guide.
+    val focusedState = remember { mutableStateOf<Pair<Channel, Programme?>?>(null) }
+    var focused by focusedState
 
     Column(Modifier.fillMaxSize().padding(start = 8.dp, top = 8.dp, end = 8.dp)) {
         // Groups, same as Live TV (All, Favorites, Sports, your groups).
@@ -70,7 +72,7 @@ fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _
                 GuideChip(g, vm.groupName == g) { vm.selectGroup(i) }
             }
         }
-        InfoPanel(vm, focused, timeFmt)
+        FocusedInfo(vm, focusedState, timeFmt)
 
         Row(Modifier.height(28.dp)) {
             Spacer(Modifier.width(channelCol))
@@ -85,7 +87,7 @@ fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _
 
         val catchupMode = Opt.str(Opt.CATCHUP, "auto")
         LazyColumn(Modifier.fillMaxSize()) {
-            items(vm.visibleChannels) { ch ->
+            items(vm.visibleChannels, key = { it.key }) { ch ->
                 GuideOnDemand(vm, ch)
                 val programmes = vm.programmesFor(ch)
                 Row(Modifier.height(ROW_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
@@ -253,3 +255,7 @@ private fun GuideCell(text: String, width: Dp, live: Boolean, sport: Boolean, on
 }
 
 private fun msToDp(ms: Long): Dp = (ms / 60_000f * DP_PER_MIN).dp
+
+@Composable
+private fun FocusedInfo(vm: LiveViewModel, state: androidx.compose.runtime.State<Pair<Channel, Programme?>?>, timeFmt: SimpleDateFormat) =
+    InfoPanel(vm, state.value, timeFmt)

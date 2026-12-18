@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.56.** Smoother Live TV on slow boxes like the Fire TV Stick. The channel list and the guide no longer redraw every row each time one channel's guide arrives (those now come in together every 1.5 seconds), channel numbers are worked out once instead of per row, rows keep the same height when selected, and moving around the guide only redraws the info panel. Opening the channel list keeps trying to put the selection on your channel, so it no longer gets stuck behind the list.
+
 **5.55.** Fixed TV Hub crashing at start on Android 7 devices (Fire TV Stick 2nd gen and similar). The Claude library needs Android 8, so on older devices Claude is turned off and the free AI providers answer instead.
 
 **5.54.** On a TV, opening Live TV no longer starts the last channel by itself: it opens on the channel list with your last channel highlighted, so one OK press resumes it. Back from that list goes to the side menu. Phones still start the last channel. Settings › Live TV › "Start the last channel on a TV" brings the old behavior back.

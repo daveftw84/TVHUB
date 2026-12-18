@@ -384,7 +384,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             SportMix.GROUP -> SportMix.asLive()
             in LiveThemes.groups.keys -> LiveThemes.groups[groupName].orEmpty()
             else -> channels.filter { it.group == groupName }
-        }
+        }.distinctBy { it.key }   // one row per channel (the lists key their rows by channel)
     }
 
     /** What the last load did, step by step (shown after adding a playlist). Ends with "done" or "failed". */
@@ -404,7 +404,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun reload(useSaved: Boolean = false) {
         loadJob?.cancel()
-        shortGuide = emptyMap(); shortAsked.clear(); groupAsked.clear()
+        shortGuide = emptyMap(); shortAsked.clear(); groupAsked.clear(); shortPending.clear()
         val app = getApplication<Application>()
         Playlists.load(app)
         val pl = Playlists.active
@@ -767,8 +767,27 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 shortGate.acquire()
                 try { runCatching { XtreamApi.shortEpg(xc, uid.removePrefix("xc:")) }.getOrDefault(emptyList()) } finally { shortGate.release() }
             }
-            if (list.isNotEmpty()) shortGuide = shortGuide + (uid to list)
+            if (list.isNotEmpty()) { shortPending[uid] = list; flushShortGuide() }
         }
+    }
+
+    /** Guide answers for single channels arrive one by one while you scroll; putting each straight into the guide made
+     *  every row on screen redraw each time (a stutter on Fire TV sticks). They're added together, at most every 1.5 s. */
+    private val shortPending = HashMap<String, List<Programme>>()
+    private var shortFlush: kotlinx.coroutines.Job? = null
+    private fun flushShortGuide() {
+        if (shortFlush?.isActive == true) return
+        shortFlush = viewModelScope.launch {
+            delay(1_500)
+            if (shortPending.isNotEmpty()) { shortGuide = shortGuide + shortPending; shortPending.clear() }
+        }
+    }
+
+    /** Channel numbers (position in the full list), worked out once per list instead of per row. */
+    val channelNumbers: Map<String, Int> by derivedStateOf {
+        val m = HashMap<String, Int>(channels.size * 2); var n = 0
+        for (c in channels) if (c.key !in m) m[c.key] = ++n
+        m
     }
 
     /** Opening a category: its channel names fresh from the panel (at most every 10 minutes), not the whole list. */
