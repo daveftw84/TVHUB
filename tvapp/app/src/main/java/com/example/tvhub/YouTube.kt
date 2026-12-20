@@ -199,7 +199,7 @@ object YouTube {
 
     // --- Playback ---
 
-    private var rn = 0
+    private val rn = java.util.concurrent.atomic.AtomicInteger(0)
 
     /**
      * Requests to YouTube's video servers need the headers of the client the stream came from
@@ -220,7 +220,7 @@ object YouTube {
             headers["Referer"] = "https://www.youtube.com/"
         }
         if (YoutubeParsingHelper.isVisionOsStreamingUrl(u)) headers["User-Agent"] = YoutubeParsingHelper.getVisionOsUserAgent(null)
-        return spec.buildUpon().setUri(Uri.parse("$u&rn=${rn++}")).setHttpRequestHeaders(headers).build()
+        return spec.buildUpon().setUri(Uri.parse(if (u.contains('?')) "$u&rn=${rn.getAndIncrement()}" else u)).setHttpRequestHeaders(headers).build()
     }
 
     /** Qualities you can pick, from the video's streams. */
@@ -259,7 +259,7 @@ object YouTube {
                 pf.createMediaSource(MediaItem.fromUri(audio.content)))
         }
         val muxed = info.videoStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
-            .sortedByDescending { it.height }.firstOrNull { it.height <= maxHeight } ?: info.videoStreams.firstOrNull()
+            .sortedByDescending { it.height }.let { l -> l.firstOrNull { it.height <= maxHeight } ?: l.lastOrNull() }
         if (muxed != null) return pf.createMediaSource(MediaItem.fromUri(muxed.content))
         if (!info.dashMpdUrl.isNullOrEmpty()) return DashMediaSource.Factory(df).createMediaSource(MediaItem.fromUri(info.dashMpdUrl))
         if (!info.hlsUrl.isNullOrEmpty()) return HlsMediaSource.Factory(df).createMediaSource(MediaItem.fromUri(info.hlsUrl))

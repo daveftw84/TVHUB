@@ -52,7 +52,7 @@ object TubeClips {
             val th = s.optJSONObject("thumbnails")
             val thumb = listOf("high", "medium", "default").firstNotNullOfOrNull { th?.optJSONObject(it)?.optString("url")?.takeIf(String::isNotEmpty) }
             val published = runCatching { java.time.Instant.parse(s.optString("publishedAt")).toEpochMilli() }.getOrDefault(0L)
-            TubeVideo("https://www.youtube.com/watch?v=$id", android.text.Html.fromHtml(s.optString("title"), 0).toString(),
+            TubeVideo("https://www.youtube.com/watch?v=$id", (if (android.os.Build.VERSION.SDK_INT >= 24) android.text.Html.fromHtml(s.optString("title"), 0) else @Suppress("DEPRECATION") android.text.Html.fromHtml(s.optString("title"))).toString(),
                 s.optString("channelTitle"), s.optString("channelId").takeIf { it.isNotEmpty() }?.let { "https://www.youtube.com/channel/$it" },
                 thumb, 0L, -1L, null, false, s.optString("liveBroadcastContent") == "live", published)
         }

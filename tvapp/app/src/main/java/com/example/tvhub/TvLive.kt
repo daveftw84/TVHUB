@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -82,10 +83,15 @@ fun TvFullLive(vm: LiveViewModel) {
     Box(
         Modifier.fillMaxSize().background(Color.Black)
             .onFocusChanged { if (it.hasFocus && vm.listMode) vm.listMode = false }   // back in the picture: full screen again
+            // With the list open the picture can't hold focus, so the remote always lands on a row you can see.
+            .focusProperties { canFocus = !list }
             .focusRequester(rootFocus).focusable()
             .onPreviewKeyEvent { e ->
                 if (list || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val code = e.nativeKeyEvent.keyCode
+                // Holding ▲▼ used to start a new stream 20 times a second (a frozen box): one change per press.
+                if (e.nativeKeyEvent.repeatCount > 0 && code in setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                        KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN)) return@onPreviewKeyEvent true
                 when (code) {
                     KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> { vm.next(); true }
                     KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> { vm.previous(); true }
@@ -114,7 +120,7 @@ fun TvFullLive(vm: LiveViewModel) {
         }
 
         AnimatedVisibility(banner && !list, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
-            vm.current?.let { InfoBanner(vm, it, all.indexOfFirst { c -> c.key == it.key } + 1) }
+            vm.current?.let { InfoBanner(vm, it, vm.channelNumbers[it.key] ?: 0) }
         }
 
         AnimatedVisibility(list, enter = slideInHorizontally { -it } + fadeIn(), exit = slideOutHorizontally { -it } + fadeOut(),

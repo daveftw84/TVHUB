@@ -81,6 +81,7 @@ fun LiveVideo(vm: LiveViewModel, modifier: Modifier, resize: Int = 0) {
             AndroidView(
                 modifier = m,
                 factory = { c -> PlayerView(c).apply { player = vm.player; useController = false }.applyOptions() },
+                onRelease = { it.player = null },
                 update = {
                     it.resizeMode = when (resize) {
                         1 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL

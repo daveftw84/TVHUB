@@ -36,10 +36,15 @@ object Opt {
     fun init(ctx: Context) { if (!::p.isInitialized) p = ctx.applicationContext.getSharedPreferences("tvhub", Context.MODE_PRIVATE); BuiltInKeys.load(ctx) }
     fun prefs(): SharedPreferences? = if (::p.isInitialized) p else null
 
-    fun bool(key: String, def: Boolean): Boolean { version; return p.getBoolean(key, def) }
-    fun str(key: String, def: String): String { version; return p.getString(key, def) ?: def }
-    fun int(key: String, def: Int): Int { version; return p.getInt(key, def) }
-    fun float(key: String, def: Float): Float { version; return p.getFloat(key, def) }
+    // Each option has its own change counter: a screen redraws when an option it read changes, not on every write
+    // anywhere (the tab you're on, a minute of kids time…), which redrew the whole app on slow TV boxes.
+    private val keyVersions = java.util.concurrent.ConcurrentHashMap<String, androidx.compose.runtime.MutableIntState>()
+    private var allVersion by androidx.compose.runtime.mutableIntStateOf(0)
+    private fun watch(key: String) { allVersion; keyVersions.getOrPut(key) { androidx.compose.runtime.mutableIntStateOf(0) }.intValue }
+    fun bool(key: String, def: Boolean): Boolean { watch(key); return p.getBoolean(key, def) }
+    fun str(key: String, def: String): String { watch(key); return p.getString(key, def) ?: def }
+    fun int(key: String, def: Int): Int { watch(key); return p.getInt(key, def) }
+    fun float(key: String, def: Float): Float { watch(key); return p.getFloat(key, def) }
     fun set(key: String, v: Any?) {
         p.edit().apply {
             when (v) {
@@ -53,11 +58,12 @@ object Opt {
             // Remember which keys are app options, so "Reset Settings" can clear just those.
             if (key != "opt_keys") putStringSet("opt_keys", (p.getStringSet("opt_keys", emptySet()) ?: emptySet()) + key)
         }.apply()
+        keyVersions[key]?.let { it.intValue++ }
         version++
     }
 
     /** Redraw screens after settings were written behind Opt's back (restores, the PC hub). */
-    fun bump() { version++ }
+    fun bump() { version++; allVersion++ }
 
     /** Settings > Advanced > Reset Settings: every option back to its default (playlists, logins and favorites stay). */
     fun resetAll() {
@@ -100,7 +106,7 @@ object Opt {
         version++
         return n
     }
-    fun set(key: String): Set<String> { version; return p.getStringSet(key, emptySet())?.toSet() ?: emptySet() }
+    fun set(key: String): Set<String> { watch(key); return p.getStringSet(key, emptySet())?.toSet() ?: emptySet() }
 
     // Names used across the app
     const val START_TAB = "start_tab"

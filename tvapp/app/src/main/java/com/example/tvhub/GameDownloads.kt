@@ -90,10 +90,6 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (GameDownloads.active() == 0) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Game downloads", NotificationManager.IMPORTANCE_LOW))
@@ -104,7 +100,10 @@ class DownloadService : Service() {
             .setOngoing(true)
             .setProgress(0, 0, true)
             .build()
+        // Always go to the foreground first (Android requires it after startForegroundService), then stop if the
+        // download already finished or failed.
         ServiceCompat.startForeground(this, 2, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        if (GameDownloads.active() == 0) stopSelf()
         return START_NOT_STICKY
     }
 

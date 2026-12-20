@@ -49,11 +49,12 @@ object Kalshi {
         synchronized(events) { events[ticker]?.let { (at, l) -> if (System.currentTimeMillis() - at < 60_000L) return l } }
         val out = ArrayList<JSONObject>()
         var cursor = ""
-        repeat(3) {
-            val o = get("/events?series_ticker=$ticker&status=open&with_nested_markets=true&limit=200" + (if (cursor.isNotEmpty()) "&cursor=$cursor" else ""))
+        for (page in 0 until 3) {   // stops when there's no next page (it used to fetch page 1 three times)
+            val o = get("/events?series_ticker=$ticker&status=open&with_nested_markets=true&limit=200" +
+                (if (cursor.isNotEmpty()) "&cursor=" + java.net.URLEncoder.encode(cursor, "UTF-8") else ""))
             o.optJSONArray("events")?.let { a -> for (i in 0 until a.length()) out += a.getJSONObject(i) }
             cursor = o.optString("cursor")
-            if (cursor.isEmpty()) return@repeat
+            if (cursor.isEmpty()) break
         }
         synchronized(events) { events[ticker] = System.currentTimeMillis() to out }
         return out

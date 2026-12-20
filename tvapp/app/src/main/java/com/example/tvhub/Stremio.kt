@@ -220,7 +220,7 @@ fun StremioScreen(plex: PlexViewModel, start: Stremio.Meta? = null, onClose: () 
             Column {
                 Text("${c.name} · ${c.type} · ${a.name}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 4.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(metas.orEmpty(), key = { it.id }) { m ->
+                    items(metas.orEmpty().distinctBy { it.id }, key = { it.id }) { m ->
                         Column(Modifier.width(120.dp).focusRing(CardShape, 1.06f).clip(CardShape).clickable { open = m }) {
                             AsyncImage(model = m.poster, contentDescription = m.name, contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Color(0xFF222222)))
@@ -278,7 +278,7 @@ fun StremioTitle(plex: PlexViewModel, start: Stremio.Meta, onClose: () -> Unit) 
             }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(meta.videos.filter { it.season == season }.sortedBy { it.episode }, key = { it.id }) { v ->
+                    items(meta.videos.filter { it.season == season }.sortedBy { it.episode }.distinctBy { "${it.season}:${it.episode}:${it.id}" }, key = { "${it.season}:${it.episode}:${it.id}" }) { v ->
                         TextButton(onClick = { target = v.id to "${meta.name} S${v.season}E${v.episode}" }, modifier = Modifier.focusRing(ButtonShape)) {
                             Text((if (target?.first == v.id) "▶ " else "") + "E${v.episode} " + v.title.take(24))
                         }

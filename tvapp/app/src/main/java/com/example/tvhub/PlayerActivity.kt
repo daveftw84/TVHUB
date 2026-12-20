@@ -328,7 +328,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onDestroy() {
         // A whole-TV Hub share carries on after the game (guests go back to being remotes).
-        if (!AppShare.active) { OnlineRooms.close(); ScreenShare.stopCapture(this) }
+        if (!AppShare.active) { OnlineRooms.close(); ScreenShare.stopCapture(this); GameRoom.close(); GameRoom.sink = null }
         if (AppShare.active) GameRoom.sink = AppShare.menuSink
         SceneContext.game = null
         GameRoom.touch = null; GameShare.onSplit = null
@@ -547,8 +547,8 @@ class PlayerActivity : ComponentActivity() {
                     kotlin.concurrent.thread {
                         val answer = GameHelp.ask(title, "the $system emulator core", q, frame)
                         runOnUiThread {
-                            wait.dismiss()
-                            if (isFinishing) return@runOnUiThread
+                            if (isFinishing || isDestroyed) return@runOnUiThread
+                            runCatching { wait.dismiss() }
                             AlertDialog.Builder(this).setTitle(q.take(60)).setMessage(answer)
                                 .setPositiveButton("Back to game", null)
                                 .setNeutralButton("Ask more") { _, _ -> askForHelp() }.show()

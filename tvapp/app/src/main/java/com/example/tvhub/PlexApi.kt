@@ -255,7 +255,7 @@ object PlexApi {
         val arr = container.optJSONArray("Hub") ?: return emptyList()
         return (0 until arr.length()).map { arr.getJSONObject(it) }.mapNotNull { h ->
             val meta = h.optJSONArray("Metadata") ?: return@mapNotNull null
-            val items = (0 until meta.length()).map { parseItem(meta.getJSONObject(it)) }
+            val items = (0 until meta.length()).mapNotNull { runCatching { parseItem(meta.getJSONObject(it)) }.getOrNull() }   // one odd title can't empty every row
                 .filter { it.type in MEDIA_TYPES && kidsOk(it) }
             if (items.isEmpty()) {
                 null

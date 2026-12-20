@@ -379,7 +379,7 @@ private fun ChannelEditor(plex: PlexViewModel, start: MyChannels.Def, onDone: ()
             }
         }
         item { Text("Sources", style = MaterialTheme.typography.titleMedium) }
-        items(sources, key = { it.kind + it.value }) { s ->
+        items(sources.distinctBy { it.kind + it.value }, key = { it.kind + it.value }) { s ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("• " + s.label, modifier = Modifier.weight(1f))
                 TextButton(onClick = { sources = sources - s }, modifier = Modifier.focusRing(ButtonShape)) { Text("Remove") }
@@ -425,7 +425,7 @@ private fun ChannelEditor(plex: PlexViewModel, start: MyChannels.Def, onDone: ()
                     note?.let { Text(it, color = Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall) }
                 }
             }
-            if (k == "online") items(choices.filter { c -> sources.none { it.kind == c.kind && it.value == c.value } }.take(200), key = { "o" + it.kind + it.value }) { c ->
+            if (k == "online") items(choices.filter { c -> sources.none { it.kind == c.kind && it.value == c.value } }.distinctBy { it.kind + it.value }.take(200), key = { "o" + it.kind + it.value }) { c ->
                 TextButton(onClick = { sources = sources + c }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("＋ " + c.label, modifier = Modifier.fillMaxWidth()) }
             } else if (k.startsWith("yt_") || k == "live") item {
                 val hint = when (k) { "yt_channel" -> "Channel name or link"; "yt_playlist" -> "Playlist link"; "yt_search" -> "Search words (e.g. 90s cartoons)"; else -> "Channel or group name contains…" }
@@ -443,7 +443,7 @@ private fun ChannelEditor(plex: PlexViewModel, start: MyChannels.Def, onDone: ()
                 }
             } else {
                 if (choices.isEmpty()) item { Text(if (k == "mdblist" && MdbList.key.isEmpty()) "Add your free MDBList key in Settings > Services first (or paste an MDBList link with 🔎 Find or paste a list)." else "Loading…", color = Color(0xFF999999)) }
-                items(choices.filter { c -> sources.none { it.kind == c.kind && it.value == c.value } }.take(300), key = { "c" + it.kind + it.value }) { c ->
+                items(choices.filter { c -> sources.none { it.kind == c.kind && it.value == c.value } }.distinctBy { it.kind + it.value }.take(300), key = { "c" + it.kind + it.value }) { c ->
                     TextButton(onClick = { sources = sources + c }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) { Text("＋ " + c.label, modifier = Modifier.fillMaxWidth()) }
                 }
             }

@@ -19,12 +19,23 @@ object PlexGuide {
     private var loadedAt = 0L
 
     /** The guide title folded the way library titles are ("Bluey (2018)" and "Bluey - Episode" → "bluey"). */
+    private val bracketRx = Regex("\\(.*?\\)|\\[.*?\\]")
+    private val theRx = Regex("^the\\s+")
+    private val nonAlnumRx = Regex("[^a-z0-9]")
     fun key(t: String): String {
-        val base = t.substringBefore(" - ").substringBefore(": S").replace(Regex("\\(.*?\\)|\\[.*?\\]"), "")
-        return base.lowercase().replace(Regex("^the\\s+"), "").replace(Regex("[^a-z0-9]"), "")
+        val base = t.substringBefore(" - ").substringBefore(": S").replace(bracketRx, "")
+        return base.lowercase().replace(theRx, "").replace(nonAlnumRx, "")
     }
 
-    fun has(p: Programme): Boolean = titles.isNotEmpty() && !GuideMeta.skip(p) && key(p.title).let { it.length >= 3 && it in titles }
+    // Asked for every guide cell on every redraw: remembered per title until the library titles change.
+    private val memo = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    private var memoFor: Set<String>? = null
+    fun has(p: Programme): Boolean {
+        val t = titles
+        if (t.isEmpty()) return false
+        if (memoFor !== t) { memo.clear(); memoFor = t }
+        return memo.getOrPut(p.title) { !GuideMeta.skip(p) && key(p.title).let { it.length >= 3 && it in t } }
+    }
 
     /** Reads the titles from the saved library (at most every 10 minutes). */
     suspend fun refresh(ctx: Context) {

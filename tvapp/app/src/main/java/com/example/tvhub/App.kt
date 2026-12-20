@@ -747,6 +747,7 @@ fun LiveVideo(vm: LiveViewModel, modifier: Modifier) {
         modifier = modifier.background(androidx.compose.ui.graphics.Color.Black),
         factory = { c -> androidx.media3.ui.PlayerView(c).apply { player = vm.player; useController = false }.applyOptions() },
         update = { it.player = vm.player },
+        onRelease = { it.player = null },   // let go of the shared player when this picture goes away
     )
 }
 

@@ -183,7 +183,9 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             // Frames shown (not measurable with tunneled playback, where the TV's hardware draws them).
             val counters = player.videoDecoderCounters
             val frames = counters?.let { it.ensureUpdated(); it.renderedOutputBufferCount } ?: -1
-            if (playing && player.videoFormat != null && frames >= 0 && !Opt.bool("tunneling", false)) {
+            // Only with a picture on screen: on the Guide the sound plays with no video surface, so no frames are drawn.
+            val hasSurface = player.surfaceSize.width > 0
+            if (playing && hasSurface && player.videoFormat != null && frames >= 0 && !Opt.bool("tunneling", false)) {
                 if (frames == lastFrames) { if (++noFrames >= 3) { noFrames = 0; still = 0; failover("frozen") } } else noFrames = 0
             } else noFrames = 0
             lastFrames = frames
@@ -319,11 +321,14 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     val channels: List<Channel> by derivedStateOf {
         val pos = channelOrder.withIndex().associate { it.value to it.index }
         val gpos = allGroups.withIndex().associate { it.value to it.index }
+        val langOn = LangMode.on
         allChannels.withIndex()
             .filter { it.value.group !in hiddenGroups && it.value.key !in hiddenChannels && (!Profiles.kids || Kids.isKidsChannel(it.value)) }
-            // Spanish mode: Spanish channels first (in their own order), then everything else.
-            .sortedWith(compareBy({ LangMode.rank(it.value) }, { gpos[it.value.group] ?: 0 }, { pos[it.value.key] ?: (100_000 + it.index) }))
-            .map { it.value }
+            // Spanish mode: Spanish channels first (in their own order), then everything else. The language check runs
+            // once per channel here, not twice per comparison inside the sort (a long freeze on big lists).
+            .map { Triple(it, if (langOn) LangMode.rank(it.value) else 0, it.index) }
+            .sortedWith(compareBy({ it.second }, { gpos[it.first.value.group] ?: 0 }, { pos[it.first.value.key] ?: (100_000 + it.third) }))
+            .map { it.first.value }
     }
     var current by mutableStateOf<Channel?>(null)
         private set

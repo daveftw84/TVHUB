@@ -80,8 +80,12 @@ object KidsGuard {
     private fun file(ctx: Context) = File(ctx.filesDir, "kids_live_ages.json")
 
     private val quality = Regex("(?i)\\b(uhd|fhd|hd|sd|4k|hevc|h265|1080p?|720p?|60fps|50fps|raw|vip|backup|alt|\\(.*?\\)|\\[.*?\\])\\b")
-    fun nameKey(ch: Channel): String = ch.name.replace(Regex("^[A-Z]{2,3}\\s*[:|]\\s*"), "").replace(quality, " ")
-        .lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+    private val prefixRx = Regex("^[A-Z]{2,3}\\s*[:|]\\s*")
+    private val spacesRx = Regex("[^a-z0-9]+")
+    private val keyMemo = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun nameKey(ch: Channel): String = keyMemo.getOrPut(ch.name) {
+        ch.name.replace(prefixRx, "").replace(quality, " ").lowercase().replace(spacesRx, " ").trim()
+    }.also { if (keyMemo.size > 50_000) keyMemo.clear() }
 
     /** Claude's age for this channel: "little", "kids", "preteen", "teen", "no" (not for kids) or null (not asked yet). */
     fun tier(ch: Channel): String? { version; return synchronized(tiers) { tiers[nameKey(ch)] } }

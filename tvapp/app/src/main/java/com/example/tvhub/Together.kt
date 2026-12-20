@@ -89,7 +89,8 @@ object Together {
             val base = joined
             if (base != null) {
                 // A guest pausing or playing asks the host, so it happens for everyone.
-                if (p.isPlaying != lastPlaying) control(base, if (p.isPlaying) "play" else "pause", p.currentPosition)
+                if (p.isPlaying != lastPlaying) { val play = p.isPlaying; val at = p.currentPosition
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { control(base, if (play) "play" else "pause", at) } }
                 val s = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fetch(base) }
                 if (s != null) {
                     if (kotlin.math.abs(p.currentPosition - s.posMs) > 2_000) p.seekTo(s.posMs)

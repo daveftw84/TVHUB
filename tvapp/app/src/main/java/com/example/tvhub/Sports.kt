@@ -49,14 +49,22 @@ object Sports {
         "LPGA" to "Golf", "ATP" to "Tennis", "WTA" to "Tennis", "Wimbledon" to "Tennis",
     )
 
-    fun isSportsChannel(name: String): Boolean = SPORTS_CHANNEL.containsMatchIn(name)
+    // Run over every channel (the Sports group) and every guide cell: remembered per name/title.
+    private val sportsMemo = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    fun isSportsChannel(name: String): Boolean = sportsMemo.getOrPut(name) {
+        if (sportsMemo.size > 80_000) sportsMemo.clear()
+        SPORTS_CHANNEL.containsMatchIn(name)
+    }
 
     // Built once: these run for every programme in the guide (was a new pattern per league per programme).
     private val leagueRx = LEAGUES.map { (league, sport) -> Triple(Regex("(?i)\\b${Regex.escape(league)}\\b"), league, sport) }
     private val anyLeagueRx = Regex("(?i)\\b(" + LEAGUES.keys.joinToString("|") { Regex.escape(it) } + ")\\b")
 
-    fun isSportsProgramme(p: Programme): Boolean =
+    private val progMemo = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    fun isSportsProgramme(p: Programme): Boolean = progMemo.getOrPut(p.title + "\u0001" + p.categories.joinToString("|")) {
+        if (progMemo.size > 80_000) progMemo.clear()
         p.categories.any { SPORTS_CATEGORY.containsMatchIn(it) } || anyLeagueRx.containsMatchIn(p.title)
+    }
 
     /** League and sport named in a title or categories, if any. */
     fun classify(title: String, categories: List<String>): Pair<String?, String> {

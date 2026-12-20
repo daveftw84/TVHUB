@@ -397,7 +397,8 @@ class YouTubeViewModel(app: Application) : AndroidViewModel(app) {
         if (known == null) {
             viewModelScope.launch {
                 val r = io { YouTube.stream(v.url) }
-                if (playing?.url == v.url) playingInfo = r.getOrNull()
+                if (playing?.url != v.url) return@launch   // you've moved on to another video
+                playingInfo = r.getOrNull()
                 if (r.isFailure) { notice = "Couldn't play: ${r.exceptionOrNull()?.message}"; playing = null }
             }
         }
@@ -412,9 +413,10 @@ class YouTubeViewModel(app: Application) : AndroidViewModel(app) {
     /** Plays a video in a corner window (over Live TV, Plex, games or another video). */
     fun playInCorner(v: TubeVideo) {
         val ctx = getApplication<Application>()
+        val cur = info
         viewModelScope.launch {
             val r = io {
-                val i = if (info?.url == v.url) info!! else YouTube.stream(v.url)
+                val i = if (cur?.url == v.url) cur else YouTube.stream(v.url)
                 YouTube.mediaSource(i, minOf(maxQuality, 720))
             }
             notice = r.getOrNull()?.let { src -> Corners.addYouTube(ctx, v.title, v.url, src, resumeAt(v.url)) ?: "Playing in a corner window." }

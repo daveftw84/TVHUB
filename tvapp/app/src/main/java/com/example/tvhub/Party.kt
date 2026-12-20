@@ -108,9 +108,11 @@ object Party {
         status = if (joinCode == null) "Starting a party…" else "Joining $joinCode…"
         val url = server.replaceFirst("http", "ws") + "/party?name=" + java.net.URLEncoder.encode(name, "UTF-8") + (joinCode?.let { "&code=$it" } ?: "")
         socket = Net.client(0).newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
-            override fun onMessage(webSocket: WebSocket, text: String) { main.post { onMessage(ctx, JSONObject(text), joinCode == null) } }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { main.post { ended("The party connection dropped: ${t.message}") } }
-            override fun onClosing(webSocket: WebSocket, c: Int, reason: String) { main.post { ended(reason.ifEmpty { "The party ended." }) } }
+            // Only the current party's socket counts (an old one closing must not end the new party), and an odd message
+            // from the server can't crash the app.
+            override fun onMessage(webSocket: WebSocket, text: String) { main.post { if (socket === webSocket) runCatching { onMessage(ctx, JSONObject(text), joinCode == null) } } }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { main.post { if (socket === webSocket) ended("The party connection dropped: ${t.message}") } }
+            override fun onClosing(webSocket: WebSocket, c: Int, reason: String) { main.post { if (socket === webSocket) ended(reason.ifEmpty { "The party ended." }) } }
         })
     }
 

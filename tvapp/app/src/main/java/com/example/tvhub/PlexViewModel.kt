@@ -231,8 +231,13 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ Sign-in
 
+    private var signInJob: kotlinx.coroutines.Job? = null
+    private var connectJob: kotlinx.coroutines.Job? = null
+
     fun signIn() {
-        viewModelScope.launch {
+        // One sign-in at a time: an older code's loop used to run on and later say "The code expired" over a good sign-in.
+        signInJob?.cancel()
+        signInJob = viewModelScope.launch {
             val pinResult = io { PlexApi.createPin(clientId) }
             val pin = pinResult.getOrNull()
             if (pin == null) {
@@ -255,12 +260,23 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun connect(token: String) {
-        viewModelScope.launch {
+        connectJob?.cancel()   // a newer connect (server or profile switch) wins; the older one can't overwrite it
+        connectJob = viewModelScope.launch {
             state = PlexState.Loading
             val serverResult = io { PlexApi.findServer(token, clientId, prefs.getString("plex_server_id", null)) }
             val s = serverResult.getOrNull()
             if (s == null) {
-                state = PlexState.Failed(serverResult.exceptionOrNull()?.message ?: "Could not reach Plex")
+                val msg = serverResult.exceptionOrNull()?.message.orEmpty()
+                // Plex no longer accepts the saved sign-in (signed out elsewhere, password changed, old install):
+                // forget it and show a new code straight away instead of a dead end.
+                if (msg.contains("HTTP 401")) {
+                    prefs.edit().remove("plex_token").apply()
+                    hasAccount = false
+                    state = PlexState.SignedOut
+                    signIn()
+                    return@launch
+                }
+                state = PlexState.Failed(msg.ifEmpty { "Could not reach Plex" })
                 return@launch
             }
             server = s
@@ -363,6 +379,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun signOut() {
+        signInJob?.cancel(); connectJob?.cancel()
         live.stop()
         prefs.edit().remove("plex_token").apply()
         hasAccount = false

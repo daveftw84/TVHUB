@@ -121,7 +121,9 @@ object WebHost {
 
     private fun plexProxy(method: String, sub: String, rawQuery: String, headers: Map<String, String>, out: OutputStream) {
         val s = plex() ?: return err(out, "404 Not Found", "Plex isn't signed in on this device.")
-        if (!PLEX_OK.containsMatchIn(sub)) return err(out, "403 Forbidden", "Not shared with the web app")
+        // Checked on the path as Plex will see it: "/library/../:/prefs" must not slip past the list.
+        val clean = runCatching { java.net.URLDecoder.decode(sub, "UTF-8") }.getOrDefault(sub)
+        if (clean.contains("..") || clean.contains('\\') || !PLEX_OK.containsMatchIn(sub)) return err(out, "403 Forbidden", "Not shared with the web app")
         val q = rawQuery.split('&').filter { it.isNotEmpty() && !it.startsWith("X-Plex-Token=") } + ("X-Plex-Token=" + java.net.URLEncoder.encode(s.token, "UTF-8"))
         val rb = Request.Builder().url(s.url.trimEnd('/') + sub + "?" + q.joinToString("&"))
             .header("Accept", headers["accept"] ?: "application/json").header("X-Plex-Token", s.token)
@@ -144,6 +146,7 @@ object WebHost {
         headers["range"]?.let { rb.header("Range", it) }
         runCatching {
             Net.client(0).newCall(rb.build()).execute().use { r ->
+                if (!r.isSuccessful) return@use err(out, "502 Bad Gateway", "HTTP ${r.code}")
                 val type = r.header("Content-Type").orEmpty()
                 val finalUrl = r.request.url.toString()
                 if (type.contains("mpegurl", true) || Regex("\\.m3u8(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(finalUrl)) {

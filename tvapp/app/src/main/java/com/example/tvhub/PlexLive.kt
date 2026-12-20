@@ -58,6 +58,8 @@ class PlexLive(private val scope: CoroutineScope, private val onEvent: (Event) -
             override fun onMessage(webSocket: WebSocket, text: String) { runCatching { parse(text) } }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = again(webSocket, s, clientId)
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = again(webSocket, s, clientId)
+            // The server closing (a restart): finish the close so onClosed runs and we reconnect.
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
         })
     }
 

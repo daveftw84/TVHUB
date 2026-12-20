@@ -12,7 +12,13 @@ object EventName {
     private val prefix = Regex("^\\s*[A-Z]{2,4}\\s*[|:]\\s*")           // "USA | ", "UK: "
     private val offline = Regex("(?i)^(offline|no event|no events|tba|tbd|coming soon|-+|\\.*)$")
 
-    fun split(name: String): Parts {
+    // Asked for every channel row and guide row on every redraw: remembered per name.
+    private val splitMemo = java.util.concurrent.ConcurrentHashMap<String, Parts>()
+    fun split(name: String): Parts = splitMemo[name] ?: splitRaw(name).also {
+        if (splitMemo.size > 60_000) splitMemo.clear(); splitMemo[name] = it
+    }
+
+    private fun splitRaw(name: String): Parts {
         val clean = name.replace(prefix, "").replace("⊗", "").replace("ⓧ", "").trim()
         // The first colon that isn't inside a time ("PPV 01 | 11:15AM Soro v Liddard" has no slot colon).
         val i = clean.indices.firstOrNull { k -> clean[k] == ':' && !(k > 0 && clean[k - 1].isDigit() && k + 1 < clean.length && clean[k + 1].isDigit()) } ?: -1

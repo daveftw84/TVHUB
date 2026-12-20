@@ -518,6 +518,10 @@ private fun YouTubePlayer(vm: YouTubeViewModel, v: TubeVideo) {
                     if (next != null) vm.play(next) else vm.stopPlaying()
                 }
             }
+            // An expired or refused stream link: say so instead of a black screen.
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                vm.showNotice(Ui.tr("Couldn't play: {0}", error.errorCodeName)); vm.stopPlaying()
+            }
         }
         player.addListener(listener)
         onDispose {

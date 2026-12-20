@@ -25,7 +25,7 @@ object GameHelp {
 
     /** The game's current frame (the emulator draws on a SurfaceView, which normal screenshots can't see). */
     fun capture(view: SurfaceView, done: (Bitmap?) -> Unit) {
-        if (view.width <= 0 || view.height <= 0) { done(null); return }
+        if (view.width <= 0 || view.height <= 0 || android.os.Build.VERSION.SDK_INT < 24) { done(null); return }   // PixelCopy: Android 7+
         val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         try {
             PixelCopy.request(view, bmp, { r -> done(if (r == PixelCopy.SUCCESS) bmp else null) }, Handler(Looper.getMainLooper()))

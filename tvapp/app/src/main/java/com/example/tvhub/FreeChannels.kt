@@ -30,7 +30,8 @@ object FreeChannels {
     }
 
     private var index: List<Channel>? = null
-    private fun norm(s: String) = s.lowercase().replace(Regex("\\(.*?\\)|\\[.*?]|\\b(hd|fhd|uhd|4k|sd|us|uk|ca|in|es|mx|backup|east|west)\\b|^[a-z]{2,3}\\s*[:|-]|[^a-z0-9]"), "")
+    private val normRx = Regex("\\(.*?\\)|\\[.*?]|\\b(hd|fhd|uhd|4k|sd|us|uk|ca|in|es|mx|backup|east|west)\\b|^[a-z]{2,3}\\s*[:|-]|[^a-z0-9]")
+    private fun norm(s: String) = s.lowercase().replace(normRx, "")
 
     /** Every public channel iptv-org lists (blocking, cached). */
     private fun index(): List<Channel> = index ?: runCatching { M3uParser.parse(Net.text("$BASE/index.m3u", USER_AGENT, 60, "Free channels")) }

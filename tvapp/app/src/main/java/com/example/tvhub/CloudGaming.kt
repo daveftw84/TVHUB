@@ -79,7 +79,9 @@ object CloudGaming {
             CloudWebActivity.open(ctx, "https://play.geforcenow.com", xcloud = false); return null
         }
         if (s.name == "DroidDeck" && installed(ctx, s) == null) {
-            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s.web)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            // Fire TV often has no web browser.
+            if (runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s.web)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure)
+                return "Open ${s.web} on a phone to download DroidDeck."
             return "Download DroidDeck (the .apk) from its releases page. It needs a recent Snapdragon phone or handheld."
         }
         if (s.name == "Moonlight" && installed(ctx, s) == null) {

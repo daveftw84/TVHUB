@@ -36,6 +36,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -259,12 +260,14 @@ fun HomeScreen(
         if (Spotlight.title == null) Spotlight.title = (plex.hubContinue + plex.hubTrending + plex.hubDynamic.flatMap { it.second } +
             plex.hubTrendingMovies + plex.hubTrendingShows).firstOrNull()
     }
+    // Read through derivedStateOf: every focus move changes the title, which redrew all of Home on each press.
+    val hasSpot by androidx.compose.runtime.remember { derivedStateOf { Spotlight.title != null } }
     Box(Modifier.fillMaxSize()) {
     if (spot) SpotlightBackdrop(plex)
     Column(Modifier.fillMaxSize()) {
     // The billboard: the focused title's logo, details, story, and Play / More info (search, language and Home rows are in the top bar).
     if (spot) Box(Modifier.fillMaxWidth()) {
-        if (Spotlight.title != null) SpotlightInfo(plex, Modifier.padding(start = 40.dp, top = barPad + 6.dp, end = 24.dp).height(206.dp),
+        if (hasSpot) SpotlightInfo(plex, Modifier.padding(start = 40.dp, top = barPad + 6.dp, end = 24.dp).height(206.dp),
             onPlay = { t -> resolve(t, true) },
             onInfo = { t -> resolve(t, false) })
     }

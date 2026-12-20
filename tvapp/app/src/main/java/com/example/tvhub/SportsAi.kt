@@ -13,6 +13,8 @@ import org.json.JSONObject
  * what the guide says is on at game time. Uses the user's Anthropic key; without one the name rules are used.
  */
 object SportsAi {
+    private val sportsGroupRx = Regex("(?i)sport|espn|fox ?sports|bein|dazn|nfl|nba|mlb|nhl|ppv|event")
+
     data class Pick(val channel: Channel, val why: String)
     private val cache = HashMap<String, Pair<Long, List<Pick>>>()
 
@@ -31,7 +33,7 @@ object SportsAi {
             listOf(m.league, m.league.substringBefore(' '))).map { it.lowercase().filter { c -> c.isLetterOrDigit() } }.filter { it.length >= 2 }.toSet()
         val byName = lineup.filter { ch -> val n = normalizeChannelName(ch.name).lowercase().filter { it.isLetterOrDigit() } + " " + ch.group.lowercase()
             words.any { w -> n.contains(w) } }
-        val sportsGroups = lineup.filter { Regex("(?i)sport|espn|fox ?sports|bein|dazn|nfl|nba|mlb|nhl|ppv|event").containsMatchIn(it.group + " " + it.name) }
+        val sportsGroups = lineup.filter { sportsGroupRx.containsMatchIn(it.group + " " + it.name) }
         val guide = listOfNotNull(m.away?.nick, m.home?.nick).filter { it.length > 2 }.flatMap { live.searchLive(it).second }
             .filter { kotlin.math.abs(it.programme.start - m.start) < 4 * 3_600_000L }.map { it.channel }
         return (knownChannels(live, m) + guide + byName + sportsGroups).distinctBy { it.key }.take(250)

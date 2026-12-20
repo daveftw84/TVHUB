@@ -19,6 +19,7 @@ object GameSetup {
         o.put("opengl_es", am.deviceConfigurationInfo.glEsVersion)
         val pm = ctx.packageManager
         o.put("vulkan", when {
+            android.os.Build.VERSION.SDK_INT < 24 -> "no"
             pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x401000) -> "1.1+"
             pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION) -> "1.0"
             else -> "no"

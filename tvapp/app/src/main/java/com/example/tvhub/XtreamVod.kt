@@ -180,10 +180,9 @@ fun XtreamVodScreen(onClose: () -> Unit) {
     LaunchedEffect(cat, seriesMode) {
         val c = cat ?: return@LaunchedEffect
         movies = null; shows = null
-        withContext(Dispatchers.IO) {
-            if (seriesMode) shows = runCatching { XtreamVod.series(c.id) }.getOrDefault(emptyList())
-            else movies = runCatching { XtreamVod.movies(c.id) }.getOrDefault(emptyList())
-        }
+        // Fetched off the main thread, shown only if you're still on this category (a slow answer can't replace a newer one).
+        if (seriesMode) { val r = withContext(Dispatchers.IO) { runCatching { XtreamVod.series(c.id) }.getOrDefault(emptyList()) }; shows = r }
+        else { val r = withContext(Dispatchers.IO) { runCatching { XtreamVod.movies(c.id) }.getOrDefault(emptyList()) }; movies = r }
     }
     openSeries?.let { s -> XtreamSeriesPage(s) { openSeries = null }; return }
 

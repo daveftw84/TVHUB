@@ -66,8 +66,17 @@ object Backup {
     }
 
     private fun key(password: String, salt: ByteArray): SecretKeySpec {
-        val f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        return SecretKeySpec(f.generateSecret(PBEKeySpec(password.toCharArray(), salt, 120_000, 256)).encoded, "AES")
+        // Android 8+ has PBKDF2-HMAC-SHA256 built in; Android 7 (Fire TV Stick) doesn't, so it's worked out by hand there.
+        // Same result either way, so a backup made on one opens on the other.
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            val f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            return SecretKeySpec(f.generateSecret(PBEKeySpec(password.toCharArray(), salt, 120_000, 256)).encoded, "AES")
+        }
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(password.toByteArray(Charsets.UTF_8), "HmacSHA256")) }
+        var u = mac.doFinal(salt + byteArrayOf(0, 0, 0, 1))
+        val out = u.copyOf()
+        repeat(120_000 - 1) { u = mac.doFinal(u); for (i in out.indices) out[i] = (out[i].toInt() xor u[i].toInt()).toByte() }
+        return SecretKeySpec(out, "AES")
     }
 
     /** An encrypted backup file's bytes. */

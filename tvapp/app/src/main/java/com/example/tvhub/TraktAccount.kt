@@ -59,6 +59,8 @@ object TraktAccount {
     @Volatile private var lastRejected = 0L
 
     /** Trakt said no to the saved sign-in: renew it once, and if that fails too, ask to sign in again. */
+    // One renewal at a time: Trakt replaces the refresh token, so parallel renewals made the losers sign you out.
+    @Synchronized
     private fun rejected(ctx: Context): String? {
         val now = System.currentTimeMillis()
         if (now - lastRejected < 60_000) return prefs(ctx).getString("trakt_access", null).takeIf { signedIn }

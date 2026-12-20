@@ -229,7 +229,7 @@ fun TentpoleHero(m: Espn.Match, live: LiveViewModel, onWatch: (Channel) -> Unit)
                 item {
                     PillChip("👥 " + Ui.tr("Watch party"), false) { live.watchGame(m.title, feeds, start = false); Party.watchTogether(ctx) { onWatch(feeds[0]) } }
                 }
-                if (feeds.size > 1) items(feeds.take(10), key = { it.key }) { ch ->
+                if (feeds.size > 1) items(feeds.distinctBy { it.key }.take(10), key = { it.key }) { ch ->
                     val ok = SportsCenter.health[ch.url]?.ok == true
                     PillChip((if (ok) "✓ " else "") + FightNight.labelOf(ch.name).first.replace(Ui.tr("Live"), Ui.tr("Main broadcast")) + " · " + live.nameOf(ch), false) {
                         live.watchGame(m.title, feeds, start = false); onWatch(ch)

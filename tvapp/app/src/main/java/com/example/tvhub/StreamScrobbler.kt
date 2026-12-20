@@ -16,7 +16,7 @@ import org.json.JSONObject
  */
 object StreamScrobbler {
     const val KEY = "scrobble_apps"
-    private data class Session(val key: String, val media: JSONObject, val pkg: String)
+    private data class Session(val key: String, val media: JSONObject, val pkg: String, var progress: Double = 0.0)
     private var current: Session? = null
     private val cache = HashMap<String, JSONObject?>()
 
@@ -42,11 +42,13 @@ object StreamScrobbler {
         val cur = current
         val progress = c?.let { progressOf(it) } ?: 0.0
         if (cur != null && (match == null || match.first != cur.key)) {
-            TraktAccount.scrobble(ctx, cur.key, "stopped", if (match == null) 100.0 else progress, cur.media)
+            // The app closed or lost its info: stop at the last place we saw, not at 100% (which Trakt counts as watched).
+            TraktAccount.scrobble(ctx, cur.key, "stopped", if (match == null) cur.progress else progress, cur.media)
             current = null
         }
         if (match != null && c != null) {
             val s = current ?: Session(match.first, match.second, c.packageName).also { current = it }
+            s.progress = progress
             TraktAccount.scrobble(ctx, s.key, if (playing) "playing" else "paused", progress, s.media)
         }
     }
