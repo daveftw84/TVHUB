@@ -381,7 +381,10 @@ private fun NowPlaying(vm: MusicViewModel) {
             Text(s.artist, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.focusRing().clickable { vm.openArtist(s) })
             if (len > 0) {
-                Slider(value = pos.toFloat(), onValueChange = { MusicPlayer.player.seekTo(it.toLong()) }, valueRange = 0f..len.toFloat())
+                // Seeks once when you let go (or per remote press), not on every step of a drag.
+                var drag by remember { mutableStateOf<Float?>(null) }
+                Slider(value = drag ?: pos.toFloat(), onValueChange = { drag = it },
+                    onValueChangeFinished = { drag?.let { MusicPlayer.player.seekTo(it.toLong()) }; drag = null }, valueRange = 0f..len.toFloat())
                 Text("${YouTube.duration(pos / 1000)} / ${YouTube.duration(len / 1000)}", style = MaterialTheme.typography.labelSmall)
             } else if (MusicPlayer.loading) Text("Loading…")
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

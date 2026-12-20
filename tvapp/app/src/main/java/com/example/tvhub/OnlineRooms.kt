@@ -80,6 +80,8 @@ object OnlineRooms {
     var status by mutableStateOf<String?>(null)
         private set
     private var socket: WebSocket? = null
+    // Bumped on every open and close: callbacks from an earlier socket (closing late) leave the new room alone.
+    @Volatile private var gen = 0
     private var sender: Thread? = null
     private val guestPorts = HashMap<String, Int>()
 
@@ -102,8 +104,10 @@ object OnlineRooms {
         hostBase = base
         status = "Opening…"
         GameShare.online = true
+        val g = ++gen
         socket = Net.client(0).newWebSocket(Request.Builder().url(ws).build(), object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (g != gen) return
                 val m = runCatching { JSONObject(text) }.getOrNull() ?: return
                 when (m.optString("type")) {
                     "room" -> { hostedId = m.getString("id")
@@ -120,8 +124,9 @@ object OnlineRooms {
                     "touch" -> GameRoom.touch?.invoke(m.optDouble("x").toFloat(), m.optDouble("y").toFloat(), m.optBoolean("down"))
                 }
             }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { status = "Online room closed: ${t.message}"; hostedId = null; GameShare.online = false }
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { status = "Online room closed. $reason"; hostedId = null; GameShare.online = false }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { if (g != gen) return; status = "Online room closed: ${t.message}"; hostedId = null; GameShare.online = false }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { if (g != gen) return; status = "Online room closed. $reason"; hostedId = null; GameShare.online = false }
         })
         // The picture, about 10 times a second.
         sender = Thread {
@@ -139,7 +144,7 @@ object OnlineRooms {
 
     fun close() {
         sender?.interrupt(); sender = null
-        socket?.close(1000, "Closed"); socket = null
+        gen++; socket?.close(1000, "Closed"); socket = null
         hostedId = null; hostedUrl = null; guestPorts.clear(); guests = emptyMap(); GameShare.online = false
     }
 

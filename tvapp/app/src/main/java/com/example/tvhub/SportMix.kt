@@ -76,8 +76,16 @@ object SportMix {
             .take(40)
             .mapNotNull { (l, m) -> SportsCenter.rankFeeds(knownChannels(live, m)).takeIf { it.isNotEmpty() }?.let { Game(m, l.name, it) } }
     }
+    // Asked for on every guide redraw: kept until the games list changes or a minute passes.
+    private val guideMemo = java.util.concurrent.ConcurrentHashMap<String, Triple<Any?, Long, List<Programme>>>()
     fun guide(ch: Channel): List<Programme> {
         val k = kindOf(ch) ?: return emptyList()
+        val games = EventEpg.games
+        val minute = System.currentTimeMillis() / 60_000L
+        guideMemo[k.id]?.let { (src, m, out) -> if (src === games && m == minute) return out }
+        return guideOf(k).also { guideMemo[k.id] = Triple(games, minute, it) }
+    }
+    private fun guideOf(k: Kind): List<Programme> {
         val now = System.currentTimeMillis()
         val g = EventEpg.games.filter { (l, m) -> (k.prefixes.isEmpty() || k.prefixes.any { l.path.startsWith(it) }) && !m.ended }
         val live = g.filter { it.second.live }

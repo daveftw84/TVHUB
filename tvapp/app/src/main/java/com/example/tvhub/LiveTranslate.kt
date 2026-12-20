@@ -64,14 +64,16 @@ object LiveTranslate {
         val k = "$to|$clean"
         synchronized(cache) { cache[k] }?.let { return it }
         if (ClaudeTranslate.forLines) ClaudeTranslate.line(clean, to)?.let { synchronized(cache) { cache[k] = it }; return it }
-        val out = (if (!mlkitBroken) runCatching { mlkit(clean, to) }.onFailure { mlkitBroken = true }.getOrNull() else null)
+        val out = (if (!mlkitBroken) runCatching { mlkit(clean, to) }.onFailure { if (it !is java.util.concurrent.TimeoutException) mlkitBroken = true }.getOrNull() else null)
             ?: runCatching { libre(clean, to) }.getOrNull() ?: return text
         synchronized(cache) { cache[k] = out }
         return out
     }
 
+    // One identifier for every line (a new client per subtitle line was never closed).
+    private val langId by lazy { LanguageIdentification.getClient() }
     private fun mlkit(text: String, to: String): String? {
-        val src = Tasks.await(LanguageIdentification.getClient().identifyLanguage(text), 3, TimeUnit.SECONDS)
+        val src = Tasks.await(langId.identifyLanguage(text), 3, TimeUnit.SECONDS)
         if (src == "und" || src == to) return text
         val from = TranslateLanguage.fromLanguageTag(src) ?: return null
         val dest = TranslateLanguage.fromLanguageTag(to) ?: return null

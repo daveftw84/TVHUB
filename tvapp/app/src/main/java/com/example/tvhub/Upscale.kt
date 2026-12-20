@@ -165,11 +165,13 @@ void main() {
         if (!on) return
         runCatching { p.setVideoEffects(effects(ctx)) }.onFailure { failed = true; return }
         p.addListener(object : Player.Listener {
+            var handled = false
             override fun onPlayerError(error: PlaybackException) {
+                if (handled) return   // turned off once already: later errors are the player's own to handle
                 var c: Throwable? = error
                 while (c != null) {
                     if (c is VideoFrameProcessingException || c.javaClass.name.contains("VideoFrameProcessor") || c.javaClass.name.contains("VideoSink")) {
-                        failed = true
+                        failed = true; handled = true
                         p.setVideoEffects(emptyList()); p.prepare(); p.play()
                         android.widget.Toast.makeText(ctx, Ui.tr("Video upscaling isn't supported on this device; turned off."), android.widget.Toast.LENGTH_LONG).show()
                         return

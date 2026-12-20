@@ -137,6 +137,8 @@ object NativeRooms {
     var status by mutableStateOf<String?>(null)
     var joined by mutableStateOf<String?>(null)                      // what to type in the game
     private var socket: WebSocket? = null
+    // Bumped on every open and close: callbacks from an earlier socket (closing late) leave the new room alone.
+    @Volatile private var gen = 0
 
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
     /** This device's Tailscale address (100.64.0.0/10), when a VPN like Tailscale is on. */
@@ -153,8 +155,10 @@ object NativeRooms {
             "&password=" + enc(password) + "&fid=" + Friends.myId + "&native=" + enc(mp.native ?: p.id) + "&gport=" + mp.gport + "&max=" + mp.max +
             (SetupServer.localIp()?.let { "&lan=$it" } ?: "") + (vpnIp()?.let { "&vpn=$it" } ?: "")
         status = "Opening a room…"; hosting = p.id
+        val g = ++gen
         socket = Net.client(0).newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (g != gen) return
                 val m = runCatching { JSONObject(text) }.getOrNull() ?: return
                 when (m.optString("type")) {
                     "room" -> status = "Room ${m.getString("id")} is open. Now start hosting in ${p.title} (port ${mp.gport})."
@@ -163,8 +167,9 @@ object NativeRooms {
                         android.os.Handler(android.os.Looper.getMainLooper()).post { Friends.metInGame(m.optString("name"), fid) } }
                 }
             }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { status = "Room closed: ${t.message}"; hosting = null }
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { status = "Room closed. $reason"; hosting = null }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { if (g != gen) return; status = "Room closed: ${t.message}"; hosting = null }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { if (g != gen) return; status = "Room closed. $reason"; hosting = null }
         })
     }
 
@@ -173,8 +178,10 @@ object NativeRooms {
         val base = OnlineRooms.server(ctx).ifEmpty { status = "Set your game server first."; return }
         val url = base.replaceFirst("http", "ws") + "/join?room=" + roomId + "&name=" + enc(CastHub.deviceName) + "&password=" + enc(password) + "&fid=" + Friends.myId
         status = "Joining…"
+        val g = ++gen
         socket = Net.client(0).newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (g != gen) return
                 val m = runCatching { JSONObject(text) }.getOrNull() ?: return
                 val n = m.optJSONObject("native") ?: return
                 val ip = if (n.optBoolean("sameNetwork") && n.optString("lan").isNotEmpty() && n.optString("lan") != "null") n.optString("lan")
@@ -184,12 +191,13 @@ object NativeRooms {
                 val hf = m.optString("hostFid").takeIf { it.isNotEmpty() && it != "null" }
                 android.os.Handler(android.os.Looper.getMainLooper()).post { Friends.metInGame(m.optString("host"), hf) }
             }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { status = "Couldn't join: ${t.message}" }
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { if (joined == null) status = reason.ifEmpty { "Couldn't join" } }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { if (g != gen) return; status = "Couldn't join: ${t.message}" }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { if (g != gen) return; if (joined == null) status = reason.ifEmpty { "Couldn't join" } }
         })
     }
 
-    fun close() { socket?.close(1000, "Closed"); socket = null; hosting = null; joined = null }
+    fun close() { gen++; socket?.close(1000, "Closed"); socket = null; hosting = null; joined = null }
 }
 
 private fun openLink(ctx: Context, url: String) = runCatching {

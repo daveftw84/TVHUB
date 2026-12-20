@@ -24,7 +24,8 @@ object TvHomeRows {
     data class Card(val id: String, val title: String, val description: String?, val art: String?, val target: String,
                     val kind: Int, val wide: Boolean = false, val positionMs: Long = 0, val durationMs: Long = 0)
 
-    private fun supported(ctx: Context) =
+    // Home-screen rows came with Android 8 (the older launcher's single row isn't used).
+    private fun supported(ctx: Context) = android.os.Build.VERSION.SDK_INT >= 26 &&
         ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) && !AppLauncher.isFireTv()
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

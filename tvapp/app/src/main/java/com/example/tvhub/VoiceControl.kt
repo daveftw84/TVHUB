@@ -66,12 +66,13 @@ object VoiceControl {
     enum class Where { LIVE, LIBRARY, YOUTUBE, SEARCH, HOME, GUIDE, NONE }
 
     /** A channel name for comparing: "US| ESPN HD" and "espn" both become "espn". */
+    // Built once: norm runs for every channel on each voice command.
+    private val prefixRx = Regex("^\\W*[a-z]{2,4}\\s*[:|]+\\s*")
+    private val fillerRx = Regex("\\b(channel|tv|hd|fhd|uhd|sd|4k|live)\\b")
+    private val symbolsRx = Regex("[^\\p{L}\\p{N}]+")
     private fun norm(s: String): String {
-        val n = s.lowercase()
-            .replace(Regex("^\\W*[a-z]{2,4}\\s*[:|]+\\s*"), "")
-            .replace(Regex("\\b(channel|tv|hd|fhd|uhd|sd|4k|live)\\b"), " ")
-            .replace(Regex("[^\\p{L}\\p{N}]+"), "")
-        return n.ifEmpty { s.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), "") }
+        val n = s.lowercase().replace(prefixRx, "").replace(fillerRx, " ").replace(symbolsRx, "")
+        return n.ifEmpty { s.lowercase().replace(symbolsRx, "") }
     }
 
     /** The best channel for [q] and how good the match is: 3 same name, 2 starts with it, 1 contains it. */

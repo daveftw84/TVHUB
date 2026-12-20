@@ -51,6 +51,8 @@ object SportsDb {
     }
 
     private val cache = ConcurrentHashMap<String, Pair<Long, String>>()
+    /** Lookups TheSportsDB said no to (404 and the like): not asked again for 10 minutes (each try used one of the 90 a minute). */
+    private val refused = ConcurrentHashMap<String, Long>()
     private val calls = ArrayDeque<Long>()
     @Volatile private var pausedUntil = 0L
 
@@ -66,6 +68,7 @@ object SportsDb {
     private fun call(path: String, ttlMs: Long): JSONObject? {
         val k = key.ifEmpty { return null }
         cache[path]?.let { (at, body) -> if (System.currentTimeMillis() - at < ttlMs) return runCatching { JSONObject(body) }.getOrNull() }
+        refused[path]?.let { if (System.currentTimeMillis() - it < 10 * 60_000L) return null else refused.remove(path) }
         if (!slot()) return cache[path]?.second?.let { runCatching { JSONObject(it) }.getOrNull() }
         return try {
             val c = URL(BASE + path).openConnection() as HttpURLConnection
@@ -77,12 +80,14 @@ object SportsDb {
             if (code == 429) { pausedUntil = System.currentTimeMillis() + 60_000; lastError = "Too many requests: paused for a minute"; return null }
             val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
+                if (code in 400..499 && code != 401 && code != 403) { if (refused.size > 2000) refused.clear(); refused[path] = System.currentTimeMillis() }
                 lastError = runCatching { JSONObject(body).optString("Message") }.getOrNull()?.ifEmpty { null } ?: "HTTP $code"
                 return null
             }
             lastError = null
             okCalls++
             lastOkAt = System.currentTimeMillis()
+            if (cache.size > 1500) cache.entries.removeIf { System.currentTimeMillis() - it.value.first > 6 * 3_600_000L }   // kept from growing all day
             cache[path] = System.currentTimeMillis() to body
             JSONObject(body)
         } catch (e: Exception) {

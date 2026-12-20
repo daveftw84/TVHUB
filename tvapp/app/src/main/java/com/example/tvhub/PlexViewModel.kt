@@ -381,6 +381,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         synchronized(serverMatches) { serverMatches.clear() }
         synchronized(genreArtCache) { genreArtCache.clear() }
         aiScores.clear(); playbackWhen.clear(); aiWhy = emptyMap()
+        endlessStates.clear(); endlessRows = emptyMap()   // their "on your Plex" picks were the old server's
     }
 
     fun chooseServer(id: String) {
@@ -1410,11 +1411,14 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 if (st.specs == null) st.specs = io { endlessSpecsFor(section) }.getOrNull().orEmpty()
+                if (endlessStates[section] !== st) return@launch
                 val specs = st.specs!!
                 var added = 0
                 while (added < 4 && st.next < specs.size) {
                     val (label, load) = specs[st.next++]
                     val list = io { load() }.getOrNull().orEmpty()
+                    // The rows were reset meanwhile (Hide watched, another server): this load is stale, its rows would repeat.
+                    if (endlessStates[section] !== st) return@launch
                     if (list.isEmpty()) continue
                     // Your Plex first; titles not on it follow (Watch on… / Request / add to Trakt).
                     val wantShow = section == "show"
@@ -1470,7 +1474,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         if (items != null) customRowItems = customRowItems - row + (new to items)
     }
     /** Which rotating row shows this visit. */
-    val rotatingPick: CustomRow? by lazy { customRows.filter { it.rotate }.let { r -> if (r.isEmpty()) null else r[DynamicRows.nextVisit("pinned") % r.size] } }
+    // One step of the rotation per visit, but always over today's pinned rows (a row pinned now shows without a restart).
+    private val pinnedVisit by lazy { DynamicRows.nextVisit("pinned") }
+    val rotatingPick: CustomRow? get() = customRows.filter { it.rotate }.let { r -> if (r.isEmpty()) null else r[pinnedVisit % r.size] }
 
     fun unpinRow(row: CustomRow) { customRows = customRows - row; saveCustomRows(); customRowItems = customRowItems - row }
     fun moveRow(row: CustomRow, delta: Int) {
@@ -1497,9 +1503,12 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     fun keepsWatched(row: CustomRow) = row.type == "trakt_tab" && row.id in setOf("WATCHLIST", "COLLECTION", "FAVORITES")
     var customRowItems by mutableStateOf<Map<CustomRow, List<HubTitle>>>(emptyMap())
         private set
+    private var customRowsJob: Job? = null
     fun loadCustomRowItems() {
         val ctx = getApplication<Application>()
-        viewModelScope.launch {
+        // A newer load replaces one still running (two at once wrote over each other's rows).
+        customRowsJob?.cancel()
+        customRowsJob = viewModelScope.launch {
             val key = traktKey()
             for (row in customRows) {
                 val entries = io {
@@ -3343,9 +3352,11 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleCollection() {
         val add = inCollection != true
-        traktAction(if (add) "Added to your Trakt collection." else "Removed from your Trakt collection.") { k, t, id ->
+        val was = inCollection; val wasKeys = collectionKeys
+        if (!traktAction(if (add) "Added to your Trakt collection." else "Removed from your Trakt collection.",
+                undo = { inCollection = was; collectionKeys = wasKeys }) { k, t, id ->
             TraktApi.setCollection(k, t, id, add)
-        }
+        }) return
         inCollection = add
         collectionKeys = collectionKeys?.let { keys -> detailTrakt?.id?.imdb?.let { if (add) keys + it else keys - it } ?: keys }
     }
@@ -3400,8 +3411,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun traktAction(done: String, block: (String, String, TraktId) -> Unit) {
-        val id = detailTrakt?.id ?: return
+    /** False when there's no Trakt title to act on. [undo] puts the button back if Trakt says no. */
+    private fun traktAction(done: String, undo: () -> Unit = {}, block: (String, String, TraktId) -> Unit): Boolean {
+        val id = detailTrakt?.id ?: return false
         val ctx = getApplication<Application>()
         viewModelScope.launch {
             val r = io {
@@ -3409,21 +3421,24 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 block(traktKey(), t, id)
             }
             notice = if (r.isSuccess) done else "Trakt: ${r.exceptionOrNull()?.message}"
+            if (r.isFailure) undo()
         }
+        return true
     }
 
     fun toggleWatchlist() {
         val add = onWatchlist != true
-        traktAction(if (add) "Added to your Trakt watchlist." else "Removed from your Trakt watchlist.") { k, t, id ->
+        val was = onWatchlist
+        if (!traktAction(if (add) "Added to your Trakt watchlist." else "Removed from your Trakt watchlist.", undo = { onWatchlist = was }) { k, t, id ->
             TraktApi.setWatchlist(k, t, id, add)
-        }
+        }) return
         onWatchlist = add
         watchlistKeys = null
     }
 
-    fun traktFavorite() = traktAction("Added to your Trakt favorites.") { k, t, id -> TraktApi.setFavorite(k, t, id, true) }
-    fun traktMarkWatched() = traktAction("Marked as watched on Trakt.") { k, t, id -> TraktApi.markWatched(k, t, id) }
-    fun traktRate(r: Int) = traktAction(if (r == 0) "Rating removed on Trakt." else "Rated $r/10 on Trakt.") { k, t, id -> TraktApi.rate(k, t, id, r) }
+    fun traktFavorite() { traktAction("Added to your Trakt favorites.") { k, t, id -> TraktApi.setFavorite(k, t, id, true) } }
+    fun traktMarkWatched() { traktAction("Marked as watched on Trakt.") { k, t, id -> TraktApi.markWatched(k, t, id) } }
+    fun traktRate(r: Int) { traktAction(if (r == 0) "Rating removed on Trakt." else "Rated $r/10 on Trakt.") { k, t, id -> TraktApi.rate(k, t, id, r) } }
 
     fun openDetail(item: PlexItem) {
         stack.add(PlexScreen.Detail(item))

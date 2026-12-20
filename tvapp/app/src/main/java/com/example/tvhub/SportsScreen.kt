@@ -209,10 +209,11 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
     var sheet by remember { mutableStateOf<Espn.Match?>(null) }
     val timeFmt = remember { SimpleDateFormat("hh:mm a", Locale.getDefault()) }
     val favCtx = LocalContext.current
-    val favs = remember { AppPrefs(favCtx).sportsFavorites.filter { it.isNotBlank() } }
     SportMix.pending?.let { k -> SportMixScreen(k, live) { SportMix.pending = null }; return }
     var table by remember { mutableStateOf<Espn.League?>(null) }
     var pickTeams by remember { mutableStateOf(false) }
+    // Read again when the team picker closes, so new favorites show straight away.
+    val favs = remember(pickTeams) { AppPrefs(favCtx).sportsFavorites.filter { it.isNotBlank() } }
     // AI shelves of today's notable games (saved 6 hours); games come only from ESPN's list.
     val shelves by produceState(emptyList<Storylines.Shelf>(), vm.overview.size) {
         if (Ai.any && vm.overview.isNotEmpty()) value = withContext(Dispatchers.IO) {
@@ -285,8 +286,10 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.surfaceVariant))
         val shown = (if (vm.liveMode) vm.liveNow else vm.leagues).filter { it.first.name !in vm.hidden }
-        val fightTop = remember(live.channels.size, System.currentTimeMillis() / 300_000L) {
-            runCatching { FightNight.cards(live).firstOrNull { it.live() || (!it.ended() && (it.start ?: Long.MAX_VALUE) - System.currentTimeMillis() < 3 * 3_600_000L) } }.getOrNull()
+        val fightTop by produceState<FightNight.Card?>(null, live.channels, live.guideUpdatedAt, System.currentTimeMillis() / 300_000L) {
+            value = withContext(Dispatchers.Default) {
+                runCatching { FightNight.cards(live).firstOrNull { it.live() || (!it.ended() && (it.start ?: Long.MAX_VALUE) - System.currentTimeMillis() < 3 * 3_600_000L) } }.getOrNull()
+            }
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // Live & Marquee: today's live games, your teams first, then close ones.

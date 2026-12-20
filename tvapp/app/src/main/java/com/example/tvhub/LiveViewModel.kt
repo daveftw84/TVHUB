@@ -283,6 +283,9 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 val now = System.currentTimeMillis()
                 var changed = false
                 for (c in list) if (!seen.has(c.key)) { seen.put(c.key, if (first) 0L else now); changed = true }
+                // Channels gone from the playlist are dropped (event channels rename all the time: the list only grew).
+                val here = list.mapTo(HashSet()) { it.key }
+                seen.keys().asSequence().toList().forEach { k -> if (k !in here) { seen.remove(k); changed = true } }
                 if (changed) p.edit().putString(key, seen.toString()).apply()
                 val week = now - 7 * 86_400_000L
                 list.filter { seen.optLong(it.key) > week }.distinctBy { it.key }.sortedByDescending { seen.optLong(it.key) }.take(30)

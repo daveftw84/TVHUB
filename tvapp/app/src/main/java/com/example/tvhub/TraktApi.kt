@@ -528,8 +528,9 @@ object TraktApi {
 
     /** POSTs [body]; waits and retries when Trakt says slow down (429, allowed about 1 write a second) or has a hiccup (5xx). */
     /** Like send, but returns Trakt's answer (what it added and what it couldn't find). */
-    private fun sendRead(clientId: String, token: String, path: String, body: JSONObject): JSONObject {
+    private fun sendRead(clientId: String, token0: String, path: String, body: JSONObject): JSONObject {
         var tries = 0
+        var token = token0; var renewed = false
         while (true) {
             val c = runCatching { call(clientId, path, "POST", body, token, readMs = 90_000) }.getOrNull()
             val code = runCatching { c?.responseCode }.getOrNull() ?: -1
@@ -538,12 +539,16 @@ object TraktApi {
                 val wait = c?.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(1, 60) ?: (2L shl tries)
                 Thread.sleep(wait * 1000); continue
             }
-            throw failed(c, code)
+            val e = failed(c, code)
+            // The saved sign-in was renewed: send it once more with the new one instead of failing the change.
+            if (e is Renewed && !renewed) { renewed = true; token = e.token; continue }
+            throw e
         }
     }
 
-    private fun send(clientId: String, token: String, path: String, body: JSONObject) {
+    private fun send(clientId: String, token0: String, path: String, body: JSONObject) {
         var tries = 0
+        var token = token0; var renewed = false
         while (true) {
             val c = call(clientId, path, "POST", body, token)
             val code = c.responseCode
@@ -552,7 +557,9 @@ object TraktApi {
                 val wait = c.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(1, 60) ?: (2L shl tries)
                 Thread.sleep(wait * 1000); continue
             }
-            throw failed(c, code)
+            val e = failed(c, code)
+            if (e is Renewed && !renewed) { renewed = true; token = e.token; continue }
+            throw e
         }
     }
 
@@ -878,7 +885,11 @@ object TraktApi {
 
     private fun delete(clientId: String, token: String, path: String) {
         val c = call(clientId, path, "DELETE", null, token)
-        if (c.responseCode !in 200..299) throw failed(c, c.responseCode)
+        if (c.responseCode in 200..299) return
+        val e = failed(c, c.responseCode)
+        if (e !is Renewed) throw e
+        val c2 = call(clientId, path, "DELETE", null, e.token)
+        if (c2.responseCode !in 200..299) throw failed(c2, c2.responseCode)
     }
 
     /** Only the lists you made (the ones you can add to). */

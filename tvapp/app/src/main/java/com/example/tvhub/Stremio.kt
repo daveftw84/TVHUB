@@ -103,8 +103,11 @@ object Stremio {
 
     /** The installed add-ons (blocking; manifests are cached until the list changes). */
     suspend fun addons(): List<Addon> = cache ?: coroutineScope {
-        urls().map { u -> async(Dispatchers.IO) { runCatching { manifest(u) }.getOrNull() } }.awaitAll().filterNotNull()
-    }.also { cache = it }
+        val want = urls()
+        val got = want.map { u -> async(Dispatchers.IO) { runCatching { manifest(u) }.getOrNull() } }.awaitAll()
+        // Kept only when every add-on answered: one that failed (network blip) is tried again next time, not gone all session.
+        got.filterNotNull().also { if (it.size == want.size) cache = it }
+    }
 
     private fun metaOf(o: JSONObject) = Meta(o.optString("id"), o.optString("type"), o.optString("name"),
         o.optString("poster").ifEmpty { null }, o.optString("background").ifEmpty { null },

@@ -396,11 +396,17 @@ object EventAi {
 /** Sports › Live Events & PPV: every active channel from your playlist's event categories, live ones first. */
 @Composable
 fun LiveEventsRow(live: LiveViewModel, onWatch: (Channel) -> Unit) {
-    val chans = remember(live.channels.size) {
-        live.channels.distinctBy { it.key }.filter { EventName.isEventChannel(it) && EventName.title(it.name) != null && !EventName.past(it.name) }.take(200)
+    // In the background, and again when the list or guide changes (keyed on the list, not its size: event channels rename).
+    val tick by produceState(0L) { while (true) { value = System.currentTimeMillis() / 300_000L; kotlinx.coroutines.delay(60_000) } }
+    val ordered by produceState(emptyList<Pair<Channel, Boolean?>>(), live.channels, live.guideUpdatedAt, tick) {
+        value = withContext(Dispatchers.Default) {
+            runCatching {
+                live.channels.distinctBy { it.key }.filter { EventName.isEventChannel(it) && EventName.title(it.name) != null && !EventName.past(it.name) }.take(200)
+                    .map { it to EventEpg.onNow(it) }.sortedBy { (_, on) -> if (on == true) 0 else if (on == null) 1 else 2 }.take(40)
+            }.getOrDefault(emptyList())
+        }
     }
-    if (chans.isEmpty()) return
-    val ordered = chans.map { it to EventEpg.onNow(it) }.sortedBy { (_, on) -> if (on == true) 0 else if (on == null) 1 else 2 }.take(40)
+    if (ordered.isEmpty()) return
     Column {
         Text(Ui.tr("Live Events & PPV"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
@@ -510,7 +516,10 @@ object Combat {
 fun CombatRow(live: LiveViewModel, onWatch: (Channel) -> Unit) {
     val now = System.currentTimeMillis()
     // One card per fight night or show: its prelims, main card, Spanish and backup channels are pills on the card.
-    val cards = remember(live.channels.size, now / 300_000L) { runCatching { FightNight.cards(live, now) }.getOrDefault(emptyList()).take(20) }
+    val tick by produceState(System.currentTimeMillis() / 300_000L) { while (true) { kotlinx.coroutines.delay(60_000); value = System.currentTimeMillis() / 300_000L } }
+    val cards by produceState(emptyList<FightNight.Card>(), live.channels, live.guideUpdatedAt, tick) {
+        value = withContext(Dispatchers.Default) { runCatching { FightNight.cards(live, System.currentTimeMillis()) }.getOrDefault(emptyList()).take(20) }
+    }
     if (cards.isEmpty()) return
     var pick by remember { mutableStateOf<FightNight.Card?>(null) }
     Column {

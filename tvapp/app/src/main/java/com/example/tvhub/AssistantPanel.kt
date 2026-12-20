@@ -19,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -27,10 +28,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
+/** Questions and the chat's buttons run here, not in the panel: closing it (or a button that closes it) doesn't cut them off. */
+private val assistantScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+
 /** The assistant: a chat panel over the app, with voice (the remote's or phone's mic) and quick ideas. */
 @Composable
 fun AssistantPanel() {
-    val scope = rememberCoroutineScope()
+    val scope = assistantScope
+    val first = remember { androidx.compose.ui.focus.FocusRequester() }
+    // On a TV the remote starts in the panel (it stayed on the screen behind it).
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { first.requestFocus() } }
     val tv = rememberIsTv()
     var text by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -87,7 +94,7 @@ fun AssistantPanel() {
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { listen() }, modifier = Modifier.focusRing(ButtonShape)) { Text("🎤") }
+                Button(onClick = { listen() }, modifier = Modifier.focusRequester(first).focusRing(ButtonShape)) { Text("🎤") }
                 Spacer(Modifier.width(8.dp))
                 OutlinedTextField(text, { text = it }, singleLine = true, placeholder = { Text("Ask or tell TV Hub…") },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { ask(text) }),

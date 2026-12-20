@@ -73,25 +73,26 @@ object CastSend {
         try {
             val wifi = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
             val lock = wifi?.createMulticastLock("tvhub-find")?.apply { acquire() }
-            DatagramSocket().use { s ->
-                s.soTimeout = 600
-                val msg = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n" +
-                    "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n"
-                repeat(2) { s.send(DatagramPacket(msg.toByteArray(), msg.length, InetAddress.getByName("239.255.255.250"), 1900)) }
-                val end = System.currentTimeMillis() + 2500
-                val buf = ByteArray(2048)
-                while (System.currentTimeMillis() < end) {
-                    try {
-                        val p = DatagramPacket(buf, buf.size)
-                        s.receive(p)
-                        val loc = Regex("(?im)^LOCATION:\\s*(\\S+)").find(String(p.data, 0, p.length))?.groupValues?.get(1) ?: continue
-                        val u = URL(loc)
-                        if (loc.contains("/dlna/desc.xml")) bases += "http://${u.host}:${u.port}"
-                    } catch (_: SocketTimeoutException) {
+            try {
+                DatagramSocket().use { s ->
+                    s.soTimeout = 600
+                    val msg = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n" +
+                        "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n"
+                    repeat(2) { s.send(DatagramPacket(msg.toByteArray(), msg.length, InetAddress.getByName("239.255.255.250"), 1900)) }
+                    val end = System.currentTimeMillis() + 2500
+                    val buf = ByteArray(2048)
+                    while (System.currentTimeMillis() < end) {
+                        try {
+                            val p = DatagramPacket(buf, buf.size)
+                            s.receive(p)
+                            val loc = Regex("(?im)^LOCATION:\\s*(\\S+)").find(String(p.data, 0, p.length))?.groupValues?.get(1) ?: continue
+                            val u = URL(loc)
+                            if (loc.contains("/dlna/desc.xml")) bases += "http://${u.host}:${u.port}"
+                        } catch (_: SocketTimeoutException) {
+                        }
                     }
                 }
-            }
-            lock?.release()
+            } finally { runCatching { lock?.release() } }   // even when the search fails (a held lock drains the battery)
         } catch (_: Exception) {
         }
         return bases.mapNotNull { probe(it) }.distinctBy { it.base } + findRokus(ctx)
@@ -103,20 +104,21 @@ object CastSend {
         try {
             val wifi = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
             val lock = wifi?.createMulticastLock("tvhub-roku")?.apply { acquire() }
-            DatagramSocket().use { s ->
-                s.soTimeout = 500
-                val msg = "M-SEARCH * HTTP/1.1\r\nHost: 239.255.255.250:1900\r\nMan: \"ssdp:discover\"\r\nST: roku:ecp\r\n\r\n"
-                repeat(2) { s.send(DatagramPacket(msg.toByteArray(), msg.length, InetAddress.getByName("239.255.255.250"), 1900)) }
-                val end = System.currentTimeMillis() + 2000
-                val buf = ByteArray(1024)
-                while (System.currentTimeMillis() < end) {
-                    try {
-                        val p = DatagramPacket(buf, buf.size); s.receive(p)
-                        Regex("(?im)^LOCATION:\\s*(\\S+)").find(String(p.data, 0, p.length))?.groupValues?.get(1)?.let { found += it.trimEnd('/') }
-                    } catch (_: SocketTimeoutException) {}
+            try {
+                DatagramSocket().use { s ->
+                    s.soTimeout = 500
+                    val msg = "M-SEARCH * HTTP/1.1\r\nHost: 239.255.255.250:1900\r\nMan: \"ssdp:discover\"\r\nST: roku:ecp\r\n\r\n"
+                    repeat(2) { s.send(DatagramPacket(msg.toByteArray(), msg.length, InetAddress.getByName("239.255.255.250"), 1900)) }
+                    val end = System.currentTimeMillis() + 2000
+                    val buf = ByteArray(1024)
+                    while (System.currentTimeMillis() < end) {
+                        try {
+                            val p = DatagramPacket(buf, buf.size); s.receive(p)
+                            Regex("(?im)^LOCATION:\\s*(\\S+)").find(String(p.data, 0, p.length))?.groupValues?.get(1)?.let { found += it.trimEnd('/') }
+                        } catch (_: SocketTimeoutException) {}
+                    }
                 }
-            }
-            lock?.release()
+            } finally { runCatching { lock?.release() } }   // even when the search fails (a held lock drains the battery)
         } catch (_: Exception) {}
         return found.map { base ->
             val info = runCatching { get("$base/query/device-info", 1500) }.getOrDefault("")

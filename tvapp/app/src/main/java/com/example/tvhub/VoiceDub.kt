@@ -53,20 +53,23 @@ fun BoxScope.VoiceDubber(player: Player) {
         val before = player.trackSelectionParameters
         player.trackSelectionParameters = before.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .setPreferredTextLanguage(lang).setSelectUndeterminedTextLanguage(true).build()
+        // Back to the volume it had (muted stays muted), and nothing changes after the dub is turned off.
+        val base = player.volume
+        var gone = false
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) { main.post { player.volume = 0.25f } }
-            override fun onDone(id: String?) { pending.decrementAndGet(); main.post { if (pending.get() <= 0) player.volume = 1f } }
-            @Deprecated("") override fun onError(id: String?) { pending.decrementAndGet(); main.post { if (pending.get() <= 0) player.volume = 1f } }
+            override fun onStart(id: String?) { main.post { if (!gone) player.volume = base * 0.25f } }
+            override fun onDone(id: String?) { pending.decrementAndGet(); main.post { if (!gone && pending.get() <= 0) player.volume = base } }
+            @Deprecated("") override fun onError(id: String?) { pending.decrementAndGet(); main.post { if (!gone && pending.get() <= 0) player.volume = base } }
         })
         val l = object : Player.Listener {
             override fun onCues(cueGroup: CueGroup) {
                 val text = cueGroup.cues.mapNotNull { it.text?.toString() }.joinToString(" ").replace(Regex("<[^>]+>|\\[[^]]*]|♪"), " ").trim()
                 if (text.isNotEmpty()) lines.trySend(text)
             }
-            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) { tts.stop(); pending.set(0); player.volume = 1f } }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) { tts.stop(); pending.set(0); player.volume = base } }
         }
         player.addListener(l)
-        onDispose { player.removeListener(l); tts.stop(); tts.shutdown(); player.volume = 1f; lines.close() }
+        onDispose { gone = true; player.removeListener(l); tts.stop(); tts.shutdown(); player.volume = base; lines.close() }
     }
     LaunchedEffect(ready) {
         if (!ready) return@LaunchedEffect

@@ -130,7 +130,10 @@ object MusicPlayer {
         playAll(ctx, listOf(song))
         scope.launch {
             val more = withContext(Dispatchers.IO) { runCatching { Music.radio(song) }.getOrDefault(emptyList()) }
-            queue += more.filter { s -> queue.none { it.url == s.url } }
+            // Only if this radio is still what's queued (not another album picked meanwhile).
+            if (queue.firstOrNull()?.url != song.url) return@launch
+            val have = queue.mapTo(HashSet()) { it.url }
+            queue += more.filter { have.add(it.url) }
         }
     }
 
@@ -195,6 +198,8 @@ object MusicPlayer {
     fun cycleRepeat() { repeat = Repeat.values()[(repeat.ordinal + 1) % Repeat.values().size] }
 
     fun stop() {
+        loadJob?.cancel()   // a song still loading would otherwise start after Stop
+        loading = false
         exo?.stop()
         queue.clear()
         index = -1
