@@ -201,6 +201,11 @@ class RingActivity : ComponentActivity() {
         val cam = i.getStringExtra("cam").orEmpty(); val name = i.getStringExtra("name") ?: "the door"; val kind = i.getStringExtra("kind").orEmpty()
         setContent { RingScreen(cam, name, kind) { finish() } }
     }
+    // Left with Home or another app: close the camera, so the sound comes back and what was playing resumes.
+    // (Not in its first seconds: opening over the lock screen can stop and restart it once.)
+    private var shownAt = 0L
+    override fun onResume() { super.onResume(); if (shownAt == 0L) shownAt = System.currentTimeMillis() }
+    override fun onStop() { super.onStop(); if (!isChangingConfigurations && !isFinishing && shownAt > 0 && System.currentTimeMillis() - shownAt > 3_000) finish() }
     override fun onDestroy() { super.onDestroy(); if (isFinishing) RingDoor.closed(this) }
 }
 
@@ -213,18 +218,22 @@ private fun RingScreen(cam: String, name: String, kind: String, onClose: () -> U
     var left by remember { mutableIntStateOf(Opt.int(RingDoor.AUTO_CLOSE, 90)) }
     var keep by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf(true) }
-    val player = remember {
-        ExoPlayer.Builder(ctx).setMediaSourceFactory(Net.mediaSources(ctx)).build().apply { volume = 0f; playWhenReady = true }
+    // One player per camera: a second ring from another camera gets a fresh one (the old one is released with its effect).
+    val player = remember(cam) {
+        ExoPlayer.Builder(ctx).setMediaSourceFactory(Net.mediaSources(ctx)).build().apply { volume = if (muted) 0f else 1f; playWhenReady = true }
     }
-    DisposableEffect(cam) {
-        fun load() { player.setMediaItem(MediaItem.fromUri(RingDoor.liveUrl(cam))); player.prepare() }
+    DisposableEffect(player) {
+        live = false
+        var gone = false
+        val retry = android.os.Handler(android.os.Looper.getMainLooper())
+        fun load() { if (gone) return; player.setMediaItem(MediaItem.fromUri(RingDoor.liveUrl(cam))); player.prepare() }
         // The first seconds of the stream are still being made on the PC: keep trying until it plays.
         val l = object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) { player.stop(); android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ load() }, 1500) }
+            override fun onPlayerError(error: PlaybackException) { player.stop(); retry.postDelayed({ load() }, 1500) }
             override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) live = true }
         }
         player.addListener(l); load()
-        onDispose { player.removeListener(l); player.release() }
+        onDispose { gone = true; retry.removeCallbacksAndMessages(null); player.removeListener(l); player.release() }
     }
     LaunchedEffect(live) { while (!live) { delay(4000); tick++ } }
     LaunchedEffect(keep) { while (!keep && left > 0) { delay(1000); left-- }; if (!keep && left <= 0) onClose() }

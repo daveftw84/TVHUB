@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -130,7 +131,8 @@ private fun AppContent() {
                 val start = Opt.str(Opt.START_TAB, "HOME").let { if (it == "LAST") Opt.str("last_tab", "HOME") else it }.let { if (it == "LIBRARY" && !Profiles.kids) "MOVIES" else it }
                 mutableStateOf(Tab.values().firstOrNull { it.name == start && it != Tab.SETTINGS && !hidden(it) } ?: Tab.HOME)
             }
-            LaunchedEffect(tab) { Opt.set("last_tab", tab.name) }
+            // Straight to storage: a tab change shouldn't wake every screen watching the options.
+            LaunchedEffect(tab) { Opt.prefs()?.edit()?.putString("last_tab", tab.name)?.apply() }
             // A review or behind-the-scenes clip picked on a title page plays in the YouTube player.
             LaunchedEffect(TubeClips.open) { TubeClips.open?.let { v -> tube.play(v); tab = Tab.YOUTUBE; TubeClips.open = null } }
             // Movies and TV Shows are the same Plex browser, each showing only its own kind.
@@ -534,11 +536,19 @@ private fun AppContent() {
                         // Every screen: the bar slides away while the remote is on the screen itself, and comes back when you go
                         // up to it (Up from the top, or Back).
                         val barGone = (bodyFocused || (TopBarAuto.hide && tab.plex)) && !menuFocused
-                        val barShift by androidx.compose.animation.core.animateFloatAsState(if (barGone) 1f else 0f,
+                        val barShiftState = androidx.compose.animation.core.animateFloatAsState(if (barGone) 1f else 0f,
                             androidx.compose.animation.core.tween(260), label = "bar")
+                        val barShift by barShiftState
+                        val padTop = !(tvFullVideo || underBar)
+                        // The slide is read while laying out, not while composing: the screens below don't redraw on every frame of it.
                         body(Modifier.fillMaxSize().onFocusChanged { bodyFocused = it.hasFocus }
-                            .padding(top = if (tvFullVideo || underBar) 0.dp else TopBarHeight * (1f - barShift),
-                            start = if (tvFullVideo) 0.dp else 24.dp))
+                            .layout { m, c ->
+                                val top = if (padTop) (TopBarHeight.toPx() * (1f - barShiftState.value)).toInt() else 0
+                                val pl = m.measure(c.copy(minHeight = (c.minHeight - top).coerceAtLeast(0),
+                                    maxHeight = if (c.hasBoundedHeight) (c.maxHeight - top).coerceAtLeast(0) else c.maxHeight))
+                                layout(pl.width, pl.height + top) { pl.place(0, top) }
+                            }
+                            .padding(start = if (tvFullVideo) 0.dp else 24.dp))
                         if (!tvFullVideo && !setupShown) {
                             val main = listOf(Tab.HOME, Tab.SHOWS, Tab.MOVIES, Tab.LIVE, Tab.GUIDE, Tab.SPORTS, Tab.YOUTUBE, Tab.GAMES, Tab.MUSIC)
                             // Movies and TV Shows replace the combined Library in the bar.

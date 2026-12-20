@@ -23,17 +23,53 @@ object ScheduledRecordings {
             TraktCollect.addRecording(ctx, name, season, episode)
             return "Recording $name now, until it ends."
         }
+        val exact = arm(ctx, url, name, startMs, at, end, season, episode)
+        saveJob(ctx, org.json.JSONObject().put("url", url).put("name", name).put("start", startMs).put("at", at).put("end", end)
+            .put("season", season).put("episode", episode))
+        val p = ctx.getSharedPreferences("tvhub", Context.MODE_PRIVATE)
+        val list = (p.getStringSet("rec_scheduled", emptySet()) ?: emptySet()) + "$startMs|$name"
+        p.edit().putStringSet("rec_scheduled", list.filter { it.substringBefore('|').toLongOrNull()?.let { s -> s > System.currentTimeMillis() - 86_400_000L } == true }.toSet()).apply()
+        val whenText = java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault()).format(java.util.Date(startMs))
+        return "Recording $name at $whenText" + if (!exact) " (Android may start it a few minutes late: allow TV Hub \"Alarms & reminders\" in the device settings for exact timing)." else "."
+    }
+
+    private fun arm(ctx: Context, url: String, name: String, startMs: Long, at: Long, end: Long, season: Int, episode: Int): Boolean {
         val i = Intent(ctx, RecordAlarm::class.java).putExtra("url", url).putExtra("name", name).putExtra("end", end)
             .putExtra("season", season).putExtra("episode", episode)
         val pi = PendingIntent.getBroadcast(ctx, (url + startMs).hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
         if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-        val p = ctx.getSharedPreferences("tvhub", Context.MODE_PRIVATE)
-        val list = (p.getStringSet("rec_scheduled", emptySet()) ?: emptySet()) + "$startMs|$name"
-        p.edit().putStringSet("rec_scheduled", list.filter { it.substringBefore('|').toLongOrNull()?.let { s -> s > System.currentTimeMillis() - 86_400_000L } == true }.toSet()).apply()
-        val whenText = java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault()).format(java.util.Date(startMs))
-        return "Recording $name at $whenText" + if (!exact) " (Android may start it a few minutes late: allow TV Hub \"Alarms & reminders\" in the device settings for exact timing)." else "."
+        return exact
+    }
+
+    /** Every pending recording in full, so they can be set again after a restart (Android forgets alarms then). */
+    private const val JOBS = "rec_jobs"
+    private fun jobs(ctx: Context): org.json.JSONArray =
+        runCatching { org.json.JSONArray(ctx.getSharedPreferences("tvhub", Context.MODE_PRIVATE).getString(JOBS, "[]")) }.getOrDefault(org.json.JSONArray())
+    @Synchronized private fun saveJob(ctx: Context, job: org.json.JSONObject) {
+        val now = System.currentTimeMillis()
+        val out = org.json.JSONArray()
+        val old = jobs(ctx)
+        for (k in 0 until old.length()) old.optJSONObject(k)?.let { o ->
+            if (o.optLong("end") > now && !(o.optString("url") == job.optString("url") && o.optLong("start") == job.optLong("start"))) out.put(o)
+        }
+        out.put(job)
+        ctx.getSharedPreferences("tvhub", Context.MODE_PRIVATE).edit().putString(JOBS, out.toString()).apply()
+    }
+
+    /** After the device starts: sets the alarms again, and starts any recording whose time came while it was off. */
+    fun rearm(ctx: Context) {
+        val now = System.currentTimeMillis()
+        val all = jobs(ctx)
+        for (k in 0 until all.length()) {
+            val o = all.optJSONObject(k) ?: continue
+            val url = o.optString("url"); val name = o.optString("name", "Recording"); val end = o.optLong("end")
+            if (url.isEmpty() || end <= now) continue
+            val at = o.optLong("at")
+            // Already due: through an alarm in a few seconds too (newer Android won't start the recorder straight from boot).
+            runCatching { arm(ctx, url, name, o.optLong("start"), maxOf(at, now + 15_000L), end, o.optInt("season"), o.optInt("episode")) }
+        }
     }
 
     fun upcoming(ctx: Context): List<String> = (ctx.getSharedPreferences("tvhub", Context.MODE_PRIVATE).getStringSet("rec_scheduled", emptySet()) ?: emptySet())
@@ -49,5 +85,13 @@ class RecordAlarm : BroadcastReceiver() {
         runCatching { Recorder.start(ctx, url, name, i.getLongExtra("end", System.currentTimeMillis() + 3_600_000L)) }
         // Into your Trakt collection, like downloads.
         runCatching { TraktCollect.addRecording(ctx, name, i.getIntExtra("season", 0), i.getIntExtra("episode", 0)) }
+    }
+}
+
+/** Android drops every alarm when the device restarts: this sets the scheduled recordings again. */
+class RecordBoot : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, i: Intent) {
+        if (i.action != Intent.ACTION_BOOT_COMPLETED && i.action != "android.intent.action.QUICKBOOT_POWERON") return
+        runCatching { ScheduledRecordings.rearm(ctx) }
     }
 }

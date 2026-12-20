@@ -340,8 +340,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private var selectedGroup by mutableStateOf("")
     var groupIndex: Int
         get() = groups.indexOf(selectedGroup).coerceAtLeast(0)
-        set(v) { selectedGroup = groups.getOrElse(v) { "" } }
-        private set
+        private set(v) { selectedGroup = groups.getOrElse(v) { "" } }
 
     /** Keep Live TV playing in a small window while you use other tabs. */
     var miniPlayer by mutableStateOf(prefs.miniPlayer)
@@ -609,6 +608,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         }
         list = withContext(Dispatchers.IO) { PlaylistMix.apply(list + PlaylistMix.loadExtra(pl)) }
         if (Playlists.active?.id != pl.id) return   // switched playlists meanwhile
+        // Unchanged list: nothing to redraw, re-save or re-sort (every screen keyed on the channel list would rebuild).
+        if (list.size == allChannels.size && list.indices.all { list[it] == allChannels[it] }) return
         allChannels = list
         migrateKeys(list)
         markNew(list)
