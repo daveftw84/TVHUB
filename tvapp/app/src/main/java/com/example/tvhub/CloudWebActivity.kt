@@ -92,8 +92,14 @@ class CloudWebActivity : Activity() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = false
             }
             webChromeClient = object : WebChromeClient() {
-                // Voice chat and the like ask for the microphone; the page decides.
-                override fun onPermissionRequest(request: PermissionRequest) { request.grant(request.resources) }
+                // Voice chat asks for the microphone: allowed for the cloud gaming sites and your own game server only,
+                // never for any other page a link or redirect lands on.
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    val host = request.origin?.host.orEmpty().lowercase()
+                    val lobby = runCatching { android.net.Uri.parse(OnlineRooms.server(this@CloudWebActivity)).host.orEmpty().lowercase() }.getOrDefault("")
+                    val ok = listOf("xbox.com", "geforcenow.com", "nvidia.com").any { host == it || host.endsWith(".$it") } || (lobby.isNotEmpty() && host == lobby)
+                    if (ok) request.grant(request.resources) else request.deny()
+                }
                 private var custom: View? = null
                 override fun onShowCustomView(view: View, callback: CustomViewCallback) {
                     custom = view; (window.decorView as ViewGroup).addView(view, FrameLayout.LayoutParams(-1, -1))

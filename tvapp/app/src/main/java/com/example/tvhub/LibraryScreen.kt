@@ -1336,7 +1336,7 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
                         val now = System.currentTimeMillis()
                         val fmt = java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault())
                         val id = "${ch.key}-${p.start}"
-                        var reminded by remember { mutableStateOf(Reminders.isSet(ctx2, id)) }
+                        var reminded by remember(id) { mutableStateOf(Reminders.isSet(ctx2, id)) }
                         Column(Modifier.width(220.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF1E1F24)).padding(10.dp)) {
                             Text(live.nameOf(ch), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(if (p.start <= now) "On now · until ${java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date(p.end))}" else fmt.format(java.util.Date(p.start)),

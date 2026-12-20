@@ -108,7 +108,7 @@ object GuideMeta {
             }
             val found = runCatching { find(title, year, hint) ?: title.substringBefore(':').trim().takeIf { ':' in title && it.length >= 3 }?.let { find(it, year, hint) } }
                 .getOrElse { return@withContext null }   // offline: try again next time, don't save a miss
-            val full = found?.let { runCatching { fanartFill(it) }.getOrDefault(it) }
+            val full = found?.let { f -> try { fanartFill(f) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { f } }
             MetaDb.put(key, full?.let { toJson(it).toString() } ?: "{}")
             full
         }

@@ -336,7 +336,11 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var favorites by mutableStateOf(prefs.favorites)
         private set
-    var groupIndex by mutableIntStateOf(0)
+    // The group is kept by name, so a refreshed list (groups added or gone) never lands you in a different one.
+    private var selectedGroup by mutableStateOf("")
+    var groupIndex: Int
+        get() = groups.indexOf(selectedGroup).coerceAtLeast(0)
+        set(v) { selectedGroup = groups.getOrElse(v) { "" } }
         private set
 
     /** Keep Live TV playing in a small window while you use other tabs. */

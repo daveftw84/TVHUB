@@ -16,7 +16,7 @@ object ScheduledRecordings {
         Opt.prefs()?.getStringSet("rec_scheduled", emptySet())?.contains("$startMs|$name") == true
 
     fun schedule(ctx: Context, url: String, name: String, startMs: Long, endMs: Long, season: Int = 0, episode: Int = 0): String {
-        val at = startMs - Opt.int(Opt.REC_START, 1) * 60_000L
+        val at = startMs - Opt.int(Opt.REC_START, 0) * 60_000L
         val end = endMs + Opt.int(Opt.REC_END, 2) * 60_000L
         if (at <= System.currentTimeMillis()) {
             Recorder.start(ctx, url, name, end)

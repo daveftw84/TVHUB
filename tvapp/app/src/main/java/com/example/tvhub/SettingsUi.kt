@@ -75,7 +75,7 @@ object Opt {
     /** All settings as JSON, without logins, passwords, keys or tokens. */
     fun exportJson(): String {
         val o = org.json.JSONObject()
-        val secret = Regex("token|secret|pass|playlists|_key|account|reminders|downloads|crash", RegexOption.IGNORE_CASE)
+        val secret = Regex("token|secret|pass|_pin$|playlists|_key|account|reminders|downloads|crash|device_id|pc_hub_id|sync_targets|rec_scheduled", RegexOption.IGNORE_CASE)
         p.all.forEach { (k, v) ->
             if (secret.containsMatchIn(k)) return@forEach
             val t = when (v) { is Boolean -> "b"; is Int -> "i"; is Long -> "l"; is Float -> "f"; is String -> "s"; is Set<*> -> "set"; else -> return@forEach }

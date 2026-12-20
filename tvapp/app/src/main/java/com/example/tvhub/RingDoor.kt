@@ -98,15 +98,16 @@ object RingDoor {
         val app = ctx.applicationContext
         job = scope.launch {
             var after = 0L
+            var primed = false   // separate from the cursor: with no rings yet the cursor is 0, and the first real ring was skipped
             while (isActive) {
                 val base = PcHub.base
-                if (!PcHub.paired || base == null || !Opt.bool(KEY, true)) { delay(30_000); after = 0; continue }
+                if (!PcHub.paired || base == null || !Opt.bool(KEY, true)) { delay(30_000); after = 0; primed = false; continue }
                 try {
                     val req = Request.Builder().url("$base/ring/events?after=$after&wait=25").header("X-TVHub-Token", PcHub.token).build()
                     val o = Net.client(40).newCall(req).execute().use { r -> if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}"); JSONObject(r.body!!.string()) }
                     hubStatus = o.optString("status")
                     val latest = o.optLong("latest", after)
-                    if (after == 0L) { after = latest; continue }   // only rings from now on
+                    if (!primed) { primed = true; after = latest; continue }   // only rings from now on
                     after = latest
                     val evs = o.optJSONArray("events")
                     val ev = evs?.optJSONObject(evs.length() - 1) ?: continue

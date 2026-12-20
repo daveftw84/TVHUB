@@ -279,6 +279,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 state = PlexState.Failed(msg.ifEmpty { "Could not reach Plex" })
                 return@launch
             }
+            forgetOtherServer(s)
             server = s
             allLibraries = io { PlexApi.libraries(s, clientId) }.getOrNull().orEmpty()
             applyLibraryPrefs()
@@ -366,6 +367,22 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     val chosenServerId: String? get() = prefs.getString("plex_server_id", null)
 
     /** Uses this server from now on (it's remembered), and reconnects. */
+    /** Title numbers (ratingKeys) repeat across servers and Plex users, so what was remembered for another server
+     *  (its Trakt IDs, matches, AI rows and their reasons) is dropped: it would mark or show the wrong titles. */
+    private fun forgetOtherServer(s: PlexServer) {
+        val key = serverKey(s)
+        val was = prefs.getString("plex_cache_server", null)
+        if (was == key) return
+        prefs.edit().putString("plex_cache_server", key).apply {
+            if (was != null) remove("ai_rows_v2").remove("ai_rows_v2_at").remove("ai_whys")
+        }.apply()
+        if (was == null) return
+        synchronized(traktIds) { traktIds.clear() }
+        synchronized(serverMatches) { serverMatches.clear() }
+        synchronized(genreArtCache) { genreArtCache.clear() }
+        aiScores.clear(); playbackWhen.clear(); aiWhy = emptyMap()
+    }
+
     fun chooseServer(id: String) {
         prefs.edit().putString("plex_server_id", id).apply()
         val token = prefs.getString("plex_token", null) ?: return
@@ -3357,9 +3374,13 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             val id = TraktId(item.title, imdb, full.tmdb, full.tvdb, isShow)
+            // Every write checks the page is still this title: opening another one quickly must not get this one's
+            // Trakt data (and then rate or add the wrong title).
             val rating = io { TraktApi.rating(key, kind, imdb) }.getOrNull()
+            if (overviewFor != rk) return@launch
             detailTrakt = DetailTrakt(id, rating, emptyList())
             val related = io { TraktApi.related(key, kind, imdb, 40) }.getOrNull().orEmpty()
+            if (overviewFor != rk) return@launch
             detailTrakt = DetailTrakt(id, rating, cards(related, max = 20).filter { it.item?.ratingKey != rk })
             if (TraktAccount.signedIn) {
                 val ctx = getApplication<Application>()
@@ -3367,11 +3388,13 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     val t = TraktAccount.token(ctx) ?: return@io null
                     TraktApi.watchlistKeys(key, t)
                 }.getOrNull()?.also { watchlistKeys = it }
+                if (overviewFor != rk) return@launch
                 onWatchlist = keys?.contains(imdb)
                 val coll = collectionKeys ?: io {
                     val t = TraktAccount.token(ctx) ?: return@io null
                     TraktApi.collectionKeys(key, t)
                 }.getOrNull()?.also { collectionKeys = it }
+                if (overviewFor != rk) return@launch
                 inCollection = coll?.contains(imdb)
             }
         }
@@ -3659,14 +3682,16 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
             if (current.playable) {
                 val rk = current.ratingKey ?: return@launch
                 val fresh = io { PlexApi.page(s, clientId, "/library/metadata/$rk", 0, 1).items.firstOrNull() }.getOrNull()
-                if (fresh != null && screen is PlexScreen.Detail) {
+                if (fresh != null && (screen as? PlexScreen.Detail)?.item?.ratingKey == rk) {   // still the same title
                     stack[stack.lastIndex] = PlexScreen.Detail(fresh)
                 }
             } else {
                 val parent = if (current.type == "season") current else selectedSeason
                 val parentKey = parent?.ratingKey
                 if (parentKey != null) {
-                    io { PlexApi.children(s, clientId, parentKey) }.getOrNull()?.let { episodes = it }
+                    io { PlexApi.children(s, clientId, parentKey) }.getOrNull()?.let {
+                        if ((screen as? PlexScreen.Detail)?.item === current) episodes = it
+                    }
                 }
             }
         }
@@ -4159,6 +4184,9 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         notice = null
         traktLoading = true
         traktPageJob = viewModelScope.launch {
+            // Lists found on the background thread are shown here, on the main thread, and only if this load is
+            // still the current one (switching tabs quickly could show the old tab's lists).
+            var foundLists: List<TraktApi.UserList>? = null
             val r = io {
                 val id = TraktAccount.clientId(ctx)
                 val token = TraktAccount.token(ctx)
@@ -4181,7 +4209,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                             if (list0.owner == "mdblist") MdbList.items(list0.id) else
                             TraktApi.listItems(id, token, list0.id).map { titleEntry(it) }
                         } else {
-                            traktLists = when {
+                            foundLists = when {
                                 query.isNotEmpty() && tab != TraktTab.LISTS -> TraktApi.searchLists(id, query)
                                 tab == TraktTab.LISTS -> TraktApi.myLists(id, signed())
                                 tab == TraktTab.TRENDING_LISTS -> TraktApi.trendingLists(id)
@@ -4194,10 +4222,11 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
                     TraktTab.MDBLIST -> {
                         if (MdbList.key.isEmpty()) throw IllegalStateException("Add your free MDBList API key in Settings > Services to see your MDBList lists.")
                         if (list0 != null) MdbList.items(list0.id)
-                        else { traktLists = MdbList.myLists() + MdbList.topLists(); emptyList() }
+                        else { foundLists = MdbList.myLists() + MdbList.topLists(); emptyList() }
                     }
                 }
             }
+            foundLists?.let { traktLists = it }
             val list = r.getOrNull()
             if (list == null) {
                 notice = r.exceptionOrNull()?.message?.let { if (it.startsWith("Sign in") || it.startsWith("Add your") || it.startsWith("Your Trakt") || it.startsWith("Trakt sign-in")) it else "Couldn't load from Trakt: $it" }

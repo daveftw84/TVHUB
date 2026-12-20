@@ -165,6 +165,13 @@ fun HomeScreen(
     // Refreshes the learned rows every few minutes.
     var minuteTick by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(5 * 60_000L); minuteTick++ } }
+    // Off the main thread: both walk every channel's guide (thousands on big playlists).
+    val homeOnNow by produceState(emptyList<Pair<Channel, Programme>>(), minuteTick, live.guideUpdatedAt, liveOn) {
+        value = if (!liveOn) emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { live.yourShowsOnNow() }.getOrDefault(emptyList()) }
+    }
+    val homeUsual by produceState(emptyList<Channel>(), minuteTick, live.guideUpdatedAt, liveOn) {
+        value = if (!liveOn) emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { live.usuallyNow() }.getOrDefault(emptyList()) }
+    }
     // Shows you follow (Trakt / Plex) so Live TV can spot them in the guide.
     LaunchedEffect(plex.hubContinue, plex.hubNewEpisodes, plex.hubUpcoming) {
         live.followTitles = (plex.hubContinue + plex.hubNewEpisodes + plex.hubUpcoming)
@@ -633,7 +640,7 @@ fun HomeScreen(
         val goLive = listOf("Go to Live TV" to { onGoTab("LIVE") })
         // Learned from what you watch: shows you like that are on now, and channels you usually watch at this hour.
         if (liveOn && show(HomeCategory.SHOWS_ON_NOW)) {
-            val onNow = minuteTick.let { live.yourShowsOnNow() }
+            val onNow = homeOnNow
             if (onNow.isNotEmpty()) item {
                 HubRow("Your Shows on Live TV", "on now and starting soon", onNow.size) {
                     items(onNow) { (ch, p) -> LiveShowCard(live, ch, p, onWatch = { onWatchChannel(ch) }, onReplay = { onCatchup(ch, p) }) }
@@ -641,7 +648,7 @@ fun HomeScreen(
             }
         }
         if (liveOn && show(HomeCategory.USUAL_NOW)) {
-            val usual = minuteTick.let { live.usuallyNow() }
+            val usual = homeUsual
             if (usual.isNotEmpty()) item {
                 HubRow("Usually Watched Around Now", "learned from your viewing", usual.size) {
                     items(usual, key = { "usual:" + it.key }) { ch -> ChannelCard(ch, live.nowNext(ch).first?.title, tv) { onWatchChannel(ch) } }
@@ -1001,7 +1008,7 @@ private fun UniversalSearch(
             return@LaunchedEffect
         }
         plexHits = plex.quickSearch(q)
-        liveHits = live.searchLive(q)
+        liveHits = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { live.searchLive(q) }   // the whole guide: off the main thread
         gameHits = games.searchAll(q)
         tubeHits = tube?.quickSearch(q).orEmpty()
     }

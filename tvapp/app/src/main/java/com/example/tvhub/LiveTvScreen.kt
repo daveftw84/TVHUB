@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import coil.compose.AsyncImage
@@ -241,7 +242,12 @@ private fun LiveSearchPanel(vm: LiveViewModel) {
     var q by remember { mutableStateOf("") }
     var recents by remember { mutableStateOf(prefs.recentSearches("live")) }
     val fmt = remember { java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault()) }
-    val (chans, progs) = remember(q, vm.channels, vm.epg) { vm.searchLive(q) }
+    // Searched off the main thread, a moment after you stop typing (it reads the whole guide).
+    val found by produceState(emptyList<Channel>() to emptyList<LiveViewModel.ProgrammeHit>(), q, vm.channels, vm.epg) {
+        kotlinx.coroutines.delay(250)
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { vm.searchLive(q) }.getOrDefault(emptyList<Channel>() to emptyList()) }
+    }
+    val (chans, progs) = found
     fun pick(ch: Channel) { prefs.addRecentSearch("live", q); recents = prefs.recentSearches("live"); vm.choose(ch) }
     LazyColumn {
         item {

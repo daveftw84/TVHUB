@@ -48,9 +48,11 @@ fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _
     LaunchedEffect(Unit) { PlexGuide.refresh(plexCtx) }
     if (vm.allChannels.isEmpty() && Playlists.all.isEmpty()) { NoChannels(vm); return }
     val channelCol = if (rememberIsWide()) 200.dp else 110.dp
-    val now = remember { System.currentTimeMillis() }
+    // "Now" moves on while the guide stays open (live marks, OK = watch vs replay); the grid's start stays put.
+    val opened = remember { System.currentTimeMillis() }
+    val now by androidx.compose.runtime.produceState(opened) { while (true) { kotlinx.coroutines.delay(60_000); value = System.currentTimeMillis() } }
     val slotMs = SLOT_MIN * 60_000L
-    val windowStart = remember { now - now % slotMs - PAST_SLOTS * slotMs }
+    val windowStart = remember { opened - opened % slotMs - PAST_SLOTS * slotMs }
     val windowEnd = windowStart + SLOTS * slotMs
     val scroll = rememberScrollState()          // shared so the header and every row scroll together
     val density = androidx.compose.ui.platform.LocalDensity.current
