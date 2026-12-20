@@ -75,11 +75,15 @@ object TraktAccount {
         return null
     }
 
-    private fun asset(ctx: Context, name: String): String = try {
-        ctx.assets.open(name).bufferedReader().use { it.readText() }
-            .lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }.orEmpty()
-    } catch (_: Exception) {
-        ""
+    // Read once: the guide asks for the client ID while drawing each programme's artwork.
+    private val assetMemo = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private fun asset(ctx: Context, name: String): String = assetMemo.getOrPut(name) {
+        try {
+            ctx.assets.open(name).bufferedReader().use { it.readText() }
+                .lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }.orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
     }
 
     fun clientId(ctx: Context): String =

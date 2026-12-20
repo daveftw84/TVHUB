@@ -465,6 +465,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // Playlist manager: other playlists you combined, duplicates merged into backup links, categories, your edits.
                 if ((Opt.set(PlaylistMix.MERGE) - pl.id).isNotEmpty()) log("Adding your other playlists…")
+                rawChannels = pl.id to allChannels
                 allChannels = withContext(Dispatchers.IO) { PlaylistMix.apply(allChannels + PlaylistMix.loadExtra(pl)) }
                 if (PlaylistMix.backups.isNotEmpty()) log("Merged duplicates: ${PlaylistMix.backups.size} channels have backup links")
                 migrateKeys(allChannels)
@@ -583,9 +584,12 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     /** Puts the provider's current channel names ("xc:<id>" -> name) on the channels, if any changed. */
     private suspend fun applyNames(names: Map<String, String>) {
         if (names.isEmpty()) return
-        var changed = false
-        val updated = allChannels.map { c -> val n = c.uid?.let { names[it] }; if (n != null && n.isNotEmpty() && n != c.name) { changed = true; c.copy(name = n) } else c }
-        if (!changed) return
+        val before = allChannels
+        val updated = withContext(Dispatchers.Default) {
+            var changed = false
+            before.map { c -> val n = c.uid?.let { names[it] }; if (n != null && n.isNotEmpty() && n != c.name) { changed = true; c.copy(name = n) } else c }.takeIf { changed }
+        } ?: return
+        if (allChannels !== before) return   // the list was replaced meanwhile (a refresh has the new names anyway)
         allChannels = updated
         current?.let { c -> updated.firstOrNull { it.key == c.key }?.let { current = it } }
         EventEpg.forget()
@@ -609,8 +613,10 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             val own = list.map { it.url }.toHashSet()
             list = list + withContext(Dispatchers.IO) { runCatching { FreeChannels.forMode() }.getOrDefault(emptyList()) }.filter { it.url !in own }
         }
+        val raw = list
         list = withContext(Dispatchers.IO) { PlaylistMix.apply(list + PlaylistMix.loadExtra(pl)) }
         if (Playlists.active?.id != pl.id) return   // switched playlists meanwhile
+        rawChannels = pl.id to raw
         // Unchanged list: nothing to redraw, re-save or re-sort (every screen keyed on the channel list would rebuild).
         if (list.size == allChannels.size && list.indices.all { list[it] == allChannels[it] }) return
         allChannels = list
@@ -650,7 +656,26 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** After playlist manager edits (rename, move, categories): reload so they apply. */
-    fun reapply() = reload()
+    /** The playlist as downloaded (before your category edits and merges), so an edit is applied without downloading it again. */
+    private var rawChannels: Pair<String, List<Channel>>? = null
+
+    /** Applies your category edits (moved channels, renamed or new categories, merge settings) again. */
+    fun reapply() {
+        val pl = Playlists.active
+        val raw = rawChannels
+        if (pl == null || raw == null || raw.first != pl.id) { reload(); return }
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { PlaylistMix.apply(raw.second + PlaylistMix.loadExtra(pl)) }
+            if (Playlists.active?.id != pl.id) return@launch
+            allChannels = list
+            migrateKeys(list)
+            current?.let { c -> list.firstOrNull { it.key == c.key || it.url == c.url }?.let { current = it } }
+            EventEpg.forget()
+            guideUpdatedAt = System.currentTimeMillis()
+            launch(Dispatchers.IO) { LiveCache.saveChannels(getApplication(), cacheKey(pl), list) }
+            withContext(Dispatchers.Default) { runCatching { LiveThemes.rebuild(this@LiveViewModel) } }
+        }
+    }
 
     /** Switches Live TV to another playlist. */
     fun usePlaylist(id: String) {
@@ -807,13 +832,16 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private fun freshenGroup(name: String) {
         val pl = Playlists.active ?: return
         if (pl.type != "xc") return
-        val cats = allChannels.filter { it.group == name }.map { it.origGroup ?: it.group }.toSet()
-        if (cats.isEmpty()) return
         val now = System.currentTimeMillis()
-        if ((groupAsked[name] ?: 0L) > now - 10 * 60_000L) return
+        if ((groupAsked[name] ?: 0L) > now - 10 * 60_000L) return   // before scanning the list: this runs on every group change
         groupAsked[name] = now
         val xc = XtreamApi.Account(pl.server.trim(), pl.user.trim(), pl.pass)
-        viewModelScope.launch { quietly { applyNames(withContext(Dispatchers.IO) { XtreamApi.namesIn(xc, cats) }) } }
+        val all = allChannels
+        viewModelScope.launch {
+            val cats = withContext(Dispatchers.Default) { all.filter { it.group == name }.mapTo(HashSet()) { it.origGroup ?: it.group } }
+            if (cats.isEmpty()) return@launch
+            quietly { applyNames(withContext(Dispatchers.IO) { XtreamApi.namesIn(xc, cats) }) }
+        }
     }
 
     // ------------------------------------------------------------ Sports
@@ -1325,7 +1353,15 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         Corners.channelChoices = (recentChannels + favoriteChannels + channels.take(400)).distinctBy { it.key }.take(400)
     }
 
-    override fun onCleared() { EventEpg.onGames = null; player.release() }
+    // Every hook this set on shared objects goes too: they held this (cleared) model and its whole channel list.
+    // (Only while this is the newest model: a new screen's model may already have set them.)
+    override fun onCleared() {
+        if (newest === this) {
+            EventEpg.onGames = null; FreeChannels.onChange = null; MyChannels.liveSource = { emptyList() }; KidsGuard.nowOn = null
+            newest = null
+        }
+        player.release()
+    }
 
     // ------------------------------------------------------------ Learning what you watch
 
@@ -1402,10 +1438,11 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         return n
     }
 
-    companion object { const val HOUR = 3_600_000L; const val GUIDE_MAX_AGE = 4 * HOUR; const val EXTRA_GUIDES = "extra_guides"; const val HOURLY = "playlist_hourly"; const val EVENT_SYNC = "event_title_sync" }
+    companion object { @Volatile private var newest: LiveViewModel? = null; const val HOUR = 3_600_000L; const val GUIDE_MAX_AGE = 4 * HOUR; const val EXTRA_GUIDES = "extra_guides"; const val HOURLY = "playlist_hourly"; const val EVENT_SYNC = "event_title_sync" }
 
     // Last, so every property above is ready before the first load (it uses several of them).
     init {
+        newest = this
         FreeChannels.onChange = { reload() }
         MyChannels.liveSource = { allChannels }
         KidsGuard.nowOn = { ch -> System.currentTimeMillis().let { now -> programmesFor(ch).firstOrNull { it.start <= now && it.end > now } } }

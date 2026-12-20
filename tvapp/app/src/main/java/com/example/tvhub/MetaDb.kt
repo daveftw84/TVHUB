@@ -30,7 +30,8 @@ object MetaDb {
     }.getOrNull()
 
     private fun write(k: String, v: String) {
-        if (v.length > 4_000_000) return
+        // Android reads a row through a 2 MB window: bigger rows were saved but could never be read back.
+        if (v.length > 1_900_000 || (v.length > 600_000 && v.toByteArray(Charsets.UTF_8).size > 1_900_000)) return
         runCatching { db?.insertWithOnConflict("kv", null, ContentValues().apply { put("k", k); put("v", v); put("at", System.currentTimeMillis()) }, SQLiteDatabase.CONFLICT_REPLACE) }
     }
 
