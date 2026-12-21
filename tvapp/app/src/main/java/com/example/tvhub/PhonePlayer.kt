@@ -129,7 +129,17 @@ private fun SmallControls(vm: LiveViewModel, onFull: () -> Unit, onMultiView: ()
     LaunchedEffect(shown, touch) { if (shown) { delay(4000); shown = false } }
     var playing by remember { mutableStateOf(vm.player.isPlaying) }
     var muted by remember { mutableStateOf(vm.player.volume == 0f) }
-    LaunchedEffect(Unit) { while (true) { playing = vm.player.isPlaying || vm.player.playWhenReady; delay(500) } }
+    // Listen instead of polling twice a second.
+    DisposableEffect(vm.player) {
+        val p = vm.player
+        val l = object : androidx.media3.common.Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = p.isPlaying || p.playWhenReady }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { playing = p.isPlaying || p.playWhenReady }
+        }
+        playing = p.isPlaying || p.playWhenReady
+        p.addListener(l)
+        onDispose { p.removeListener(l) }
+    }
     // Corner windows take their own taps, so the tap-to-show layer is only there without them.
     val tapLayer = if (Corners.slots.isEmpty()) Modifier.pointerInput(Unit) { detectTapGestures { shown = !shown; touch++ } } else Modifier
     Box(Modifier.fillMaxSize().then(tapLayer)) {

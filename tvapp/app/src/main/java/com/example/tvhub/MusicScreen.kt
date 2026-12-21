@@ -448,7 +448,7 @@ private fun NowPlaying(vm: MusicViewModel) {
 private fun OtherAppsPlaying() {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) {
-        while (true) { MusicApps.refresh(ctx); delay(3_000) }
+        while (true) { AppVisible.await(); MusicApps.refresh(ctx); delay(3_000) }
     }
     val list = MusicApps.nowPlaying
     if (list.isEmpty()) return

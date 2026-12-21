@@ -185,7 +185,11 @@ object RingDoor {
 }
 
 /** Whether a TV Hub screen is showing (set by MainActivity), so a ring can open the camera straight away. */
-object AppVisible { @Volatile var foreground = false }
+object AppVisible {
+    @Volatile var foreground = false
+    /** Waits while TV Hub is in the background: screen loops (scores, now playing) don't keep fetching behind other apps. */
+    suspend fun await() { while (!foreground) kotlinx.coroutines.delay(5_000) }
+}
 
 /** The camera on top of everything: live video (a snapshot until it starts), who's there, and Close. */
 class RingActivity : ComponentActivity() {

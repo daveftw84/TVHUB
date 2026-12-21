@@ -127,8 +127,9 @@ object AppLauncher {
 
     fun hidden(pkg: String) = pkg in Opt.set(HIDDEN)
     fun fav(pkg: String) = pkg in Opt.set(FAVS)
-    fun toggleHidden(pkg: String) = Opt.set(HIDDEN, Opt.set(HIDDEN).let { if (pkg in it) it - pkg else it + pkg })
-    fun toggleFav(pkg: String) = Opt.set(FAVS, Opt.set(FAVS).let { if (pkg in it) it - pkg else it + pkg })
+    // Each change bumps [changed]: the app lists reload on that, not on every option anywhere in the app.
+    fun toggleHidden(pkg: String) { Opt.set(HIDDEN, Opt.set(HIDDEN).let { if (pkg in it) it - pkg else it + pkg }); cache = null; changed++ }
+    fun toggleFav(pkg: String) { Opt.set(FAVS, Opt.set(FAVS).let { if (pkg in it) it - pkg else it + pkg }); cache = null; changed++ }
     fun setGame(pkg: String, game: Boolean) {
         Opt.set(GAMES_ADD, Opt.set(GAMES_ADD).let { if (game) it + pkg else it - pkg })
         Opt.set(GAMES_REMOVE, Opt.set(GAMES_REMOVE).let { if (game) it - pkg else it + pkg })

@@ -53,12 +53,15 @@ private fun HomeSports(live: LiveViewModel, tv: Boolean, onWatch: (Channel) -> U
     val leagues = followed()
     LaunchedEffect(leagues) {
         while (true) {
+            AppVisible.await()
             val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
             val wanted = Espn.SPORTS.flatMap { it.leagues }.filter { it.path in leagues }
             games = withContext(Dispatchers.IO) {
                 wanted.flatMap { l -> runCatching { Espn.scoreboard(l, day) }.getOrDefault(emptyList()) }
             }.sortedBy { it.start }
-            delay(60_000)
+            // Every minute while a game is on or about to start; every 10 minutes otherwise (nothing on the cards changes).
+            val t = System.currentTimeMillis()
+            delay(if (games.any { it.live || (it.state == "pre" && it.start - t < 15 * 60_000L) }) 60_000L else 10 * 60_000L)
         }
     }
     // Your teams: pinned first from 30 minutes before the start until the end (any league, checked every 5 minutes).
@@ -67,6 +70,7 @@ private fun HomeSports(live: LiveViewModel, tv: Boolean, onWatch: (Channel) -> U
         val favs = AppPrefs(ctx).sportsFavorites.filter { it.isNotBlank() }
         if (favs.isEmpty()) return@LaunchedEffect
         while (true) {
+            AppVisible.await()
             val t = System.currentTimeMillis()
             mine = withContext(Dispatchers.IO) { runCatching { Espn.todayCached() }.getOrDefault(emptyMap()) }.values.flatten().flatMap { it.second }
                 .filter { m -> SportsCenter.isFavorite(m, favs) && (m.live || (m.state == "pre" && m.start - t in -60_000L..30 * 60_000L)) }

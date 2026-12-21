@@ -2265,7 +2265,15 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
      * Fills the Home tab. Continue Watching is reloaded every time; the Trakt lists at most hourly
      * (or when [force] is set, or after signing in or out of Trakt).
      */
+    private var hubLoadedAt = 0L
+    private var hubLoadedFor = ""
+
     fun loadHub(force: Boolean = false) {
+        // Home re-entry and the double trigger at launch used to redo every Trakt/Plex call.
+        val who = "${server?.url}|${TraktAccount.signedIn}|${libraries.size}"
+        if (!force && who == hubLoadedFor && System.currentTimeMillis() - hubLoadedAt < 5 * 60_000L &&
+            (hubJob?.isActive == true || hubContinue.isNotEmpty() || hubSections.isNotEmpty())) return
+        hubLoadedFor = who; hubLoadedAt = System.currentTimeMillis()
         hubJob?.cancel()
         hubJob = viewModelScope.launch {
             hubLoading = true
@@ -3853,6 +3861,7 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
     fun back() {
         if (playing != null) {
             playing = null
+            hubLoadedAt = 0L   // Continue Watching changed: Home reloads it next time
             refreshHome()
             refreshDetail()
             // Refresh the Continue Watching row if we're on a library's Recommended tab.

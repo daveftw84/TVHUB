@@ -201,6 +201,7 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
         if (vm.leagues.isEmpty()) vm.load()
         // Live scores: refresh every 45 seconds while something is live.
         while (true) {
+            AppVisible.await()
             if (vm.overview.isEmpty() || vm.liveNow.isNotEmpty()) vm.loadOverview()
             kotlinx.coroutines.delay(45_000)
             if (vm.dayOffset == 0 && !vm.liveMode && vm.leagues.any { (_, m) -> m.any { it.live } }) vm.load(true)

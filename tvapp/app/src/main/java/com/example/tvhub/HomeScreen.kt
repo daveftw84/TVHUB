@@ -161,7 +161,7 @@ fun HomeScreen(
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val launcherOn = remember { AppLauncher.enabled(ctx) } || Opt.bool(AppLauncher.SHOW_ROW, false)
     var apps by remember { mutableStateOf<List<AppLauncher.App>>(emptyList()) }
-    LaunchedEffect(launcherOn, AppLauncher.changed, Opt.version) { if (launcherOn) apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppLauncher.apps(ctx) } }
+    LaunchedEffect(launcherOn, AppLauncher.changed, Opt.bool(AppLauncher.SHOW_ROW, false)) { if (launcherOn) apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppLauncher.apps(ctx) } }
     // Refreshes the learned rows every few minutes.
     var minuteTick by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(5 * 60_000L); minuteTick++ } }

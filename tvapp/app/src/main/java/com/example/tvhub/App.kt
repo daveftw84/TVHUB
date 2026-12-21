@@ -268,7 +268,7 @@ private fun AppContent() {
 
             // TV Hub's rows on the TV's own home screen (Continue Watching, Live TV, trending), refreshed when the data
             // changes. Kids profiles leave them as they were.
-            if (tv) LaunchedEffect(plex.hubContinue, plex.hubTrendingMovies, plex.hubTrendingShows, vm.favoriteChannels, vm.recentChannels, Opt.version) {
+            if (tv) LaunchedEffect(plex.hubContinue, plex.hubTrendingMovies, plex.hubTrendingShows, vm.favoriteChannels, vm.recentChannels, Opt.bool(TvHomeRows.ENABLED, true)) {
                 if (Profiles.kids) return@LaunchedEffect
                 kotlinx.coroutines.delay(4000)   // let the rows settle first
                 val cont = plex.hubContinue.map { TvHomeRows.titleCard(it) }
@@ -682,6 +682,7 @@ private fun AppContent() {
                 while (true) {
                     kotlinx.coroutines.delay(45_000)
                     if (Profiles.kids) continue
+                    if (!AppVisible.foreground && !vm.player.isPlaying) continue   // nothing to switch or check behind other apps
                     val favs = AppPrefs(ctx).sportsFavorites.filter { it.isNotBlank() }
                     runCatching { SportsCenter.autopilot(vm, favs) }
                     runCatching { SportsCenter.pregameCheck(vm, favs) }
