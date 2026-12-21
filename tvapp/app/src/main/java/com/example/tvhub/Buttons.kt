@@ -98,6 +98,8 @@ object Buttons {
     }
 
     fun done() { pending = null }
+    /** Asks the app to carry out an action (on-screen buttons use the same path as mapped remote keys). */
+    fun request(a: Action) { pending = a to System.nanoTime() }
 
     /** True while Settings is waiting for "press a button", so the press isn't used as an action. */
     var capturing = false

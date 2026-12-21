@@ -23,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.media3.common.C
+import androidx.media3.common.TrackSelectionOverride
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
@@ -71,23 +73,26 @@ fun TvFullLive(vm: LiveViewModel) {
         digits.toIntOrNull()?.let { n -> all.getOrNull(n - 1)?.let { vm.play(it) } }
         digits = ""
     }
-    LaunchedEffect(list) { if (!list) try { rootFocus.requestFocus() } catch (_: Exception) {} }
+    // OK shows the player controls (play/pause, channel list, guide, audio, subtitles…); they hide after 8 s untouched.
+    var controls by remember { mutableStateOf(false) }
+    var poke by remember { mutableStateOf(0) }
+    LaunchedEffect(controls, poke) { if (controls) { delay(8_000); controls = false } }
+    LaunchedEffect(list, controls) { if (!list && !controls) try { rootFocus.requestFocus() } catch (_: Exception) {} }
 
-    if (list && vm.current == null) BackHandler { vm.listMode = true; TvMenuRequest.ask++ }
-    else if (list) BackHandler { list = false }
-    else if (banner) BackHandler { banner = false }
-    // Nothing open: Back leaves the full-screen picture for the side menu (the channel keeps playing behind it),
-    // instead of the system closing the whole app.
-    else BackHandler { vm.listMode = true; TvMenuRequest.ask++ }
+    // Back: controls → closed; picture → the channel list (still playing) so you can pick another stream;
+    // channel list → the side menu. Opening Live TV again lands back on the list, not the same stream.
+    if (list) BackHandler { vm.listMode = true; TvMenuRequest.ask++ }
+    else if (controls) BackHandler { controls = false }
+    else BackHandler { list = true; banner = false }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
             .onFocusChanged { if (it.hasFocus && vm.listMode) vm.listMode = false }   // back in the picture: full screen again
             // With the list open the picture can't hold focus, so the remote always lands on a row you can see.
-            .focusProperties { canFocus = !list }
+            .focusProperties { canFocus = !list && !controls }
             .focusRequester(rootFocus).focusable()
             .onPreviewKeyEvent { e ->
-                if (list || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (list || controls || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val code = e.nativeKeyEvent.keyCode
                 // Holding ▲▼ used to start a new stream 20 times a second (a frozen box): one change per press.
                 if (e.nativeKeyEvent.repeatCount > 0 && code in setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
@@ -97,7 +102,10 @@ fun TvFullLive(vm: LiveViewModel) {
                     KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> { vm.previous(); true }
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MENU -> { list = true; banner = false; true }
                     KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_LAST_CHANNEL -> { vm.playLast(); true }
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_INFO -> { banner = !banner; true }
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { controls = true; banner = true; true }
+                    KeyEvent.KEYCODE_INFO -> { banner = !banner; true }
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                        vm.player.playWhenReady = !vm.player.playWhenReady; banner = true; true }
                     // Replays: ⏩ jumps 15 minutes (a game's halftime).
                     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { vm.skipAhead(15); banner = true; true }
                     in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> { digits = (digits + (code - KeyEvent.KEYCODE_0)).take(4); true }
@@ -119,8 +127,14 @@ fun TvFullLive(vm: LiveViewModel) {
             }
         }
 
-        AnimatedVisibility(banner && !list, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
-            vm.current?.let { InfoBanner(vm, it, vm.channelNumbers[it.key] ?: 0) }
+        AnimatedVisibility((banner || controls) && !list, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+            vm.current?.let { ch ->
+                InfoBanner(vm, ch, vm.channelNumbers[ch.key] ?: 0, controls = if (!controls) null else { {
+                    LiveControls(vm, ch, onPoke = { poke++ },
+                        onList = { controls = false; list = true; banner = false },
+                        onClose = { controls = false })
+                } })
+            }
         }
 
         AnimatedVisibility(list, enter = slideInHorizontally { -it } + fadeIn(), exit = slideOutHorizontally { -it } + fadeOut(),
@@ -131,7 +145,7 @@ fun TvFullLive(vm: LiveViewModel) {
 }
 
 @Composable
-private fun InfoBanner(vm: LiveViewModel, ch: Channel, number: Int) {
+private fun InfoBanner(vm: LiveViewModel, ch: Channel, number: Int, controls: (@Composable () -> Unit)? = null) {
     val (now, next) = vm.nowNext(ch)
     val t = System.currentTimeMillis()
     // What the stream really is: resolution, frame rate, sound.
@@ -200,7 +214,8 @@ private fun InfoBanner(vm: LiveViewModel, ch: Channel, number: Int) {
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                     FeedTags(ch.name)
                 }
-                if (vm.feedLabel == null) Text("▲▼ channels   ◀ channel list   ▶ last channel   0-9 type a number", color = Color(0xFF777777), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                if (controls != null) controls()
+                else if (vm.feedLabel == null) Text("OK controls   ▲▼ channels   ◀ or Back channel list   ▶ last channel   0-9 type a number", color = Color(0xFF777777), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }
@@ -269,4 +284,49 @@ private fun ChannelOverlay(vm: LiveViewModel, all: List<Channel>, onPick: (Chann
 /** Asks the TV side menu to take focus (Live TV's Back from full screen). */
 object TvMenuRequest {
     var ask by androidx.compose.runtime.mutableIntStateOf(0)
+}
+
+/** The player controls row on the full-screen picture (OK opens it). */
+@Composable
+private fun LiveControls(vm: LiveViewModel, ch: Channel, onPoke: () -> Unit, onList: () -> Unit, onClose: () -> Unit) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(50); try { first.requestFocus() } catch (_: Exception) {} }
+    var paused by remember { mutableStateOf(!vm.player.playWhenReady) }
+    var subsOff by remember { mutableStateOf(C.TRACK_TYPE_TEXT in vm.player.trackSelectionParameters.disabledTrackTypes) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val p = vm.player
+    @Composable
+    fun Btn(label: String, mod: Modifier = Modifier, onClick: () -> Unit) {
+        var f by remember { mutableStateOf(false) }
+        Text(Ui.tr(label), color = if (f) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            modifier = mod.clip(RoundedCornerShape(20.dp)).background(if (f) Color.White else Color(0x33FFFFFF))
+                .onFocusChanged { f = it.isFocused }.clickable { onPoke(); onClick() }
+                .padding(horizontal = 16.dp, vertical = 8.dp))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 12.dp).onPreviewKeyEvent { onPoke(); false }) {
+        Btn(if (paused) "▶ Play" else "⏸ Pause", Modifier.focusRequester(first)) {
+            p.playWhenReady = !p.playWhenReady; paused = !p.playWhenReady
+            if (!paused && p.isCurrentMediaItemLive) p.seekToDefaultPosition()   // back to live after a pause
+        }
+        Btn("☰ Channels") { onList() }
+        Btn("📅 Guide") { onClose(); Buttons.request(Buttons.Action.GUIDE) }
+        Btn(if (ch.key in vm.favorites) "★ Unfavorite" else "☆ Favorite") { vm.toggleFavorite(ch) }
+        Btn("🔊 Audio") {
+            val groups = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }
+            if (groups.size < 2) { note = Ui.tr("Only one audio track"); return@Btn }
+            val cur = groups.indexOfFirst { it.isSelected }
+            val next = groups[(cur + 1).mod(groups.size)]
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                .setOverrideForType(TrackSelectionOverride(next.mediaTrackGroup, 0)).build()
+            note = next.getTrackFormat(0).let { it.label ?: it.language ?: Ui.tr("Track {0}", "${groups.indexOf(next) + 1}") }
+        }
+        Btn(if (subsOff) "CC On" else "CC Off") {
+            val off = !subsOff
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, off).build()
+            subsOff = off
+        }
+        Btn("↩ Last channel") { vm.playLast() }
+        note?.let { Text(it, color = Color(0xFFBBBBBB), fontSize = 14.sp) }
+    }
 }

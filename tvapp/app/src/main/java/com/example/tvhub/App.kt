@@ -350,7 +350,7 @@ private fun AppContent() {
             val showMini = vm.miniPlayer && !onLiveTabs && vm.current != null && plex.playing == null && tube.playing == null && !Pip.active
             // Live audio keeps playing on the Guide tab (and in the mini player), but stops elsewhere.
             LaunchedEffect(tab, showMini, Pip.active, vm.listMode) {
-                val live = (onLiveTabs && !vm.listMode) || showMini || (Pip.active && plex.playing == null)
+                val live = (onLiveTabs && (!vm.listMode || tv)) || showMini || (Pip.active && plex.playing == null)
                 vm.playbackAllowed = live
                 vm.player.playWhenReady = live
                 if (!tab.plex) playFromHome = false
