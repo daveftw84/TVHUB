@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.62.** Every list and row in the app now drops repeated items before drawing, so a title, channel, team, app or game that a service lists twice can no longer crash the screen (the cause of the Sports to follow crash). Search keeps two different titles with the same name, a game app with two launcher icons shows once, and the Kids picker can no longer mix up a position with a Plex ID.
+
 **5.61.** Fixes a crash when opening Home › Sports to follow (College Football and College Football FCS were listed under the same name inside the app), and keeps a league's team list from crashing if it lists a team twice.
 
 **5.60.** Last batch of fixes from the full app review. Live TV: moving a channel or renaming, adding or deleting a category applies straight away instead of downloading your whole playlist again, refreshing a group's event names happens in the background, and Live TV no longer keeps its old copy (and every channel) alive after the app restarts its screen. Smaller: the guide no longer opens a file for every programme's artwork, and very large saved answers are no longer written to the on-device cache when they could never be read back.

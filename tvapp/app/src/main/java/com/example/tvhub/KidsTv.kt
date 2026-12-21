@@ -113,7 +113,7 @@ fun KidsGuideScreen(live: LiveViewModel, onWatch: (Channel) -> Unit, onClose: ()
                     }
                 }
                 if (chans.isEmpty()) item { Text(Ui.tr("No channels here right now. Try another button!"), color = Color.White, fontSize = 20.sp, modifier = Modifier.padding(20.dp)) }
-                items(chans, key = { it.key }) { ch -> KidsGuideCard(live, ch) { onWatch(ch) } }
+                items(chans.distinctBy { it.key }, key = { it.key }) { ch -> KidsGuideCard(live, ch) { onWatch(ch) } }
             }
         }
     }
@@ -186,7 +186,7 @@ fun KidsTubeHub(tube: YouTubeViewModel, onOpen: (TubeVideo) -> Unit, onClose: ()
                     Column {
                         Text(name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 24.dp, bottom = 8.dp))
                         LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            items(vids, key = { name + it.url }) { v -> TubeCard(v, 240.dp) { onOpen(v) } }
+                            items(vids.distinctBy { name + it.url }, key = { name + it.url }) { v -> TubeCard(v, 240.dp) { onOpen(v) } }
                         }
                     }
                 }
@@ -206,7 +206,7 @@ fun KidsBreakDialog(live: LiveViewModel, onClose: () -> Unit) {
             Text(Ui.tr("This channel is taking a break — pick another cartoon!"), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(safe, key = { it.key }) { ch ->
+                items(safe.distinctBy { it.key }, key = { it.key }) { ch ->
                     Column(Modifier.width(150.dp).focusRing(RoundedCornerShape(18.dp), 1.08f).clip(RoundedCornerShape(18.dp)).background(Color(0x33FFFFFF))
                         .clickable { live.play(ch); onClose() }.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(110.dp, 70.dp), contentAlignment = Alignment.Center) {

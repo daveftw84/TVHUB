@@ -755,7 +755,7 @@ private fun SearchPage(vm: PlexViewModel) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            items(vm.searchResults, key = { it.ratingKey ?: it.title }) { result ->
+            items(vm.searchResults.distinctBy { it.ratingKey ?: (it.type + "|" + it.title + "|" + it.year) }, key = { it.ratingKey ?: (it.type + "|" + it.title + "|" + it.year) }) { result ->   // same-name titles not on Plex both stay
                 MediaCard(vm, result, Modifier.fillMaxWidth()) {
                     prefs.addRecentSearch("plex", vm.searchQuery)
                     vm.openSearchResult(result)

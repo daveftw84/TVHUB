@@ -351,7 +351,7 @@ fun MarqueeRow(games: List<Espn.Match>, card: @Composable (Espn.Match) -> Unit) 
         Text("Live & Marquee", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(games, key = { it.id }) { m -> Box(Modifier.width(420.dp)) { card(m) } }
+            items(games.distinctBy { it.id }, key = { it.id }) { m -> Box(Modifier.width(420.dp)) { card(m) } }
         }
     }
 }

@@ -168,7 +168,7 @@ fun BrowserScreen() {
         if (url.isEmpty()) {
             Text("Bookmarks", modifier = Modifier.padding(16.dp))
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(marks, key = { it.url }) { m ->
+                items(marks.distinctBy { it.url }, key = { it.url }) { m ->
                     TextButton(onClick = { url = m.url; typed = m.url; web.loadUrl(m.url) }, modifier = Modifier.focusRing(ButtonShape)) {
                         Text("🔖 " + m.title)
                     }
@@ -177,7 +177,7 @@ fun BrowserScreen() {
             if (saved.isNotEmpty()) {
                 Text("Saved videos", modifier = Modifier.padding(16.dp))
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(saved, key = { it.url }) { m ->
+                    items(saved.distinctBy { it.url }, key = { it.url }) { m ->
                         TextButton(onClick = { VideoActivity.play(ctx, m.url, m.title, page = m.page, ua = web.settings.userAgentString) }, modifier = Modifier.focusRing(ButtonShape)) { Text("▶ " + m.title.take(40)) }
                     }
                 }

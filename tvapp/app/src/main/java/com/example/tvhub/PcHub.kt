@@ -198,7 +198,7 @@ fun PcFilesScreen(onClose: () -> Unit) {
         if (items == null) Text("Loading…")
         if (items?.isEmpty() == true && err == null) Text(if (here == null) "The PC shares no folders yet: TV Hub for Windows › PC folders › Share." else "Empty folder")
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(items.orEmpty(), key = { it.path }) { f ->
+            items(items.orEmpty().distinctBy { it.path }, key = { it.path }) { f ->
                 val icon = when { f.dir -> "📁"; f.kind == "video" -> "🎞"; f.kind == "audio" -> "🎵"; f.kind == "image" -> "🖼"; f.kind == "game" -> "🎮"; else -> "📄" }
                 TextButton(onClick = {
                     when {

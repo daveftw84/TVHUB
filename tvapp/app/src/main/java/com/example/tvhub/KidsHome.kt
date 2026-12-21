@@ -435,7 +435,7 @@ private fun KidPicker(plex: PlexViewModel, all: List<PlexItem>, tv: Boolean, onC
                 androidx.compose.foundation.lazy.grid.GridCells.Adaptive(if (tv) 150.dp else 105.dp), Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 90.dp)) {
-                items(pool.size, key = { pool[it].ratingKey ?: it.toString() }) { i ->
+                items(pool.size, key = { pool[it].ratingKey?.let { k -> "k:$k" } ?: "i:$it" }) { i ->   // a position "3" could equal a Plex ID "3"
                     val m = pool[i]; val k = m.ratingKey ?: return@items
                     val on = k in chosen
                     Box(Modifier.aspectRatio(2f / 3f).focusRing(RoundedCornerShape(18.dp), 1.08f).clip(RoundedCornerShape(18.dp))

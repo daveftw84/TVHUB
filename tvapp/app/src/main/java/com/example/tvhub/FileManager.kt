@@ -130,14 +130,14 @@ fun FileManagerScreen() {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (here == null) {
                 if (PcHub.paired) item { FileRow("🖥", "PC", "Folders and network shares from TV Hub for Windows", onClick = { pc = true }, action = null) }
-                items(roots, key = { it.dir.uri.toString() }) { r ->
+                items(roots.distinctBy { it.dir.uri.toString() }, key = { it.dir.uri.toString() }) { r ->
                     FileRow("💾", r.name, if (r.removable != null) "Added folder" else "TV Hub", onClick = { stack = listOf(r.dir) },
                         action = r.removable?.let { u -> "Remove" to { MyFiles.remove(ctx, u); runCatching { ctx.contentResolver.releasePersistableUriPermission(u, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }; reload++ } })
                 }
             } else {
                 if (items == null) item { Text("Loading…") }
                 else if (items!!.isEmpty()) item { Text("This folder is empty.") }
-                items(items.orEmpty(), key = { it.uri.toString() }) { f ->
+                items(items.orEmpty().distinctBy { it.uri.toString() }, key = { it.uri.toString() }) { f ->
                     FileRow(FileManager.icon(f), f.name ?: "", if (f.isDirectory) "" else FileManager.size(f.length()),
                         onClick = { if (f.isDirectory) stack = stack + f else if (FileManager.isMedia(f)) play(f) else picked = f },
                         action = "⋯" to { picked = f })

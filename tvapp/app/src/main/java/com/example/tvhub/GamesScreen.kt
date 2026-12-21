@@ -243,7 +243,7 @@ private fun ConsoleGrid(vm: GamesViewModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        itemsIndexed(consoles, key = { _, c -> c.id }) { _, c ->
+        itemsIndexed(consoles.distinctBy { it.id }, key = { _, c -> c.id }) { _, c ->
             val shape = RoundedCornerShape(10.dp)
             val count = vm.platformOf(c)?.romCount ?: 0
             Box(
@@ -334,7 +334,7 @@ private fun GameGridPage(vm: GamesViewModel, back: Boolean, onGame: (Game) -> Un
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            itemsIndexed(vm.results, key = { _, g -> g.key }) { index, g ->
+            itemsIndexed(vm.results.distinctBy { it.key }, key = { _, g -> g.key }) { index, g ->
                 // Fetch the next page when the last card appears.
                 if (index == vm.results.size - 1 && vm.results.size < vm.total) {
                     LaunchedEffect(vm.results.size) { vm.loadMore() }
@@ -385,7 +385,7 @@ private fun CollectionGrid(vm: GamesViewModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        itemsIndexed(cols, key = { _, c -> (if (c.smart) "s" else "c") + c.id }) { _, c ->
+        itemsIndexed(cols.distinctBy { (if (it.smart) "s" else "c") + it.id }, key = { _, c -> (if (c.smart) "s" else "c") + c.id }) { _, c ->
             val shape = RoundedCornerShape(10.dp)
             Box(
                 Modifier
@@ -616,7 +616,7 @@ private fun DownloadedTab(vm: GamesViewModel, onGame: (Game) -> Unit) {
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp)) {
-        items(vm.downloads, key = { it.sourceKey }) { d ->
+        items(vm.downloads.distinctBy { it.sourceKey }, key = { it.sourceKey }) { d ->
             ListRow(
                 title = d.title,
                 subtitle = vm.consoleById(d.console)?.name ?: "",
@@ -748,7 +748,7 @@ private fun SettingsTab(vm: GamesViewModel) {
                     }
                 }
             }
-            items(vm.catalog.saveProfiles, key = { "sp_" + it.launcher }) { sp ->
+            items(vm.catalog.saveProfiles.distinctBy { "sp_" + it.launcher }, key = { "sp_" + it.launcher }) { sp ->
                 val picked = vm.saveFolder(sp.launcher)
                 ListRow(
                     title = sp.name,
@@ -799,7 +799,7 @@ private fun SettingsTab(vm: GamesViewModel) {
         // --- launchers ---
         if (vm.consoles.isNotEmpty()) {
             item { Text("Emulators", style = MaterialTheme.typography.titleMedium) }
-            items(vm.consoles, key = { it.id }) { c ->
+            items(vm.consoles.distinctBy { it.id }, key = { it.id }) { c ->
                 val l = vm.launcherFor(c)
                 val core = vm.coreFor(c)
                 ListRow(
@@ -943,7 +943,7 @@ private fun SavesDialog(vm: GamesViewModel, g: Game, onClose: () -> Unit) {
                 list == null -> Text("Loading…")
                 list.isEmpty() -> Text("No saves on RomM for this game yet.")
                 else -> LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                    items(list, key = { it.id }) { e ->
+                    items(list.distinctBy { it.id }, key = { it.id }) { e ->
                         ListRow(
                             title = e.updatedAt.take(16).replace('T', ' ') + " UTC",
                             subtitle = listOf(e.slot.ifEmpty { "no slot" }, e.emulator, fmtSize(e.size) ?: "")
@@ -975,7 +975,7 @@ private fun AchievementsDialog(a: GamesViewModel.AchievementView, onClose: () ->
                 earned == null -> Text("Loading…")
                 list.isEmpty() -> Text("RomM has no RetroAchievements for this game.")
                 else -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    items(list, key = { it.raId.toString() + "_" + it.title }) { x ->
+                    items(list.distinctBy { it.raId.toString() + "_" + it.title }, key = { it.raId.toString() + "_" + it.title }) { x ->
                         val got = x.raId in earned
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 4.dp),

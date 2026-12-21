@@ -230,7 +230,7 @@ fun PortsScreen(vm: GamesViewModel, onClose: () -> Unit) {
                 item { FilterChip(selected = coopOnly, onClick = { coopOnly = !coopOnly }, label = { Text("👥 Multiplayer") }, modifier = Modifier.focusRing(ButtonShape)) }
             }
         }
-        items(shown, key = { it.id }) { p ->
+        items(shown.distinctBy { it.id }, key = { it.id }) { p ->
             val inst = remember(p.id, AppLauncher.changed) { Ports.installed(ctx, p) }
             val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
             OutlinedCard(onClick = { open = p }, shape = shape, modifier = Modifier.fillMaxWidth().focusRing(shape, 1.015f)) {

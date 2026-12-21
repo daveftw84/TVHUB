@@ -410,7 +410,7 @@ fun LiveEventsRow(live: LiveViewModel, onWatch: (Channel) -> Unit) {
     Column {
         Text(Ui.tr("Live Events & PPV"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
-            items(ordered, key = { it.first.key }) { (ch, on) ->
+            items(ordered.distinctBy { it.first.key }, key = { it.first.key }) { (ch, on) ->
                 val game = EventEpg.gameOn(ch)
                 val parts = EventName.split(ch.name)
                 Column(Modifier.width(220.dp).focusRing(RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
@@ -525,7 +525,7 @@ fun CombatRow(live: LiveViewModel, onWatch: (Channel) -> Unit) {
     Column {
         Text(Ui.tr("Combat Sports & Wrestling"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
-            items(cards, key = { it.key }) { c ->
+            items(cards.distinctBy { it.key }, key = { it.key }) { c ->
                 val art = Combat.cachedArt(c.title)
                 Box(Modifier.width(260.dp).aspectRatio(16f / 9f).focusRing(RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
                     .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF4A148C), Color(0xFFB71C1C))))

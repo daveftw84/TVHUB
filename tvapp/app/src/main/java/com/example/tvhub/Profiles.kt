@@ -228,7 +228,7 @@ fun ProfilePicker(onDone: () -> Unit) {
         Spacer(Modifier.height(32.dp))
         val list = Profiles.all.distinctBy { it.id }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            items(list, key = { it.id }) { p ->
+            items(list.distinctBy { it.id }, key = { it.id }) { p ->
                 val start = p.id == Profiles.activeId || (list.none { it.id == Profiles.activeId } && p == list.first())
                 Column(Modifier.then(if (start) Modifier.focusRequester(first) else Modifier).focusRing(RoundedCornerShape(16.dp), 1.1f)
                     .clip(RoundedCornerShape(16.dp)).clickable { pick(p) }.padding(12.dp),

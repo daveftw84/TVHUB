@@ -160,7 +160,7 @@ private fun ChooseLeagues(onClose: () -> Unit) {
         LazyColumn(Modifier.heightIn(max = 560.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
             Espn.SPORTS.forEach { s ->
                 item { Text("${s.emoji}  ${s.name}", fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 12.dp)) }
-                items(s.leagues, key = { s.name + it.path + "|" + it.name }) { l ->   // FBS and FCS share a path
+                items(s.leagues.distinctBy { s.name + it.path + "|" + it.name }, key = { s.name + it.path + "|" + it.name }) { l ->   // FBS and FCS share a path
                     Row(Modifier.fillMaxWidth().focusRing().clickable {
                         on = if (l.path in on) on - l.path else on + l.path
                         Opt.set(KEY, on); Opt.set(KEY + "_custom", true)

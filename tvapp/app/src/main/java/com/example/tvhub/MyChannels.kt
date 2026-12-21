@@ -295,7 +295,7 @@ fun MyChannelsScreen(plex: PlexViewModel, onClose: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAAAAA))
         }
         if (MyChannels.mine.isEmpty()) item { Text("No channels yet.", modifier = Modifier.padding(top = 12.dp)) }
-        items(MyChannels.mine, key = { it.id }) { d ->
+        items(MyChannels.mine.distinctBy { it.id }, key = { it.id }) { d ->
             var next by remember(d) { mutableStateOf<List<Pair<Long, MyChannels.Slot>>?>(null) }
             LaunchedEffect(d) { next = withContext(Dispatchers.IO) { MyChannels.upcoming(d, MyChannels.slots(ctx, plex, liveList, d), 4) } }
             val fmt = remember { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT) }

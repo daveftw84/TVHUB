@@ -83,7 +83,7 @@ fun AskBar(section: String?, onAsk: (String) -> Unit) {
                     Text(Ui.tr("Press OK and say what you want"), color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
                 }
             }
-            items(prompts, key = { "p:" + it.text }) { p ->
+            items(prompts.distinctBy { "p:" + it.text }, key = { "p:" + it.text }) { p ->
                 val shape = RoundedCornerShape(14.dp)
                 Column(Modifier.width(230.dp).height(72.dp).focusRing(shape).clip(shape).background(Color(0xFF1C2742))
                     .border(1.dp, Color(0x332F81F7), shape).clickable { onAsk(p.text) }.padding(horizontal = 14.dp, vertical = 8.dp),

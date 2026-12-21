@@ -477,7 +477,7 @@ fun HomeScreen(
         // My Channels: the user's own channels with what's on now.
         if (full && MyChannels.mine.isNotEmpty()) item {
             HubRow("My Channels") {
-                items(MyChannels.mine, key = { "mc:" + it.id }) { d ->
+                items(MyChannels.mine.distinctBy { "mc:" + it.id }, key = { "mc:" + it.id }) { d ->
                     var now by remember(d.id) { mutableStateOf<MyChannels.Slot?>(null) }
                     LaunchedEffect(d.id) { now = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         runCatching { MyChannels.slots(ctx, plex, MyChannels.liveSource(), d).let { l -> l.getOrNull(MyChannels.now(d, l).first) } }.getOrNull() } }
@@ -496,7 +496,7 @@ fun HomeScreen(
             var lives by remember { mutableStateOf<List<Twitch.Live>>(emptyList()) }
             LaunchedEffect(Unit) { lives = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Twitch.top(null, 20) }.getOrDefault(emptyList()) } }
             if (lives.isNotEmpty()) HubRow("Live on Twitch") {
-                items(lives, key = { "tw:" + it.login }) { l ->
+                items(lives.distinctBy { "tw:" + it.login }, key = { "tw:" + it.login }) { l ->
                     Column(Modifier.width(if (tv) 220.dp else 170.dp).focusRing(CardShape, 1.06f).clip(CardShape).clickable { Twitch.open(ctx, l.login) }) {
                         AsyncImage(model = l.thumb, contentDescription = l.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                         Text(l.name + " · " + l.game, maxLines = 1, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
@@ -507,7 +507,7 @@ fun HomeScreen(
         // Netflix, Hulu, Prime Video, Crunchyroll...: one press away (also on Movies and TV Shows).
         if (show(HomeCategory.STREAMING) && !Profiles.kids) item {
             HubRow("Streaming Apps") {
-                items(StreamingApps.forMode, key = { "sa:" + it.name }) { a ->
+                items(StreamingApps.forMode.distinctBy { "sa:" + it.name }, key = { "sa:" + it.name }) { a ->
                     val have = remember(a.name) { StreamingApps.installed(ctx, a) != null }
                     Box(Modifier.width(if (tv) 170.dp else 130.dp).aspectRatio(16f / 9f).focusRing(CardShape, 1.06f).clip(CardShape)
                         .background(Color(a.color)).clickable { StreamingApps.open(ctx, a)?.let { m -> android.widget.Toast.makeText(ctx, Ui.tr(m), android.widget.Toast.LENGTH_SHORT).show() } },
@@ -542,7 +542,7 @@ fun HomeScreen(
                         Text("Search, games, hide, uninstall", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                items(apps, key = { "app:" + it.pkg }) { a ->
+                items(apps.distinctBy { "app:" + it.pkg }, key = { "app:" + it.pkg }) { a ->
                     Column(Modifier.width(if (tv) 180.dp else 140.dp)) {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(CardShape, 1.06f).clip(CardShape).background(Color(0xFF2A2A30))
                             .clickable { AppLauncher.open(ctx, a.pkg) }, contentAlignment = Alignment.Center) {
@@ -651,7 +651,7 @@ fun HomeScreen(
             val usual = homeUsual
             if (usual.isNotEmpty()) item {
                 HubRow("Usually Watched Around Now", "learned from your viewing", usual.size) {
-                    items(usual, key = { "usual:" + it.key }) { ch -> ChannelCard(ch, live.nowNext(ch).first?.title, tv) { onWatchChannel(ch) } }
+                    items(usual.distinctBy { "usual:" + it.key }, key = { "usual:" + it.key }) { ch -> ChannelCard(ch, live.nowNext(ch).first?.title, tv) { onWatchChannel(ch) } }
                 }
             }
         }
@@ -663,7 +663,7 @@ fun HomeScreen(
         val liveRow = minuteTick.let { (if (full) channels else favs + channels).distinctBy { it.key }.filter { EventEpg.onNow(it) != false } }
         if (liveOn && show(HomeCategory.LAST_CHANNELS) && liveRow.isNotEmpty()) item {
             HubRow(if (full) "Last Watched Channels" else "On Live TV Now", count = liveRow.size) {
-                items(liveRow, key = { "ch:" + it.key }) { ch ->
+                items(liveRow.distinctBy { "ch:" + it.key }, key = { "ch:" + it.key }) { ch ->
                     val game = EventEpg.gameOn(ch)
                     if (game != null) GameNowCard(ch, game, tv) { onWatchChannel(ch) }
                     else ChannelCard(ch, live.nowNext(ch).first?.title, tv) { onWatchChannel(ch) }   // the channel logo
@@ -1780,7 +1780,7 @@ fun LiveShowRows(live: LiveViewModel, followed: List<String>, title: @Composable
         if (tonight.isNotEmpty()) Column {
             title(Ui.tr("On Live TV Tonight"), Ui.tr("your Trakt shows and watchlist"))
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(pad)) {
-                items(tonight, key = { "tn:" + it.first.key + it.second.start }) { (ch, p) ->
+                items(tonight.distinctBy { "tn:" + it.first.key + it.second.start }, key = { "tn:" + it.first.key + it.second.start }) { (ch, p) ->
                     LiveShowCard(live, ch, p, onWatch = { LiveNav.watch?.invoke(ch) }, onReplay = { LiveNav.catchup?.invoke(ch, p) })
                 }
             }
@@ -1789,7 +1789,7 @@ fun LiveShowRows(live: LiveViewModel, followed: List<String>, title: @Composable
         if (more.isNotEmpty()) Column {
             title(Ui.tr("Your Shows on Live TV"), Ui.tr("on now and starting soon"))
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(pad)) {
-                items(more, key = { "yo:" + it.first.key + it.second.start }) { (ch, p) ->
+                items(more.distinctBy { "yo:" + it.first.key + it.second.start }, key = { "yo:" + it.first.key + it.second.start }) { (ch, p) ->
                     LiveShowCard(live, ch, p, onWatch = { LiveNav.watch?.invoke(ch) }, onReplay = { LiveNav.catchup?.invoke(ch, p) })
                 }
             }
@@ -1807,13 +1807,13 @@ fun LiveChannelRows(live: LiveViewModel, title: @Composable (String, String) -> 
         if (recent.isNotEmpty()) Column {
             title(Ui.tr("Last Watched Channels"), "")
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(recent, key = { "lw:" + it.key }) { ch -> ChannelCard(ch, live.nowNext(ch).first?.title, tv) { LiveNav.watch?.invoke(ch) } }
+                items(recent.distinctBy { "lw:" + it.key }, key = { "lw:" + it.key }) { ch -> ChannelCard(ch, live.nowNext(ch).first?.title, tv) { LiveNav.watch?.invoke(ch) } }
             }
         }
         if (top.isNotEmpty()) Column {
             title(Ui.tr("Top 10 Watched Channels"), "")
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(top, key = { "tw:" + it.first.key }) { (ch, _) -> ChannelCard(ch, live.nowNext(ch).first?.title, tv) { LiveNav.watch?.invoke(ch) } }
+                items(top.distinctBy { "tw:" + it.first.key }, key = { "tw:" + it.first.key }) { (ch, _) -> ChannelCard(ch, live.nowNext(ch).first?.title, tv) { LiveNav.watch?.invoke(ch) } }
             }
         }
     }
@@ -1823,7 +1823,7 @@ fun LiveChannelRows(live: LiveViewModel, title: @Composable (String, String) -> 
 /** Netflix, Hulu, Prime Video, Crunchyroll...: one press away ("Get" when the app isn't installed). Items for a row. */
 fun androidx.compose.foundation.lazy.LazyListScope.streamingAppItems() {
     if (Profiles.kids) return
-    items(StreamingApps.forMode, key = { "sa:" + it.name }) { a -> StreamingAppTile(a) }
+    items(StreamingApps.forMode.distinctBy { "sa:" + it.name }, key = { "sa:" + it.name }) { a -> StreamingAppTile(a) }
 }
 
 @Composable

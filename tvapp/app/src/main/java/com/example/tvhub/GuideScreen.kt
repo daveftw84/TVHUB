@@ -89,7 +89,7 @@ fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _
 
         val catchupMode = Opt.str(Opt.CATCHUP, "auto")
         LazyColumn(Modifier.fillMaxSize()) {
-            items(vm.visibleChannels, key = { it.key }) { ch ->
+            items(vm.visibleChannels, key = { it.key }) { ch ->   // already without repeats (LiveViewModel)
                 GuideOnDemand(vm, ch)
                 val programmes = vm.programmesFor(ch)
                 Row(Modifier.height(ROW_HEIGHT), verticalAlignment = Alignment.CenterVertically) {

@@ -113,7 +113,7 @@ fun AllAppsScreen(gamesOnly: Boolean, onClose: () -> Unit) {
                 shown.isEmpty() -> Text(if (filter == "Games") "No games found. Mark any app as a game from All." else "Nothing here.")
                 else -> LazyVerticalGrid(GridCells.Adaptive(if (tv) 180.dp else 130.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
-                    items(shown, key = { it.pkg }) { e -> AppTile(e, if (tv) 180.dp else 130.dp) { menu = it } }
+                    items(shown.distinctBy { it.pkg }, key = { it.pkg }) { e -> AppTile(e, if (tv) 180.dp else 130.dp) { menu = it } }
                 }
             }
         }
@@ -128,7 +128,7 @@ fun DeviceGamesRow() {
     val tv = rememberIsTv()
     var games by remember { mutableStateOf<List<AppLauncher.Entry>>(emptyList()) }
     var menu by remember { mutableStateOf<AppLauncher.Entry?>(null) }
-    LaunchedEffect(AppLauncher.changed, Opt.version) { games = withContext(Dispatchers.IO) { AppLauncher.games(ctx) } }
+    LaunchedEffect(AppLauncher.changed, Opt.version) { games = withContext(Dispatchers.IO) { AppLauncher.games(ctx).distinctBy { it.pkg } } }   // an app with two launcher icons was listed twice
     Column {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("📱 Games on this device", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))

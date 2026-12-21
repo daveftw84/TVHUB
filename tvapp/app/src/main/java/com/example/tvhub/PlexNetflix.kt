@@ -708,7 +708,7 @@ private fun StudioBrandRow(brands: List<Brands.Brand>, onOpen: (Brands.Brand) ->
     val w = if (tv) 150.dp else 128.dp
     CardRows {
         LazyRow(contentPadding = PaddingValues(horizontal = if (tv) 40.dp else 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(brands, key = { (if (it.network) "n" else "c") + it.id }) { b -> BrandTile(b, w) { onOpen(b) } }
+            items(brands.distinctBy { (if (it.network) "n" else "c") + it.id }, key = { (if (it.network) "n" else "c") + it.id }) { b -> BrandTile(b, w) { onOpen(b) } }
         }
     }
 }

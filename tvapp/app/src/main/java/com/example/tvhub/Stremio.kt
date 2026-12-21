@@ -199,7 +199,7 @@ fun StremioScreen(plex: PlexViewModel, start: Stremio.Meta? = null, onClose: () 
         }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(addons.orEmpty(), key = { it.url }) { a ->
+                items(addons.orEmpty().distinctBy { it.url }, key = { it.url }) { a ->
                     Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFF1E1F24)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("🧩 " + a.name)
                         TextButton(onClick = { Stremio.remove(a.url); reload++ }, modifier = Modifier.focusRing(ButtonShape)) { Text("✕") }
@@ -216,7 +216,7 @@ fun StremioScreen(plex: PlexViewModel, start: Stremio.Meta? = null, onClose: () 
         if (addons == null) item { Text("Loading add-ons…") }
         val cats = addons.orEmpty().flatMap { a -> a.catalogs.map { a to it } }
         val shown = if (searchFor.isNotEmpty()) cats.filter { it.second.search } else cats.filter { !it.second.needsExtra }.take(12)
-        items(shown, key = { (a, c) -> a.url + c.type + c.id + searchFor }) { (a, c) ->
+        items(shown.distinctBy { (a, c) -> a.url + c.type + c.id + searchFor }, key = { (a, c) -> a.url + c.type + c.id + searchFor }) { (a, c) ->
             var metas by remember { mutableStateOf<List<Stremio.Meta>?>(null) }
             LaunchedEffect(Unit) { metas = withContext(Dispatchers.IO) { runCatching { Stremio.catalog(a, c, searchFor.ifEmpty { null }) }.getOrDefault(emptyList()) } }
             if (metas?.isEmpty() == true) return@items

@@ -201,7 +201,7 @@ fun XtreamVodScreen(onClose: () -> Unit) {
             else -> Row(Modifier.fillMaxSize()) {
                 // The provider's categories.
                 LazyColumn(Modifier.width(if (tv) 300.dp else 140.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(cats!!, key = { it.id }) { c ->
+                    items(cats!!.distinctBy { it.id }, key = { it.id }) { c ->
                         val on = c == cat
                         Text(c.name, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (on) Color.Black else Color.White,
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
@@ -288,7 +288,7 @@ private fun XtreamSeriesPage(s: XtreamVod.Series, onClose: () -> Unit) {
                         }
                     }
                 }
-                items(eps.filter { it.season == season }, key = { it.id }) { e ->
+                items((eps.filter { it.season == season }).distinctBy { it.id }, key = { it.id }) { e ->
                     Row(Modifier.fillMaxWidth().focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).background(Color(0xFF1A1B1F))
                         .clickable { XtreamVod.url("series", e.id, e.ext)?.let { u ->
                             fun tm(x: XtreamVod.Episode) = TraktMedia(true, XtreamVod.cleanName(s.name), s.year.toIntOrNull() ?: 0, s.tmdb, season = x.season, episode = x.number)

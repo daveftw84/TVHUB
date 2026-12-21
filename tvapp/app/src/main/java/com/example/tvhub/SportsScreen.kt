@@ -261,14 +261,14 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
             val liveTotal = vm.liveNow.sumOf { it.second.size }
             if (liveTotal > 0) item { PillChip("🔴  Live now ($liveTotal)", vm.liveMode) { vm.pickLive() } }
             item { PillChip("🏟  " + Ui.tr("All sports"), vm.allMode && !vm.liveMode) { vm.pickAll() } }
-            items(vm.sportsOrder, key = { it.name }) { s ->
+            items(vm.sportsOrder.distinctBy { it.name }, key = { it.name }) { s ->
                 val n = vm.liveCount(s); val g = vm.gameCount(s)
                 PillChip("${s.emoji}  ${s.name}" + (if (n > 0) "  ● $n" else if (g > 0 && vm.overview.isNotEmpty()) "  $g" else ""), !vm.liveMode && !vm.allMode && vm.sport == s) { vm.pickSport(s) }
             }
         }
         // Sport mixes: up to 4 games at once.
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(SportMix.kinds, key = { it.id }) { k -> PillChip(k.label, false) { SportMix.pending = k } }
+            items(SportMix.kinds.distinctBy { it.id }, key = { it.id }) { k -> PillChip(k.label, false) { SportMix.pending = k } }
         }
         // Days
         val dayFmt = remember { SimpleDateFormat("EEE, d", Locale.getDefault()) }
@@ -336,7 +336,7 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                     Column {
                         Text("✨ " + sh.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
-                            items(sh.games, key = { sh.title + it.id }) { m ->
+                            items(sh.games.distinctBy { sh.title + it.id }, key = { sh.title + it.id }) { m ->
                                 var f by remember { mutableStateOf(false) }
                                 Box(Modifier.width(320.dp).onFocusChanged { f = it.hasFocus }.focusRing(RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { sheet = m }) { MatchHero(m, null, f) }
                             }
@@ -359,7 +359,7 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                 Column {
                     Text(Ui.tr("From your Plex"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
-                        items(plexRow, key = { it.ratingKey ?: it.title }) { i ->
+                        items(plexRow.distinctBy { it.ratingKey ?: it.title }, key = { it.ratingKey ?: it.title }) { i ->
                             Column(Modifier.width(110.dp).focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).clickable { onOpenPlex(i) }) {
                                 AsyncImage(model = plex.poster(i), contentDescription = i.title, contentScale = ContentScale.Crop,
                                     modifier = Modifier.width(110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Color(0x22000000)))
@@ -377,14 +377,14 @@ fun SportsScreen(vm: SportsViewModel, live: LiveViewModel, onWatch: (Channel) ->
                 Column {
                     Text(Ui.tr("Sports on your Plex"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
-                        items(sportLibs, key = { "lib:" + it.id }) { lib ->
+                        items(sportLibs.distinctBy { "lib:" + it.id }, key = { "lib:" + it.id }) { lib ->
                             Box(Modifier.width(150.dp).height(84.dp).focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
                                 .background(Color(0xFF1E2A3A)).clickable { onOpenPlexLibrary(lib) }.padding(10.dp)) {
                                 Text(lib.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.TopStart))
                                 Text(Ui.tr("Browse all ›"), color = Color(0xFFB0BEC5), style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.BottomStart))
                             }
                         }
-                        items(recent, key = { "rec:" + (it.ratingKey ?: it.title) }) { i ->
+                        items(recent.distinctBy { "rec:" + (it.ratingKey ?: it.title) }, key = { "rec:" + (it.ratingKey ?: it.title) }) { i ->
                             Column(Modifier.width(150.dp).focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).clickable { onOpenPlex(i) }) {
                                 AsyncImage(model = plex.landscape(i) ?: plex.poster(i), contentDescription = i.displayTitle, contentScale = ContentScale.Crop,
                                     modifier = Modifier.width(150.dp).height(84.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x22000000)))
@@ -685,7 +685,7 @@ private fun YourTeamsRow(teams: List<SportsDb.Followed>, onPick: (String) -> Uni
     Column {
         SdbRowTitle("★ " + Ui.tr("Your teams") + "  ·  " + Ui.tr("from TheSportsDB"))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
-            items(teams, key = { "ft:" + it.team.id }) { f ->
+            items(teams.distinctBy { "ft:" + it.team.id }, key = { "ft:" + it.team.id }) { f ->
                 Column(Modifier.width(240.dp).focusRing(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant).clickable { onPick(f.next?.title ?: f.team.name) }.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -712,7 +712,7 @@ private fun WorldLiveRow(games: List<SportsDb.Live>, onPick: (String) -> Unit) {
     Column {
         SdbRowTitle("🌍 " + Ui.tr("Live around the world") + "  ·  " + Ui.tr("from TheSportsDB"))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
-            items(games, key = { "wl:" + it.eventId + it.home }) { g ->
+            items(games.distinctBy { "wl:" + it.eventId + it.home }, key = { "wl:" + it.eventId + it.home }) { g ->
                 Column(Modifier.width(220.dp).focusRing(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant).clickable { onPick(g.home + " " + g.away) }.padding(10.dp)) {
                     Text(listOf(g.sport, g.league).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.labelSmall,

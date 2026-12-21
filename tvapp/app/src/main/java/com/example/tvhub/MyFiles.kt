@@ -89,7 +89,7 @@ fun MyFilesScreen(onClose: () -> Unit) {
             videos!!.isEmpty() -> Text(if (folders.isEmpty()) "No folders yet." else "No videos found in these folders.", modifier = Modifier.padding(top = 12.dp))
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(videos.orEmpty(), key = { it.uri.toString() }) { v ->
+            items(videos.orEmpty().distinctBy { it.uri.toString() }, key = { it.uri.toString() }) { v ->
                 Row(Modifier.fillMaxWidth().focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).background(Color(0xFF1E1F24))
                     .clickable { if (ExternalPlayer.on) ExternalPlayer.toastIf(ctx, ExternalPlayer.play(ctx, v.uri, v.name)) else playing = v.uri }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("🎬", modifier = Modifier.width(34.dp))

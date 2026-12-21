@@ -122,14 +122,14 @@ fun AnimeScreen(plex: PlexViewModel, onClose: () -> Unit) {
                 Button(onClick = { searchFor = query.trim() }, modifier = Modifier.focusRing(ButtonShape)) { Text("Search") }
             }
         }
-        items(rows, key = { it.first + searchFor }) { (title, sort, season) ->
+        items(rows.distinctBy { it.first + searchFor }, key = { it.first + searchFor }) { (title, sort, season) ->
             var list by remember { mutableStateOf<List<AniList.Anime>?>(null) }
             LaunchedEffect(Unit) { list = withContext(Dispatchers.IO) { runCatching { AniList.list(sort, searchFor.ifEmpty { null }, season) }.getOrDefault(emptyList()) } }
             Column {
                 Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 4.dp))
                 if (list == null) Text("Loading…", color = Color(0xFF999999))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(list.orEmpty(), key = { it.id }) { a ->
+                    items(list.orEmpty().distinctBy { it.id }, key = { it.id }) { a ->
                         Column(Modifier.width(120.dp).focusRing(CardShape, 1.06f).clip(CardShape).clickable { open = a }) {
                             AsyncImage(model = a.cover, contentDescription = a.title, contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Color(0xFF222222)))

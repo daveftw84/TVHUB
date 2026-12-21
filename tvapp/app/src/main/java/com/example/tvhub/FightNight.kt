@@ -149,7 +149,7 @@ fun FightHero(card: FightNight.Card, onWatch: (Channel) -> Unit, onHighlights: (
                     modifier = Modifier.onFocusChanged { focused = it.hasFocus }.focusRing(RoundedCornerShape(50)).clip(RoundedCornerShape(50)).background(Color(0xFFD32F2F))
                         .clickable { card.feeds.firstOrNull()?.let { onWatch(it.ch) } }.padding(horizontal = 14.dp, vertical = 8.dp))
             }
-            if (card.feeds.size > 1 || card.ended(now)) items(card.feeds, key = { it.ch.key }) { f ->
+            if (card.feeds.size > 1 || card.ended(now)) items(card.feeds.distinctBy { it.ch.key }, key = { it.ch.key }) { f ->
                 PillChip(f.label, false) { onWatch(f.ch) }
             }
             val main = card.mainEvent
