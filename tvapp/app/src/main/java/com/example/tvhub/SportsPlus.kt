@@ -101,7 +101,7 @@ fun TeamPickerSheet(live: LiveViewModel?, onClose: () -> Unit) {
                 else -> LazyVerticalGrid(GridCells.Adaptive(if (tv) 132.dp else 104.dp), Modifier.weight(1f, fill = false),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(vertical = 6.dp)) {
-                    items(shown, key = { it.path + it.id }) { t ->
+                    items(shown.distinctBy { it.path + it.id }, key = { it.path + it.id }) { t ->
                         val on = FavTeams.isOn(t, followed)
                         val accent = hexColor(t.color) ?: MaterialTheme.colorScheme.primary
                         Column(Modifier.focusRing(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
