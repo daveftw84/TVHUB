@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,6 +61,7 @@ fun TvFullLive(vm: LiveViewModel) {
     // Nothing playing yet (TV opens on the list, not on the last stream): show the channel list.
     var list by remember { mutableStateOf(vm.current == null) }
     LaunchedEffect(vm.current == null) { if (vm.current == null) list = true }
+    var refocus by remember { mutableStateOf(0) }   // puts the remote back on the channel playing
     var digits by remember { mutableStateOf("") }
     val rootFocus = remember { FocusRequester() }
 
@@ -78,6 +80,10 @@ fun TvFullLive(vm: LiveViewModel) {
     var poke by remember { mutableStateOf(0) }
     LaunchedEffect(controls, poke) { if (controls) { delay(8_000); controls = false } }
     LaunchedEffect(list, controls) { if (!list && !controls) try { rootFocus.requestFocus() } catch (_: Exception) {} }
+    // Live TV picked from the menu: the channel list, also when a channel is still playing from before.
+    LaunchedEffect(TvMenuRequest.openList) {
+        if (TvMenuRequest.openList) { list = true; controls = false; banner = false; refocus++; TvMenuRequest.openList = false }
+    }
 
     // Back: controls → closed; picture → the channel list (still playing) so you can pick another stream;
     // channel list → the side menu. Opening Live TV again lands back on the list, not the same stream.
@@ -92,8 +98,19 @@ fun TvFullLive(vm: LiveViewModel) {
             .focusProperties { canFocus = !list && !controls }
             .focusRequester(rootFocus).focusable()
             .onPreviewKeyEvent { e ->
-                if (list || controls || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val code = e.nativeKeyEvent.keyCode
+                // The remote's own play/pause works with the list or the controls open too.
+                when (code) {
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                        if (e.nativeKeyEvent.repeatCount == 0) setLivePlaying(vm, when (code) {
+                            KeyEvent.KEYCODE_MEDIA_PLAY -> true; KeyEvent.KEYCODE_MEDIA_PAUSE -> false; else -> !vm.player.playWhenReady })
+                        if (!list) banner = true
+                        poke++
+                        return@onPreviewKeyEvent true
+                    }
+                }
+                if (list || controls) return@onPreviewKeyEvent false
                 // Holding ▲▼ used to start a new stream 20 times a second (a frozen box): one change per press.
                 if (e.nativeKeyEvent.repeatCount > 0 && code in setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
                         KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN)) return@onPreviewKeyEvent true
@@ -104,8 +121,6 @@ fun TvFullLive(vm: LiveViewModel) {
                     KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_LAST_CHANNEL -> { vm.playLast(); true }
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { controls = true; banner = true; true }
                     KeyEvent.KEYCODE_INFO -> { banner = !banner; true }
-                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY -> {
-                        vm.player.playWhenReady = !vm.player.playWhenReady; banner = true; true }
                     // Replays: ⏩ jumps 15 minutes (a game's halftime).
                     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { vm.skipAhead(15); banner = true; true }
                     in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> { digits = (digits + (code - KeyEvent.KEYCODE_0)).take(4); true }
@@ -139,7 +154,7 @@ fun TvFullLive(vm: LiveViewModel) {
 
         AnimatedVisibility(list, enter = slideInHorizontally { -it } + fadeIn(), exit = slideOutHorizontally { -it } + fadeOut(),
             modifier = Modifier.align(Alignment.CenterStart)) {
-            ChannelOverlay(vm, all, onPick = { vm.play(it); list = false })
+            ChannelOverlay(vm, all, refocus, onPick = { vm.play(it); list = false })
         }
     }
 }
@@ -223,15 +238,15 @@ private fun InfoBanner(vm: LiveViewModel, ch: Channel, number: Int, controls: (@
 
 /** The channel list over the picture: groups on the left, channels with what's on now. */
 @Composable
-private fun ChannelOverlay(vm: LiveViewModel, all: List<Channel>, onPick: (Channel) -> Unit) {
+private fun ChannelOverlay(vm: LiveViewModel, all: List<Channel>, refocus: Int, onPick: (Channel) -> Unit) {
     val listState = rememberLazyListState()
     val chans = vm.visibleChannels
     val start = chans.indexOfFirst { it.key == (vm.current ?: vm.recentChannels.firstOrNull())?.key }.coerceAtLeast(0)
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(vm.groupName) {
+    LaunchedEffect(vm.groupName, refocus) {
         listState.scrollToItem((start - 3).coerceAtLeast(0))
         // A slow box can take a few frames to lay the row out: keep trying so focus never stays behind the list.
-        repeat(12) { delay(50); if (runCatching { firstFocus.requestFocus() }.isSuccess) return@LaunchedEffect }
+        firstFocus.requestSoon()
     }
     Row(Modifier.fillMaxHeight().width(820.dp).background(Brush.horizontalGradient(listOf(Color(0xF20A0F1A), Color(0xE60A0F1A), Color.Transparent)))) {
         LazyColumn(Modifier.width(230.dp).fillMaxHeight().padding(vertical = 24.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
@@ -284,30 +299,55 @@ private fun ChannelOverlay(vm: LiveViewModel, all: List<Channel>, onPick: (Chann
 /** Asks the TV side menu to take focus (Live TV's Back from full screen). */
 object TvMenuRequest {
     var ask by androidx.compose.runtime.mutableIntStateOf(0)
+    /** Set when Live TV is picked from the menu: it opens on the channel list instead of the last stream. */
+    var openList by mutableStateOf(false)
+}
+
+/** Takes the remote's focus as soon as the target is on screen (a slow box can need a second to draw it). */
+suspend fun FocusRequester.requestSoon() {
+    repeat(40) { if (runCatching { requestFocus() }.isSuccess) return; delay(50) }
+}
+
+/** Pause, or play again; after a pause a live channel jumps back to live. */
+private fun setLivePlaying(vm: LiveViewModel, on: Boolean) {
+    val p = vm.player
+    if (p.playWhenReady == on) return
+    p.playWhenReady = on
+    if (on && vm.catchupOf == null && p.isCurrentMediaItemLive) p.seekToDefaultPosition()
 }
 
 /** The player controls row on the full-screen picture (OK opens it). */
 @Composable
 private fun LiveControls(vm: LiveViewModel, ch: Channel, onPoke: () -> Unit, onList: () -> Unit, onClose: () -> Unit) {
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(50); try { first.requestFocus() } catch (_: Exception) {} }
+    LaunchedEffect(Unit) { first.requestSoon() }
+    // Follows the player, so the label is right after the remote's pause key or a channel change too.
     var paused by remember { mutableStateOf(!vm.player.playWhenReady) }
+    DisposableEffect(vm.player) {
+        val l = object : androidx.media3.common.Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { paused = !playWhenReady }
+        }
+        vm.player.addListener(l)
+        onDispose { vm.player.removeListener(l) }
+    }
     var subsOff by remember { mutableStateOf(C.TRACK_TYPE_TEXT in vm.player.trackSelectionParameters.disabledTrackTypes) }
     var note by remember { mutableStateOf<String?>(null) }
     val p = vm.player
     @Composable
     fun Btn(label: String, mod: Modifier = Modifier, onClick: () -> Unit) {
         var f by remember { mutableStateOf(false) }
-        Text(Ui.tr(label), color = if (f) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+        Text(Ui.tr(label), color = if (f) Color.Black else Color.White, fontSize = 15.sp, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold,
             modifier = mod.clip(RoundedCornerShape(20.dp)).background(if (f) Color.White else Color(0x33FFFFFF))
                 .onFocusChanged { f = it.isFocused }.clickable { onPoke(); onClick() }
-                .padding(horizontal = 16.dp, vertical = 8.dp))
+                .padding(horizontal = 14.dp, vertical = 8.dp))
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(top = 12.dp).onPreviewKeyEvent { onPoke(); false }) {
+    note?.let { Text(it, color = Color(0xFFBBBBBB), fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
+    // Scrolls sideways when the buttons don't fit (longer words in Spanish).
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 12.dp).onPreviewKeyEvent { onPoke(); false }
+            .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
         Btn(if (paused) "▶ Play" else "⏸ Pause", Modifier.focusRequester(first)) {
-            p.playWhenReady = !p.playWhenReady; paused = !p.playWhenReady
-            if (!paused && p.isCurrentMediaItemLive) p.seekToDefaultPosition()   // back to live after a pause
+            setLivePlaying(vm, !p.playWhenReady)
         }
         Btn("☰ Channels") { onList() }
         Btn("📅 Guide") { onClose(); Buttons.request(Buttons.Action.GUIDE) }
@@ -327,6 +367,5 @@ private fun LiveControls(vm: LiveViewModel, ch: Channel, onPoke: () -> Unit, onL
             subsOff = off
         }
         Btn("↩ Last channel") { vm.playLast() }
-        note?.let { Text(it, color = Color(0xFFBBBBBB), fontSize = 14.sp) }
     }
 }

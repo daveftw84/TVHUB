@@ -217,7 +217,7 @@ private fun AppContent() {
                     Buttons.Action.CHANNEL_UP -> { vm.next(); if (!onLiveTabs) tab = Tab.LIVE }
                     Buttons.Action.CHANNEL_DOWN -> { vm.previous(); if (!onLiveTabs) tab = Tab.LIVE }
                     Buttons.Action.FAVORITE -> vm.current?.let { vm.toggleFavorite(it) }
-                    Buttons.Action.FAVORITES -> { tab = Tab.LIVE; vm.selectGroup(1) }
+                    Buttons.Action.FAVORITES -> { tab = Tab.LIVE; vm.selectGroup(1); if (tv) TvMenuRequest.openList = true }
                     Buttons.Action.ADD_CORNER -> { if (!onLiveTabs && plex.playing == null && tube.playing == null) tab = Tab.LIVE; Corners.picking = true }
                     Buttons.Action.LAYOUT -> Corners.cycleLayout()
                     Buttons.Action.CORNER_SOUND -> Corners.cycleSound()
@@ -506,7 +506,8 @@ private fun AppContent() {
                 LaunchedEffect(picked) {
                     if (picked == 0) return@LaunchedEffect
                     kotlinx.coroutines.delay(250)
-                    runCatching { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+                    // A screen that already put the remote somewhere (Live TV: on the channel playing) keeps it there.
+                    if (!bodyFocused) runCatching { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
                 }
                 LaunchedEffect(tvFullVideo) { if (tvFullVideo) menuOpen = false }
                 // Live TV asked to leave full screen (Back): open the side menu with the remote's focus on it.
@@ -514,11 +515,11 @@ private fun AppContent() {
                     if (TvMenuRequest.ask == 0) return@LaunchedEffect
                     if (Profiles.kids) menuOpen = true
                     kotlinx.coroutines.delay(120)
-                    runCatching { menuFocus.requestFocus() }
+                    menuFocus.requestSoon()   // a slow box may still be drawing the menu
                 }
                 Box(Modifier.fillMaxSize()) {
                     val tabs = Tab.values().filter { !hidden(it) }.mapIndexed { i, t ->
-                        SideItem(t.label, t.icon, if (Profiles.kids) KidColors[i % KidColors.size] else tabColor(t.name), tab == t) { tab = t } }
+                        SideItem(t.label, t.icon, if (Profiles.kids) KidColors[i % KidColors.size] else tabColor(t.name), tab == t) { tab = t; if (t == Tab.LIVE) TvMenuRequest.openList = true } }
                     val extras = if (Profiles.kids) emptyList() else listOf(
                         SideItem("Apps", HubIcons.Search, androidx.compose.ui.graphics.Color(0xFF90CAF9), AppsUi.open != null) { AppsUi.open = "all" },
                         SideItem(Friends.friends.count { it.online }.let { if (it > 0) "Friends · $it" else "Friends" }, HubIcons.LiveTv, androidx.compose.ui.graphics.Color(0xFF80CBC4), Friends.panel) { Friends.panel = true },
@@ -557,7 +558,7 @@ private fun AppContent() {
                             fun itemOf(t: Tab) = SideItem(t.label, t.icon, white, tab == t) {
                                 // Picking Movies or TV Shows again (or from the other one) starts at its front page.
                                 if (t.plex && plex.playing == null) plex.goHome(); plex.showMyStuff = false
-                                tab = t; if (t == Tab.LIVE) phonePlayer = false; picked++ }
+                                tab = t; if (t == Tab.LIVE) { phonePlayer = false; TvMenuRequest.openList = true }; picked++ }
                             val more = listOf(SideItem("Ask", HubIcons.Search, white, Assistant.open) { Assistant.open = true }) +
                                 allowed.filter { it !in main && it != Tab.SETTINGS }.map(::itemOf) + extras +
                                 SideItem("Home rows", HubIcons.Home, white, false) { tab = Tab.HOME; Buttons.homeRowsRequested = true } +
