@@ -275,6 +275,9 @@ private fun ChannelOverlay(vm: LiveViewModel, all: List<Channel>, refocus: Int, 
             }
         }
         LazyColumn(Modifier.width(560.dp).fillMaxHeight().padding(vertical = 24.dp), state = listState, contentPadding = PaddingValues(end = 12.dp)) {
+            if (chans.isEmpty()) item(key = "empty") {
+                Text((if (all.isEmpty()) vm.error else null) ?: "No channels here yet.", color = Color(0xFFCCCCCC), fontSize = 16.sp, modifier = Modifier.padding(12.dp))
+            }
             itemsIndexed(chans, key = { _, c -> c.key }) { i, ch ->
                 val n = vm.channelNumbers[ch.key] ?: 0
                 val playing = ch.key == vm.current?.key

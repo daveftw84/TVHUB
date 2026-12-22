@@ -111,7 +111,7 @@ class LiveRemoteScreens {
         check("play/pause key with controls open", "paused" to !vm.player.playWhenReady, "button says Play" to focused().contains("Play"))
         press(ok)
         check("OK on Play", "playing" to vm.player.playWhenReady, "button says Pause" to focused().contains("Pause"))
-        repeat(6) { press(KeyEvent.KEYCODE_DPAD_RIGHT, 300) }
+        repeat(7) { press(KeyEvent.KEYCODE_DPAD_RIGHT, 300) }
         check("▶ to the last button", "focus on Last channel" to focused().contains("Last channel")); shot("3_controls_end")
         settle(9_000)
         check("controls left alone", "controls hidden, focus on the picture" to picture())

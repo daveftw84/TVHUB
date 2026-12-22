@@ -96,7 +96,8 @@ fun LiveVideo(vm: LiveViewModel, modifier: Modifier, resize: Int = 0, remote: Bo
         }
         TranslatedCaptions(vm.player)
         VoiceDubber(vm.player)
-        vm.error?.let { Text(it, modifier = Modifier.padding(16.dp)) }
+        // Playlist trouble; full screen on a TV it goes in the channel list, not over the picture.
+        if (!remote) vm.error?.let { Text(it, modifier = Modifier.padding(16.dp)) }
         if (vm.connecting && vm.playError == null) {
             Text("Connecting…", color = Color.White, modifier = Modifier.align(Alignment.Center).background(Color(0x88000000)).padding(10.dp))
         }
