@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -72,13 +73,14 @@ fun LiveTvScreen(vm: LiveViewModel) {
 @Composable
 private fun VideoArea(vm: LiveViewModel, modifier: Modifier) = LiveVideo(vm, modifier)
 
-/** The live picture (with corner windows), loading and error messages. [resize]: 0 fit, 1 fill, 2 zoom. */
+/** The live picture (with corner windows), loading and error messages. [resize]: 0 fit, 1 fill, 2 zoom.
+ *  [remote]: full screen on a TV, where the keys belong to the picture, so nothing here takes the remote's focus. */
 @Composable
-fun LiveVideo(vm: LiveViewModel, modifier: Modifier, resize: Int = 0) {
+fun LiveVideo(vm: LiveViewModel, modifier: Modifier, resize: Int = 0, remote: Boolean = false) {
     Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         // The main channel and up to 4 windows, in the chosen layout. Selecting a window's channel
         // swaps it with the main one.
-        MultiView(onSelect = { vm.swapCorner(it) }) { m ->
+        MultiView(focusable = !remote, onSelect = { vm.swapCorner(it) }) { m ->
             AndroidView(
                 modifier = m,
                 factory = { c -> PlayerView(c).apply { player = vm.player; useController = false }.applyOptions() },
@@ -103,7 +105,8 @@ fun LiveVideo(vm: LiveViewModel, modifier: Modifier, resize: Int = 0) {
             androidx.compose.foundation.layout.Column(Modifier.align(Alignment.Center).padding(24.dp).background(Color(0xDD000000))
                 .padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(msg, color = Color.White)
-                androidx.compose.foundation.layout.Row {
+                if (remote) Text("OK tries again   ·   ◀ or Back opens the channel list", color = Color(0xFFBBBBBB), modifier = Modifier.padding(top = 10.dp))
+                else androidx.compose.foundation.layout.Row {
                     androidx.compose.material3.TextButton(onClick = { vm.retry() }) { Text("Retry") }
                     val ctx = androidx.compose.ui.platform.LocalContext.current
                     androidx.compose.material3.TextButton(onClick = {
@@ -236,10 +239,10 @@ private fun SportsPanel(vm: LiveViewModel) {
 
 /** Searches channel names and the guide (now and later). */
 @Composable
-private fun LiveSearchPanel(vm: LiveViewModel) {
+fun LiveSearchPanel(vm: LiveViewModel, initial: String = "", remote: Boolean = false, onPicked: () -> Unit = {}) {
     val ctx = LocalContext.current
     val prefs = remember { AppPrefs(ctx) }
-    var q by remember { mutableStateOf("") }
+    var q by remember(initial) { mutableStateOf(initial) }
     var recents by remember { mutableStateOf(prefs.recentSearches("live")) }
     val fmt = remember { java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault()) }
     // Searched off the main thread, a moment after you stop typing (it reads the whole guide).
@@ -248,11 +251,21 @@ private fun LiveSearchPanel(vm: LiveViewModel) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { vm.searchLive(q) }.getOrDefault(emptyList<Channel>() to emptyList()) }
     }
     val (chans, progs) = found
-    fun pick(ch: Channel) { prefs.addRecentSearch("live", q); recents = prefs.recentSearches("live"); vm.choose(ch) }
+    fun pick(ch: Channel) { prefs.addRecentSearch("live", q); recents = prefs.recentSearches("live"); vm.choose(ch); onPicked() }
+    // With a remote: straight to the first result of a ready-made search, otherwise (or when it finds nothing) to the text box.
+    val field = remember { androidx.compose.ui.focus.FocusRequester() }
+    val firstHit = remember { androidx.compose.ui.focus.FocusRequester() }
+    var placed by remember(initial) { mutableStateOf(!remote) }
+    val any = chans.isNotEmpty() || progs.isNotEmpty()
+    androidx.compose.runtime.LaunchedEffect(initial, any) {
+        if (placed) return@LaunchedEffect
+        if (any) firstHit.requestSoon() else { if (initial.isNotBlank()) kotlinx.coroutines.delay(2_000); field.requestSoon() }
+        placed = true
+    }
     LazyColumn {
         item {
             androidx.compose.material3.OutlinedTextField(value = q, onValueChange = { q = it }, singleLine = true,
-                placeholder = { Text("Channels and programmes") }, modifier = Modifier.fillMaxWidth())
+                placeholder = { Text("Channels and programmes") }, modifier = Modifier.fillMaxWidth().focusRequester(field))
         }
         if (q.trim().length < 2 && recents.isNotEmpty()) item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
@@ -260,15 +273,17 @@ private fun LiveSearchPanel(vm: LiveViewModel) {
                 item { LiveChip("Clear", false) { prefs.clearRecentSearches("live"); recents = emptyList() } }
             }
         }
-        items(chans) { ch ->
+        itemsIndexed(chans) { i, ch ->
             GuideOnDemand(vm, ch)
-            ListRow(title = ch.name, subtitle = vm.nowNext(ch).first?.title ?: ch.group, onClick = { pick(ch) })
+            ListRow(title = ch.name, subtitle = vm.nowNext(ch).first?.title ?: ch.group, onClick = { pick(ch) },
+                modifier = if (i == 0) Modifier.focusRequester(firstHit) else Modifier)
         }
-        items(progs) { h ->
+        itemsIndexed(progs) { i, h ->
             val onNow = h.programme.start <= System.currentTimeMillis()
             ListRow(title = h.programme.title + (h.programme.subTitle.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
                 subtitle = (if (onNow) "On now" else fmt.format(java.util.Date(h.programme.start))) + " · " + h.channel.name,
-                onClick = { pick(h.channel) })
+                onClick = { pick(h.channel) },
+                modifier = if (i == 0 && chans.isEmpty()) Modifier.focusRequester(firstHit) else Modifier)
         }
         if (q.trim().length >= 2 && chans.isEmpty() && progs.isEmpty()) item {
             Text("Nothing found.", modifier = Modifier.padding(12.dp))

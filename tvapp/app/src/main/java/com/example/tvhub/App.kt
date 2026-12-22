@@ -369,7 +369,7 @@ private fun AppContent() {
                     when {
                         plex.playing != null && tab.plex -> LibraryScreen(plex)
                         tube.playing != null && tab == Tab.YOUTUBE -> YouTubeScreen(tube)
-                        else -> LiveVideo(vm, Modifier.fillMaxSize())
+                        else -> PlainLiveVideo(vm, Modifier.fillMaxSize())
                     }
                 }
                 return@Surface
@@ -754,7 +754,7 @@ private fun AppContent() {
 
 /** Live TV's picture, nothing else (picture-in-picture and the mini player). */
 @Composable
-fun LiveVideo(vm: LiveViewModel, modifier: Modifier) {
+fun PlainLiveVideo(vm: LiveViewModel, modifier: Modifier) {
     androidx.compose.ui.viewinterop.AndroidView(
         modifier = modifier.background(androidx.compose.ui.graphics.Color.Black),
         factory = { c -> androidx.media3.ui.PlayerView(c).apply { player = vm.player; useController = false }.applyOptions() },
@@ -771,7 +771,7 @@ private fun MiniPlayer(vm: LiveViewModel, modifier: Modifier, onOpen: () -> Unit
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
     Column(modifier.width(w)) {
         Box(Modifier.width(w).height(w * 9 / 16).focusRing(shape).clip(shape).clickable(onClick = onOpen)) {
-            LiveVideo(vm, Modifier.fillMaxSize())
+            PlainLiveVideo(vm, Modifier.fillMaxSize())
         }
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, shape).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {

@@ -92,7 +92,9 @@ class LiveRemoteScreens {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         SetupUi.wizard = false; SetupUi.page = false
         scenario.onActivity { vm = ViewModelProvider(it)[LiveViewModel::class.java] }
-        setChannels((1..30).map { Channel("Test $it", "http://127.0.0.1:9/$it.ts", if (it <= 15) "Alpha" else "Beta", null, null, uid = "t$it") })
+        // A server that never answers: the channels stay on "Connecting…" (no error to get in the way of the key checks).
+        val quiet = java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
+        setChannels((1..30).map { Channel("Test $it", "http://127.0.0.1:${quiet.localPort}/$it.ts", if (it <= 15) "Alpha" else "Beta", null, null, uid = "t$it") })
         settle(3_000)
 
         fun picture() = !shows("⏸ Pause") && !shows("▶ Play") && focused() == "(no text)"
@@ -132,5 +134,20 @@ class LiveRemoteScreens {
         check("the Guide from the menu", "left Live TV's picture" to !focused().contains("Live TV")); shot("7_guide")
         press(back, 2_000); press(KeyEvent.KEYCODE_DPAD_LEFT); press(ok, 2_000)
         check("back to Live TV from another section", "focus on the playing channel in the list" to focused().contains(c.name), "same channel" to (vm.current == c)); shot("8_list_from_guide")
+
+        // "Search Live TV", as Sports and Home ask for it.
+        press(ok)
+        scenario.onActivity { vm.searchRequest = "Test 27" }; Thread.sleep(500); settle(1_500); Thread.sleep(500); settle(1_500)
+        check("search from another section", "focus on the result" to focused().contains("Test 27")); shot("9_search")
+        press(ok)
+        check("OK on the result", "it plays" to (vm.current?.name == "Test 27"), "focus on the picture" to picture())
+
+        // A channel that's down says so, and OK tries again.
+        scenario.onActivity { vm.play(Channel("Dead", "http://127.0.0.1:9/x.ts", "Alpha", null, null, uid = "dead")) }
+        repeat(20) { if (vm.playError == null) { Thread.sleep(250); settle(500) } }
+        check("a channel that's down", "says why" to shows("tries again")); shot("10_error")
+        press(ok, 100)
+        check("OK on a channel that's down", "tried again, no controls" to (!shows("Pause") && vm.current?.name == "Dead"))
+        quiet.close()
     }
 }

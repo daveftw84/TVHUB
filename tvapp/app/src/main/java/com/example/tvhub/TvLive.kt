@@ -79,15 +79,20 @@ fun TvFullLive(vm: LiveViewModel) {
     var controls by remember { mutableStateOf(false) }
     var poke by remember { mutableStateOf(0) }
     LaunchedEffect(controls, poke) { if (controls) { delay(8_000); controls = false } }
-    LaunchedEffect(list, controls) { if (!list && !controls) try { rootFocus.requestFocus() } catch (_: Exception) {} }
+    // "Search Live TV" (from Sports, Home or the controls) opens over the picture.
+    val search = vm.searchRequest != null
+    DisposableEffect(Unit) { onDispose { vm.searchRequest = null } }
+    LaunchedEffect(search) { if (search) { controls = false; banner = false } }
+    LaunchedEffect(list, controls, search) { if (!list && !controls && !search) try { rootFocus.requestFocus() } catch (_: Exception) {} }
     // Live TV picked from the menu: the channel list, also when a channel is still playing from before.
     LaunchedEffect(TvMenuRequest.openList) {
-        if (TvMenuRequest.openList) { list = true; controls = false; banner = false; refocus++; TvMenuRequest.openList = false }
+        if (TvMenuRequest.openList) { vm.searchRequest = null; list = true; controls = false; banner = false; refocus++; TvMenuRequest.openList = false }
     }
 
     // Back: controls → closed; picture → the channel list (still playing) so you can pick another stream;
     // channel list → the side menu. Opening Live TV again lands back on the list, not the same stream.
-    if (list) BackHandler { vm.listMode = true; TvMenuRequest.ask++ }
+    if (search) BackHandler { vm.searchRequest = null }
+    else if (list) BackHandler { vm.listMode = true; TvMenuRequest.ask++ }
     else if (controls) BackHandler { controls = false }
     else BackHandler { list = true; banner = false }
 
@@ -95,7 +100,7 @@ fun TvFullLive(vm: LiveViewModel) {
         Modifier.fillMaxSize().background(Color.Black)
             .onFocusChanged { if (it.hasFocus && vm.listMode) vm.listMode = false }   // back in the picture: full screen again
             // With the list open the picture can't hold focus, so the remote always lands on a row you can see.
-            .focusProperties { canFocus = !list && !controls }
+            .focusProperties { canFocus = !list && !controls && !search }
             .focusRequester(rootFocus).focusable()
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -110,7 +115,7 @@ fun TvFullLive(vm: LiveViewModel) {
                         return@onPreviewKeyEvent true
                     }
                 }
-                if (list || controls) return@onPreviewKeyEvent false
+                if (list || controls || search) return@onPreviewKeyEvent false
                 // Holding ▲▼ used to start a new stream 20 times a second (a frozen box): one change per press.
                 if (e.nativeKeyEvent.repeatCount > 0 && code in setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
                         KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN)) return@onPreviewKeyEvent true
@@ -119,7 +124,10 @@ fun TvFullLive(vm: LiveViewModel) {
                     KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> { vm.previous(); true }
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MENU -> { list = true; banner = false; true }
                     KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_LAST_CHANNEL -> { vm.playLast(); true }
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { controls = true; banner = true; true }
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                        if (vm.playError != null) vm.retry() else { controls = true; banner = true }   // the channel is down: OK tries again
+                        true
+                    }
                     KeyEvent.KEYCODE_INFO -> { banner = !banner; true }
                     // Replays: ⏩ jumps 15 minutes (a game's halftime).
                     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { vm.skipAhead(15); banner = true; true }
@@ -129,7 +137,7 @@ fun TvFullLive(vm: LiveViewModel) {
                 }
             },
     ) {
-        LiveVideo(vm, Modifier.fillMaxSize())
+        LiveVideo(vm, Modifier.fillMaxSize(), remote = true)
         NerdStats(vm.player, Modifier.align(Alignment.TopStart))
 
         // Typed channel number, top right like a cable box.
@@ -142,7 +150,7 @@ fun TvFullLive(vm: LiveViewModel) {
             }
         }
 
-        AnimatedVisibility((banner || controls) && !list, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+        AnimatedVisibility((banner || controls) && !list && !search, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             vm.current?.let { ch ->
                 InfoBanner(vm, ch, vm.channelNumbers[ch.key] ?: 0, controls = if (!controls) null else { {
                     LiveControls(vm, ch, onPoke = { poke++ },
@@ -152,9 +160,15 @@ fun TvFullLive(vm: LiveViewModel) {
             }
         }
 
-        AnimatedVisibility(list, enter = slideInHorizontally { -it } + fadeIn(), exit = slideOutHorizontally { -it } + fadeOut(),
+        AnimatedVisibility(list && !search, enter = slideInHorizontally { -it } + fadeIn(), exit = slideOutHorizontally { -it } + fadeOut(),
             modifier = Modifier.align(Alignment.CenterStart)) {
             ChannelOverlay(vm, all, refocus, onPick = { vm.play(it); list = false })
+        }
+
+        vm.searchRequest?.let { q ->
+            Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(640.dp).background(Color(0xF20A0F1A)).padding(24.dp)) {
+                LiveSearchPanel(vm, q, remote = true) { vm.searchRequest = null; list = false }
+            }
         }
     }
 }
@@ -350,6 +364,7 @@ private fun LiveControls(vm: LiveViewModel, ch: Channel, onPoke: () -> Unit, onL
             setLivePlaying(vm, !p.playWhenReady)
         }
         Btn("☰ Channels") { onList() }
+        Btn("🔍 Search") { onClose(); vm.searchRequest = "" }
         Btn("📅 Guide") { onClose(); Buttons.request(Buttons.Action.GUIDE) }
         Btn(if (ch.key in vm.favorites) "★ Unfavorite" else "☆ Favorite") { vm.toggleFavorite(ch) }
         Btn("🔊 Audio") {
@@ -366,6 +381,7 @@ private fun LiveControls(vm: LiveViewModel, ch: Channel, onPoke: () -> Unit, onL
             p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, off).build()
             subsOff = off
         }
+        if (Corners.slots.isNotEmpty()) Btn("⧉ Close windows") { Corners.closeAll() }
         Btn("↩ Last channel") { vm.playLast() }
     }
 }
