@@ -29,7 +29,14 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.schabi.newpipe.extractor.exceptions.AccountTerminatedException
+import org.schabi.newpipe.extractor.exceptions.AgeRestrictedContentException
+import org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException
+import org.schabi.newpipe.extractor.exceptions.PaidContentException
+import org.schabi.newpipe.extractor.exceptions.PrivateContentException
 
 /**
  * Binge control, like the big streaming apps: the next episode starts after a countdown, and after 3 episodes in a
@@ -130,116 +137,201 @@ private fun CardButton(label: String, primary: Boolean = false, modifier: Modifi
  */
 object Previews {
     var focused by mutableStateOf<PlexItem?>(null); private set
-    // Found trailers are kept 4 hours (YouTube's video addresses expire after about 6); "none found" is tried again after 15 minutes.
-    private val trailers = HashMap<String, Pair<Trailer?, Long>>()
-    private fun cached(key: String): Pair<Trailer?, Long>? = synchronized(trailers) {
-        trailers[key]?.takeIf { (t, at) -> System.currentTimeMillis() - at < (if (t == null) 15 * 60_000L else 4 * 3_600_000L) }
+    /**
+     * The search for one title's trailer: places to look, best first, each giving videos to try. When a video won't play,
+     * the next one is tried, until the places run out. [now] is the trailer to play; null when there's none (left).
+     */
+    internal class Hunt(val key: String, val places: ArrayDeque<() -> List<String>>) {
+        val waiting = ArrayDeque<String>()
+        val tried = HashSet<String>()
+        @Volatile var now: Trailer? = null
+        var trouble = false   // a lookup failed (no connection): "none found" isn't certain
+        var at = System.currentTimeMillis()
+        // Found trailers are kept 4 hours (YouTube's video addresses expire after about 6); "none found" is tried again later.
+        val fresh get() = System.currentTimeMillis() - at < (if (now != null) 4 * 3_600_000L else if (trouble) 60_000L else 15 * 60_000L)
     }
-    /** Titles whose Plex trailer wouldn't play: the next look goes straight to YouTube. */
-    private val plexBad = HashSet<String>()
-    /** Forgets a trailer that wouldn't play, so the next look finds a fresh one (not the same broken one). */
-    fun failed(t: Trailer) {
-        synchronized(trailers) {
-            trailers.entries.filter { it.value.first == t }.forEach { if (t.ytId == null) plexBad += it.key }
-            trailers.entries.removeAll { it.value.first == t }
+    private val hunts = java.util.concurrent.ConcurrentHashMap<String, Hunt>()
+
+    /** Moves to the next video that might play. [resolve] gives null for one that surely can't (private, blocked here...). */
+    internal fun advance(h: Hunt, resolve: (String) -> Trailer?) {
+        h.now = null
+        while (h.now == null) {
+            val url = h.waiting.removeFirstOrNull()
+            if (url == null) {
+                val place = h.places.removeFirstOrNull() ?: break
+                runCatching { h.waiting.addAll(place()) }.onFailure { h.trouble = true; android.util.Log.w("Previews", "Trailer lookup: ${it.message}") }
+            } else if (h.tried.add(url)) h.now = resolve(url)
         }
+        h.at = System.currentTimeMillis()
+    }
+
+    /** [t] wouldn't play: the title's next trailer, or null when there are no more. Blocking. */
+    fun next(t: Trailer): Trailer? = synchronized(lookup) {
+        val h = hunts[t.key] ?: return null
+        if (h.now?.url == t.url) advance(h) { resolve(h.key, it) }   // (else another screen already moved on)
+        h.now
     }
     fun focus(i: PlexItem?) { if (i != null) focused = i }
     fun clear() { focused = null }
     val on: Boolean get() = Opt.bool(Binge.PREVIEWS, true)
 
     /** A trailer to play: a plain address (your Plex server's extra), or a YouTube video's streams. */
-    data class Trailer(val url: String, val yt: org.schabi.newpipe.extractor.stream.StreamInfo? = null, val ytId: String? = null)
+    data class Trailer(val url: String, val yt: org.schabi.newpipe.extractor.stream.StreamInfo? = null, val ytId: String? = null, val key: String = "")
 
-    /** A YouTube trailer: its streams when YouTube hands them out, else just its number (played in YouTube's own player). */
-    private fun ytTrailer(url: String): Trailer {
-        val id = Regex("[?&]v=([\\w-]{11})").find(url)?.groupValues?.get(1) ?: url.substringAfterLast('/').take(11)
-        val info = runCatching { YouTube.stream(url) }.onFailure { android.util.Log.w("Previews", "YouTube streams: ${it.message}") }.getOrNull()
-        return Trailer(url, info, id)
+    /** A YouTube trailer has its streams when YouTube hands them out, else just its number (played in YouTube's own player). */
+    internal fun resolve(key: String, url: String): Trailer? {
+        val id = Regex("(?:[?&]v=|youtu\\.be/)([\\w-]{11})").find(url)?.groupValues?.get(1) ?: return Trailer(url, key = key)
+        val info = try { YouTube.stream(url) } catch (e: Exception) {
+            android.util.Log.w("Previews", "YouTube streams: ${e.message}")
+            // These won't play in YouTube's own player either: straight on to the next video.
+            if (e is AgeRestrictedContentException || e is PrivateContentException || e is GeographicRestrictionException ||
+                e is PaidContentException || e is AccountTerminatedException) return null
+            null
+        }
+        return Trailer(url, info, id, key)
     }
 
     /**
-     * The title's trailer: your Plex server's own (Plex extras) first, then the official trailer on YouTube, since
-     * most servers (shared ones especially) have no extras. Cached. Blocking.
+     * The title's trailer: your Plex server's own (Plex extras) first, then the official ones on YouTube (from TMDB), then a
+     * YouTube search, since most servers (shared ones especially) have no extras. Cached. Blocking.
+     * [asked]: you pressed Trailer, so look again even if none was found (or would play) a moment ago.
      */
-    fun trailer(vm: PlexViewModel, i: PlexItem): Trailer? {
-        val key = (if (i.type == "episode" || i.type == "season") i.showKey else i.ratingKey) ?: return null
-        cached(key)?.let { return it.first }
+    fun trailer(vm: PlexViewModel, i: PlexItem, asked: Boolean = false): Trailer? {
+        val key = (if (i.type == "episode" || i.type == "season") i.showKey else i.ratingKey) ?: i.tmdb?.let { "tmdb:${i.type}:$it" } ?: return null
+        wanted = key
+        fun known() = hunts[key]?.takeIf { it.fresh && !(asked && it.now == null) }
+        known()?.let { return it.now }
         // One lookup at a time (a YouTube lookup is heavy work for a TV); the others wait, then usually hit the cache.
-        synchronized(lookup) { return find(vm, i, key) }
+        synchronized(lookup) {
+            known()?.let { return it.now }
+            // Titles you scrolled past while this waited its turn aren't looked up, so the one you're on doesn't wait for them.
+            if (!asked && wanted != key) return null
+            val show = i.type != "movie"
+            val h = Hunt(key, ArrayDeque(listOf({ plexTrailers(vm, key) }, { tmdbTrailers(i) },
+                { youtube(if (i.type == "episode" || i.type == "season") i.showTitle ?: i.title else i.title, if (show && i.type != "show") 0 else i.year, if (show) "show" else "movie") })))
+            advance(h) { resolve(key, it) }
+            if (hunts.size > 80) hunts.values.removeAll { !it.fresh }
+            hunts[key] = h
+            return h.now
+        }
     }
 
     private val lookup = Any()
+    @Volatile private var wanted = ""
 
-    private fun find(vm: PlexViewModel, i: PlexItem, key: String): Trailer? {
-        cached(key)?.let { return it.first }
-        val s = vm.server ?: return null
-        val extras = if (synchronized(trailers) { key in plexBad }) emptyList() else runCatching { PlexApi.extras(s, vm.clientId, key) }.getOrDefault(emptyList())
-        val t = extras.firstOrNull { it.title.contains("trailer", true) || it.title.contains("teaser", true) }   // only a real trailer, not an interview
-        val plex = t?.partKey?.let { if (it.startsWith("http")) it else PlexApi.streamUrl(s, it) }?.let { Trailer(it) }
-        val out = plex ?: runCatching { tmdbTrailer(i) }.onFailure { android.util.Log.w("Previews", "TMDB trailer: ${it.message}") }.getOrNull() ?: runCatching { youtube(if (i.type == "episode" || i.type == "season") i.showTitle ?: i.title else i.title, i.year, i.type) }.getOrNull()
-        synchronized(trailers) { trailers[key] = out to System.currentTimeMillis() }
-        return out
+    private fun plexTrailers(vm: PlexViewModel, key: String): List<String> {
+        val s = vm.server ?: return emptyList()
+        if (key.startsWith("tmdb:")) return emptyList()
+        return PlexApi.extras(s, vm.clientId, key)
+            .filter { it.title.contains("trailer", true) || it.title.contains("teaser", true) }   // only a real trailer, not an interview
+            .mapNotNull { it.partKey }.take(2).map { if (it.startsWith("http")) it else PlexApi.streamUrl(s, it) }
     }
 
     /**
      * The official trailer key from TMDB (/videos): no YouTube search, so it's quicker and always the studio's trailer.
      * Movies and shows use their own TMDB number; episodes find their show on TMDB by name.
      */
-    private fun tmdbTrailer(i: PlexItem): Trailer? {
-        if (!Tmdb.configured) return null
+    private fun tmdbTrailers(i: PlexItem): List<String> {
+        if (!Tmdb.configured) return emptyList()
         val show = i.type != "movie"
         val id = (if (i.type == "movie" || i.type == "show") i.tmdb else null) ?: run {
-            val name = (if (show) i.showTitle ?: i.title else i.title).ifBlank { return null }
+            val name = (if (show) i.showTitle ?: i.title else i.title).ifBlank { return emptyList() }
             val q = java.net.URLEncoder.encode(name, "UTF-8")
             Tmdb.get(if (show) "/search/tv?query=$q" else "/search/movie?query=$q" + (if (i.year > 0) "&year=${i.year}" else ""), 7 * 86_400_000L)
                 .optJSONArray("results")?.optJSONObject(0)?.optLong("id")?.takeIf { it > 0 }?.toString()
-        } ?: return null
+        } ?: return emptyList()
         val vids = Tmdb.get("/${if (show) "tv" else "movie"}/$id/videos?language=" + Tmdb.lang() + "&include_video_language=" + Tmdb.lang() + ",en,null",
-            7 * 86_400_000L).optJSONArray("results") ?: return null
+            7 * 86_400_000L).optJSONArray("results") ?: return emptyList()
         val list = (0 until vids.length()).mapNotNull { vids.optJSONObject(it) }.filter { it.optString("site") == "YouTube" }
-        val v = list.sortedWith(compareBy(
-            { if (it.optString("type") == "Trailer") 0 else if (it.optString("type") == "Teaser") 1 else 2 },
-            { if (it.optBoolean("official")) 0 else 1 })).firstOrNull()?.takeIf { it.optString("type") in setOf("Trailer", "Teaser") } ?: return null
-        return ytTrailer("https://www.youtube.com/watch?v=" + v.optString("key"))
+        return list.filter { it.optString("type") in setOf("Trailer", "Teaser") }.sortedWith(compareBy(
+            { if (it.optString("type") == "Trailer") 0 else 1 },
+            { if (it.optBoolean("official")) 0 else 1 }))
+            .map { "https://www.youtube.com/watch?v=" + it.optString("key") }.distinct().take(4)
     }
 
-    private fun youtube(title: String, year: Int, type: String): Trailer? {
-        if (title.isBlank()) return null
+    internal fun youtube(title: String, year: Int, type: String): List<String> {
+        if (title.isBlank()) return emptyList()
         val q = title + (if (year > 0) " $year" else "") + if (type == "movie") " official trailer" else " official trailer series"
         val words = title.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length > 2 }.take(3)
-        val v = YouTube.search(q).first.firstOrNull { v ->
-            !v.isShort && !v.isLive && v.durationSec in 30..420 && v.title.contains("trailer", true) &&
-                words.all { v.title.lowercase().contains(it) }
-        } ?: return null
-        return ytTrailer(v.url)
+        return YouTube.search(q).first.filter { v ->
+            val name = v.title.lowercase()
+            !v.isShort && !v.isLive && v.durationSec in 30..420 && (name.contains("trailer") || name.contains("tráiler")) && words.all { name.contains(it) }
+        }.map { it.url }.take(3)
     }
 }
 
-/** A muted video behind the billboard; fades in once it really plays. */
+/**
+ * A trailer: muted behind the billboard, or [full] screen. Fades in once it really plays. When one won't play (or hasn't
+ * started after a while) the next way is tried: YouTube's own player, then the title's next trailer, until none are left.
+ */
 @Composable
-fun PreviewVideo(trailer: Previews.Trailer, modifier: Modifier = Modifier, sound: Boolean = false) {
-    // YouTube refused its video addresses (or they wouldn't play): YouTube's own player plays it instead.
-    var web by remember(trailer.url) { mutableStateOf(trailer.yt == null && trailer.ytId != null) }
-    if (web && trailer.ytId != null) YouTubeEmbed(trailer.ytId, modifier, sound || Opt.bool(Binge.PREVIEW_SOUND, false))
-    else NativePreview(trailer, modifier, sound) { if (trailer.ytId != null) web = true else Previews.failed(trailer) }
+fun PreviewVideo(trailer: Previews.Trailer, modifier: Modifier = Modifier, sound: Boolean = false, full: Boolean = false,
+                 onStart: () -> Unit = {}, onEnd: () -> Unit = {}, onGone: () -> Unit = {}) {
+    var cur by remember(trailer) { mutableStateOf<Previews.Trailer?>(trailer) }
+    var bad by remember(trailer) { mutableStateOf<Previews.Trailer?>(null) }
+    LaunchedEffect(bad) {
+        val b = bad ?: return@LaunchedEffect
+        cur = withContext(Dispatchers.IO) { Previews.next(b) }
+        if (cur == null) onGone()
+    }
+    val t = cur ?: return
+    key(t.url) {
+        // YouTube refused its video addresses (or they wouldn't play): YouTube's own player plays it instead.
+        var web by remember { mutableStateOf(t.yt == null && t.ytId != null) }
+        var started by remember(web) { mutableStateOf(false) }
+        val fail: () -> Unit = { if (t.ytId != null && !web) web = true else bad = t }
+        val start: () -> Unit = { started = true; onStart() }
+        LaunchedEffect(web) {
+            var waited = 0
+            while (waited < if (web) 20 else 12) { delay(1_000); if (started) return@LaunchedEffect; if (AppVisible.foreground) waited++ }
+            fail()
+        }
+        if (web && t.ytId != null) YouTubeEmbed(t.ytId, modifier, sound || Opt.bool(Binge.PREVIEW_SOUND, false), full, start, onEnd, fail)
+        else NativePreview(t, modifier, sound, full, start, onEnd, fail)
+    }
+}
+
+/** 🎞 Trailer pressed: the trailer full screen, with sound. Back closes it; it closes by itself at the end. */
+@Composable
+fun TrailerScreen(vm: PlexViewModel, item: PlexItem, onClose: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        var trailer by remember { mutableStateOf<Previews.Trailer?>(null) }
+        var message by remember { mutableStateOf<String?>("Loading trailer…") }
+        var over by remember { mutableStateOf(false) }
+        LaunchedEffect(item.ratingKey) {
+            trailer = withContext(Dispatchers.IO) { runCatching { Previews.trailer(vm, item, asked = true) }.getOrNull() }
+            if (trailer == null) { message = "No trailer found for this title."; over = true }
+        }
+        LaunchedEffect(over) { if (over) { delay(4_000); onClose() } }
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            trailer?.let { t ->
+                PreviewVideo(t, Modifier.fillMaxSize(), sound = true, full = true, onStart = { message = null }, onEnd = onClose,
+                    onGone = { message = "This title's trailers won't play right now."; over = true })
+            }
+            message?.let { Text(it, color = Color.White, fontSize = 18.sp) }
+        }
+    }
 }
 
 @Composable
-private fun NativePreview(trailer: Previews.Trailer, modifier: Modifier, sound: Boolean, onFail: () -> Unit) {
+private fun NativePreview(trailer: Previews.Trailer, modifier: Modifier, sound: Boolean, full: Boolean, onStart: () -> Unit, onEnd: () -> Unit, onFail: () -> Unit) {
     val url = trailer.url
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var shown by remember(url) { mutableStateOf(false) }
     val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = "preview")
+    // Streams that can't be put together at all: the next way, instead of taking the page down.
+    val source = remember(url) { trailer.yt?.let { yt -> runCatching { YouTube.mediaSource(yt, if (full) 1080 else 720) } } }
+    if (source?.isFailure == true) { LaunchedEffect(url) { onFail() }; return }
     val player = remember(url) {
         ExoPlayer.Builder(ctx).setMediaSourceFactory(Net.mediaSources(ctx)).build().apply {
-            val yt = trailer.yt
-            if (yt != null) setMediaSource(YouTube.mediaSource(yt, 720)) else setMediaItem(MediaItem.fromUri(url))
+            val yt = source?.getOrNull()
+            if (yt != null) setMediaSource(yt) else setMediaItem(MediaItem.fromUri(url))
             volume = if (sound) 1f else if (Opt.bool(Binge.PREVIEW_SOUND, false)) 0.6f else 0f
             repeatMode = Player.REPEAT_MODE_OFF
             addListener(object : Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) shown = true }
-                override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) shown = false }
+                override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) { shown = true; onStart() } }
+                override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) { shown = false; onEnd() } }
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                     android.util.Log.w("Previews", "Trailer wouldn't play: ${error.errorCodeName}")
                     shown = false; onFail()
@@ -260,7 +352,8 @@ private fun NativePreview(trailer: Previews.Trailer, modifier: Modifier, sound: 
     }
     DisposableEffect(player) { onDispose { player.release() } }
     AndroidView(factory = { c -> PlayerView(c).apply {
-        useController = false; this.player = player; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        useController = false; this.player = player; keepScreenOn = full
+        resizeMode = if (full) AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
         isFocusable = false; isFocusableInTouchMode = false
     } }, modifier = modifier.alpha(alpha))
 }
@@ -269,7 +362,7 @@ private fun NativePreview(trailer: Previews.Trailer, modifier: Modifier, sound: 
 /** YouTube's own embedded player, muted unless [sound]; no controls, fades in once the video starts. */
 @android.annotation.SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun YouTubeEmbed(id: String, modifier: Modifier, sound: Boolean) {
+private fun YouTubeEmbed(id: String, modifier: Modifier, sound: Boolean, full: Boolean, onStart: () -> Unit, onEnd: () -> Unit, onFail: () -> Unit) {
     var shown by remember(id) { mutableStateOf(false) }
     val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = "embed")
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -283,15 +376,24 @@ private fun YouTubeEmbed(id: String, modifier: Modifier, sound: Boolean) {
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
     DisposableEffect(Unit) { onDispose { view?.apply { stopLoading(); loadUrl("about:blank"); destroy() } } }
-    val html = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;top:50%;left:50%;width:177.78vh;height:56.25vw;min-width:100%;min-height:100%;transform:translate(-50%,-50%)}</style></head>
+    // Behind a page it fills (and crops to) the space; full screen shows the whole picture.
+    val size = if (full) "position:absolute;inset:0;width:100%;height:100%"
+        else "position:absolute;top:50%;left:50%;width:177.78vh;height:56.25vw;min-width:100%;min-height:100%;transform:translate(-50%,-50%)"
+    // YouTube asks apps to say who they are with their own id as the web address (it refuses to play otherwise, "error 153").
+    val home = "https://" + androidx.compose.ui.platform.LocalContext.current.packageName
+    val html = """<!doctype html><html><head><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{$size}</style></head>
 <body><div id="p"></div><script src="https://www.youtube.com/iframe_api"></script><script>
-function onYouTubeIframeAPIReady(){new YT.Player('p',{videoId:'$id',playerVars:{autoplay:1,mute:${if (sound) 0 else 1},controls:0,disablekb:1,fs:0,iv_load_policy:3,modestbranding:1,playsinline:1,rel:0},
+function onYouTubeIframeAPIReady(){new YT.Player('p',{videoId:'$id',playerVars:{autoplay:1,mute:${if (sound) 0 else 1},controls:0,disablekb:1,fs:0,iv_load_policy:3,modestbranding:1,playsinline:1,rel:0,origin:'$home',widget_referrer:'$home'},
 events:{onReady:function(e){${if (sound) "e.target.unMute();e.target.setVolume(100);" else "e.target.mute();"}e.target.playVideo();},
-onStateChange:function(e){if(e.data===1)Tv.playing();if(e.data===0)Tv.ended();},onError:function(){Tv.ended();}}});}
+onStateChange:function(e){if(e.data===1)Tv.playing();if(e.data===0)Tv.ended();},onError:function(){Tv.failed();}}});}
 </script></body></html>"""
-    androidx.compose.ui.viewinterop.AndroidView(factory = { c ->
-        android.webkit.WebView(c).apply {
+    val web = androidx.compose.ui.platform.LocalContext.current.let { c ->
+        remember(id) { runCatching { android.webkit.WebView(c) }.getOrNull() }   // some TV boxes have no web view at all
+    }
+    if (web == null) { LaunchedEffect(id) { onFail() }; return }
+    androidx.compose.ui.viewinterop.AndroidView(factory = {
+        web.apply {
             view = this
             setBackgroundColor(android.graphics.Color.BLACK)
             isFocusable = false; isFocusableInTouchMode = false
@@ -302,11 +404,12 @@ onStateChange:function(e){if(e.data===1)Tv.playing();if(e.data===0)Tv.ended();},
             webChromeClient = android.webkit.WebChromeClient()
             val main = android.os.Handler(android.os.Looper.getMainLooper())
             addJavascriptInterface(object {
-                @android.webkit.JavascriptInterface fun playing() { main.post { shown = true } }
-                @android.webkit.JavascriptInterface fun ended() { main.post { shown = false } }
+                @android.webkit.JavascriptInterface fun playing() { main.post { shown = true; onStart() } }
+                @android.webkit.JavascriptInterface fun ended() { main.post { shown = false; onEnd() } }
+                @android.webkit.JavascriptInterface fun failed() { main.post { shown = false; onFail() } }
             }, "Tv")
-            // YouTube's player needs a web address to come from (without one it shows "error 153").
-            loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "utf-8", null)
+            keepScreenOn = full
+            loadDataWithBaseURL(home, html, "text/html", "utf-8", null)
         }
     }, modifier = modifier.alpha(alpha))
 }

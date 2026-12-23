@@ -1000,24 +1000,17 @@ private fun DetailScreen(vm: PlexViewModel, media: PlexItem) {
     addToList?.let { id -> AddToTraktListDialog(vm, id) { addToList = null } }
     // The trailer plays with sound in the artwork at the top (your server's, else TMDB's official one, else YouTube).
     var trailer by remember(full.ratingKey) { mutableStateOf<Previews.Trailer?>(null) }
-    var trailerRun by remember(full.ratingKey) { mutableStateOf(0) }
+    var trailerOpen by remember(full.ratingKey) { mutableStateOf(false) }
     if (Previews.on) LaunchedEffect(full.ratingKey) {
         kotlinx.coroutines.delay(800)
         trailer = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Previews.trailer(vm, full) }
     }
-    val trailerScope = rememberCoroutineScope()
-    fun playTrailer() {
-        val t = vm.detailExtras.firstOrNull { it.title.contains("trailer", true) || it.title.contains("teaser", true) }
-        if (t != null && trailer?.ytId == null) vm.play(t)
-        else if (trailer != null) trailerRun++
-        else trailerScope.launch {
-            val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Previews.trailer(vm, full) }
-            if (found != null) { trailer = found; trailerRun++ } else vm.showNotice("No trailer found for this title.")
-        }
-    }
+    // The button plays it full screen.
+    fun playTrailer() { trailerOpen = true }
+    if (trailerOpen) TrailerScreen(vm, full) { trailerOpen = false }
     val heroTrailer: (@Composable () -> Unit) = {
         val t = trailer
-        if (t != null && vm.playing == null) androidx.compose.runtime.key(t.url, trailerRun) { PreviewVideo(t, Modifier.fillMaxSize(), sound = true) }
+        if (t != null && vm.playing == null && !trailerOpen) androidx.compose.runtime.key(t.url) { PreviewVideo(t, Modifier.fillMaxSize(), sound = true) }
     }
     val tv = rememberIsTv()
     fun download() {
