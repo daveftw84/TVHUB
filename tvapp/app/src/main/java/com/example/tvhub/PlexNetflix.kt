@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -149,7 +150,7 @@ fun NetflixHome(vm: PlexViewModel) {
                     var tmdbLogo by remember(hero) { mutableStateOf<String?>(null) }
                     if (fanLogo == null) LaunchedEffect(hero) { tmdbLogo = runCatching { Tmdb.forItem(hero)?.logo }.getOrNull() }
                     val logo = fanLogo ?: tmdbLogo ?: hero.clearLogo?.let { vm.image(it, 600, 240) }
-                    if (logo != null) AsyncImage(model = logo, contentDescription = hero.displayTitle, contentScale = ContentScale.Fit,
+                    if (logo != null) TitleLogo(logo, hero.displayTitle,
                         alignment = if (tv) Alignment.CenterStart else Alignment.Center,
                         modifier = Modifier.padding(vertical = 6.dp).height(if (compact) 64.dp else if (tv) 90.dp else 80.dp).fillMaxWidth())
                     else Text(hero.displayTitle, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (compact) 32.sp else if (tv) 40.sp else 34.sp, maxLines = 2,
@@ -393,8 +394,17 @@ fun NetflixHome(vm: PlexViewModel) {
             val titleRoom = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
             DisposableEffect(Unit) { onDispose { TopBarAuto.hide = false } }
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides remember(titleRoom) { rowPivot(titleRoom) }) {
-                LazyColumn(Modifier.fillMaxWidth().weight(1f).onFocusChanged { TopBarAuto.hide = it.hasFocus },
-                    contentPadding = PaddingValues(bottom = 32.dp), content = rows)
+                val rowsState = androidx.compose.foundation.lazy.rememberLazyListState()
+                LazyColumn(Modifier.fillMaxWidth().weight(1f).onFocusChanged { TopBarAuto.hide = it.hasFocus }
+                    // Once scrolled, the row above fades out at the top edge instead of leaving a cut-off strip (as on Home).
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.run { if (rowsState.canScrollBackward) Offscreen else Auto } }
+                    .drawWithContent {
+                        drawContent()
+                        if (rowsState.canScrollBackward) drawRect(Brush.verticalGradient(
+                            0f to Color.Transparent, (12.dp.toPx() / size.height).coerceIn(0f, 1f) to Color.Transparent,
+                            (20.dp.toPx() / size.height).coerceIn(0f, 1f) to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                    },
+                    state = rowsState, contentPadding = PaddingValues(bottom = 32.dp), content = rows)
             }
         }
     } else LazyColumn(Modifier.fillMaxSize().background(NfBg), contentPadding = PaddingValues(bottom = 32.dp)) {
