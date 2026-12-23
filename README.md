@@ -390,7 +390,7 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
-**5.67.** Easier to read: Home's artwork fades to near-black behind the posters, mostly black title logos are drawn in white, and on Movies and TV Shows the row above fades out instead of leaving a cut-off strip.
+**5.67.** Movies and TV Shows on a TV: the row above the one you're on fades out instead of leaving a cut-off strip of posters under the Play button.
 
 **5.66.** Trailers: when a trailer is blocked, removed, age-restricted or just never starts, the app now tries the next way by itself (YouTube's own player, then the title's other official trailers, then a YouTube search) instead of giving up on the first one. 🎞 Trailer opens full screen with sound, says it's loading, and says so if none will play. Scrolling quickly no longer makes the title you stop on wait for the trailers of the ones you passed.
 
