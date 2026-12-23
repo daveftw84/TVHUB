@@ -397,12 +397,13 @@ fun NetflixHome(vm: PlexViewModel) {
                 val rowsState = androidx.compose.foundation.lazy.rememberLazyListState()
                 LazyColumn(Modifier.fillMaxWidth().weight(1f).onFocusChanged { TopBarAuto.hide = it.hasFocus }
                     // Once scrolled, the row above fades out at the top edge instead of leaving a cut-off strip (as on Home).
+                    // Up to 19 dp of it shows (the focused poster grows, which moves its row down); a title with a note starts at 30 dp.
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.run { if (rowsState.canScrollBackward) Offscreen else Auto } }
                     .drawWithContent {
                         drawContent()
                         if (rowsState.canScrollBackward) drawRect(Brush.verticalGradient(
-                            0f to Color.Transparent, (12.dp.toPx() / size.height).coerceIn(0f, 1f) to Color.Transparent,
-                            (20.dp.toPx() / size.height).coerceIn(0f, 1f) to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                            0f to Color.Transparent, (20.dp.toPx() / size.height).coerceIn(0f, 1f) to Color.Transparent,
+                            (28.dp.toPx() / size.height).coerceIn(0f, 1f) to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     },
                     state = rowsState, contentPadding = PaddingValues(bottom = 32.dp), content = rows)
             }

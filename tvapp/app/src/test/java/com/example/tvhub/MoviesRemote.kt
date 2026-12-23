@@ -85,7 +85,9 @@ class MoviesRemoteScreens {
         fun fill() = scenario.onActivity {
             put("server", PlexServer("Test", "http://127.0.0.1:9", "x"))
             put<PlexState>("state", PlexState.Ready)
+            put("hubContinue", listOf(services[0].second[0]))   // so the page doesn't load its own rows from the internet
             put("hubServices", services)
+            put("hubDynamic", emptyList<Pair<String, List<HubTitle>>>())
         }
         fill()
         Opt.set(Opt.START_TAB, "MOVIES")
@@ -94,16 +96,17 @@ class MoviesRemoteScreens {
         settle(2_000); fill(); settle(1_000)
 
         var presses = 0
+        val path = StringBuilder(focused())
         while (!focused().contains("Film C") && presses++ < 25) {
             scenario.onActivity {
                 it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)); it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN))
             }
-            fill(); settle(800)
+            fill(); settle(800); path.append(" > ").append(focused())
         }
         repeat(6) { Thread.sleep(200); settle(300) }   // the posters load
         val shot = File(out, "tv_movies_rows.png")
         compose.onRoot().captureRoboImage(shot.path)
-        if (!focused().contains("Film C")) { problems.append("Down never reached the third row [focus: ${focused()}]\n"); return }
+        if (!focused().contains("Film C")) { problems.append("Down never reached the third row [$path]\n"); return }
 
         // The row above must really reach under the billboard here (else this checks nothing), and must not be seen there.
         val top = (540 * 0.52f * 2).toInt()   // px, where the rows begin
