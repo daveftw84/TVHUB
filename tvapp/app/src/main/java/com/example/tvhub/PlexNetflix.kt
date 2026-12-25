@@ -150,7 +150,7 @@ fun NetflixHome(vm: PlexViewModel) {
                     var tmdbLogo by remember(hero) { mutableStateOf<String?>(null) }
                     if (fanLogo == null) LaunchedEffect(hero) { tmdbLogo = runCatching { Tmdb.forItem(hero)?.logo }.getOrNull() }
                     val logo = fanLogo ?: tmdbLogo ?: hero.clearLogo?.let { vm.image(it, 600, 240) }
-                    if (logo != null) AsyncImage(model = logo, contentDescription = hero.displayTitle, contentScale = ContentScale.Fit,
+                    if (logo != null) TitleLogo(logo, hero.displayTitle,
                         alignment = if (tv) Alignment.CenterStart else Alignment.Center,
                         modifier = Modifier.padding(vertical = 6.dp).height(if (compact) 64.dp else if (tv) 90.dp else 80.dp).fillMaxWidth())
                     else Text(hero.displayTitle, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (compact) 32.sp else if (tv) 40.sp else 34.sp, maxLines = 2,

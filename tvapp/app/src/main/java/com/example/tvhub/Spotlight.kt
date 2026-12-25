@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -163,7 +164,7 @@ fun SpotlightBackdrop(plex: PlexViewModel, modifier: Modifier = Modifier) {
         }
         // The picture fills the screen; it fades on the left (behind the story) and at the bottom (behind the rows).
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to bg.copy(alpha = 0.85f), 0.38f to bg.copy(alpha = 0.45f), 0.7f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Transparent, 0.75f to bg.copy(alpha = 0.85f), 1f to bg)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.38f to Color.Transparent, 0.6f to bg.copy(alpha = 0.8f), 0.76f to bg, 1f to bg)))
     }
 }
 
@@ -197,8 +198,7 @@ fun SpotlightInfo(plex: PlexViewModel, modifier: Modifier = Modifier, onPlay: ((
             var logoShown by remember(logo) { mutableStateOf(false) }
             Box(Modifier.height(72.dp), contentAlignment = Alignment.CenterStart) {
                 if (!logoShown) Text(t.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (logo != null) AsyncImage(model = logo, contentDescription = t.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,
-                    onSuccess = { logoShown = true }, modifier = Modifier.height(72.dp).fillMaxWidth())
+                if (logo != null) TitleLogo(logo, t.title, Modifier.height(72.dp).fillMaxWidth()) { logoShown = true }
             }
             val i = t.item
             val kind = when (i?.type) { "movie" -> "movies"; "show" -> "shows"; null -> t.traktId?.let { if (it.isShow) "shows" else "movies" }; else -> null }
@@ -245,6 +245,34 @@ fun SpotlightInfo(plex: PlexViewModel, modifier: Modifier = Modifier, onPlay: ((
             }
         }
     }
+}
+
+/** A title's logo. Mostly black ones, made for light backgrounds, are drawn in white so they can be read on the dark page. */
+@Composable
+fun TitleLogo(url: String, title: String, modifier: Modifier = Modifier, alignment: Alignment = Alignment.CenterStart, onShown: () -> Unit = {}) {
+    val ctx = LocalContext.current
+    // Not a hardware bitmap: its pixels have to be readable to tell how dark it is.
+    val request = remember(url) { coil.request.ImageRequest.Builder(ctx).data(url).allowHardware(false).build() }
+    var dark by remember(url) { mutableStateOf(false) }
+    AsyncImage(model = request, contentDescription = title, contentScale = ContentScale.Fit, alignment = alignment,
+        colorFilter = if (dark) androidx.compose.ui.graphics.ColorFilter.tint(Color.White) else null,
+        onSuccess = { dark = runCatching { isDarkLogo(it.result.drawable) }.getOrDefault(false); onShown() }, modifier = modifier)
+}
+
+/** Mostly black lettering with next to no light parts. Logos that fill their box are left alone (they'd turn into a white block). */
+internal fun isDarkLogo(d: android.graphics.drawable.Drawable): Boolean {
+    val w = 64; val h = 24
+    val px = IntArray(w * h)
+    d.toBitmap(w, h).getPixels(px, 0, w, 0, 0, w, h)
+    var solid = 0; var black = 0; var light = 0
+    px.forEach { c ->
+        if (c ushr 24 > 128) {
+            solid++
+            val lum = (299 * (c shr 16 and 255) + 587 * (c shr 8 and 255) + 114 * (c and 255)) / 1000
+            if (lum < 60) black++ else if (lum > 160) light++
+        }
+    }
+    return solid > 0 && solid < px.size * 0.65f && black > solid * 0.4f && light < solid * 0.15f
 }
 
 @Composable
