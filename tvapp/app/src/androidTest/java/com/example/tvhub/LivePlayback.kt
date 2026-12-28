@@ -65,6 +65,8 @@ class LivePlayback {
 
     private val problems = ArrayList<String>()
     private lateinit var vm: LiveViewModel
+    private var texture: SurfaceTexture? = null
+    private var surface: Surface? = null
     private fun <T> main(f: () -> T): T { var v: T? = null; inst.runOnMainSync { v = f() }; @Suppress("UNCHECKED_CAST") return v as T }
     private fun say(s: String) = android.util.Log.i("LivePlayback", s)
     private fun state() = main { "pos ${vm.player.currentPosition} state ${vm.player.playbackState} playing ${vm.player.isPlaying} behind ${vm.behind} ${vm.behindMs} ms, item ${vm.player.currentMediaItem?.localConfiguration?.uri}, error ${vm.playError}" }
@@ -85,7 +87,9 @@ class LivePlayback {
         main {
             Opt.init(app); Opt.set("onboarded", true); Opt.set(LangMode.FREE, false)
             vm = LiveViewModel(app)
-            vm.player.setVideoSurface(Surface(SurfaceTexture(0).apply { setDefaultBufferSize(256, 144) }))
+            // Held on to: once collected, the decoder has nowhere to draw. Nothing takes the pictures out, so they're dropped as they come.
+            texture = SurfaceTexture(false).apply { setDefaultBufferSize(256, 144) }; surface = Surface(texture)
+            vm.player.setVideoSurface(surface)
         }
     }
     private fun done() { main { vm.playbackAllowed = false; vm.player.release() }; if (problems.isNotEmpty()) fail(problems.joinToString("\n")) }
