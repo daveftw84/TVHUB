@@ -80,7 +80,9 @@ class LivePlayback {
         Thread.sleep(2_000)
         val p2 = main { vm.player.currentPosition }; val f2 = frames()
         if (p2 - p < 1_000 || f2 - f < 10) say("position $p > $p2, frames $f > $f2")
-        return p2 - p >= 1_000 && f2 - f >= 10
+        // An HLS position counts from the start of what the provider keeps, which moves along: there only the pictures tell.
+        val moves = p2 - p >= 1_000 || main { vm.player.currentManifest != null && vm.player.isPlaying }
+        return moves && f2 - f >= 10
     }
 
     private fun setUp() {
