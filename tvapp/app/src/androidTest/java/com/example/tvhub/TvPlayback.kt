@@ -38,7 +38,7 @@ class TvPlayback {
         say(l); if (!ok) problems += l
     }
     private fun shot(name: String) = runCatching {
-        File(app.getExternalFilesDir("shots"), "$name.png").outputStream().use { inst.uiAutomation.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        File(File(app.filesDir, "shots").apply { mkdirs() }, "$name.png").outputStream().use { inst.uiAutomation.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
     }.onFailure { say("no picture $name: $it") }
     private fun plays(): Boolean {
         var n = 0; while (!main { vm.player.isPlaying } && n++ < 200) Thread.sleep(100)
@@ -79,7 +79,7 @@ class TvPlayback {
             press(KeyEvent.KEYCODE_DPAD_CENTER, 1_800); check("the controls offer to go back", shows("⏪ 30 s")); shot("2_controls")
             press(KeyEvent.KEYCODE_BACK)
             press(KeyEvent.KEYCODE_MEDIA_REWIND, 1_500)
-            check("⏪ on the remote goes back", main { vm.behind }); check("and says how far", shows("behind live")); shot("3_back")
+            check("⏪ on the remote goes back", main { vm.behind }); check("and says how far", shows("behind live")); shot("3_back"); Thread.sleep(700); shows("nothing: just listing the texts again")
             check("it plays there", plays())
             press(KeyEvent.KEYCODE_MEDIA_PAUSE, 6_000); check("pause says so", shows("Paused") && !main { vm.player.playWhenReady }); shot("4_paused")
             val was = main { vm.behindMs }

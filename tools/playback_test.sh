@@ -8,7 +8,7 @@ adb logcat -G 8M; adb logcat -c
 adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | tee $OUT/result.txt
 grep -q "^OK (" $OUT/result.txt || bad=1
 echo "=== steps"; adb logcat -d -s LivePlayback:I | cut -c1-400
-adb pull /sdcard/Android/data/$P/files/shots $OUT/ >/dev/null 2>&1
+for f in $(adb shell run-as $P ls files/shots 2>/dev/null | tr -d '\r' | grep png); do adb exec-out run-as $P cat files/shots/$f > $OUT/$f; done
 
 # A recording while the device sleeps and while Android kills the app (needs root: the recorder isn't open to other apps).
 echo "=== sleep and kill"
