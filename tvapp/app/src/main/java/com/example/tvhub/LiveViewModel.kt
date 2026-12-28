@@ -19,6 +19,7 @@ import org.json.JSONObject
 
 class LiveViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = AppPrefs(app)
+    private val shift = TimeShift(app)      // pause and rewind live TV (before the player: it reads through it)
     val player: ExoPlayer = buildPlayer(app).also { RingDoor.track(it); VoiceControl.track(it); PlayerExtras.track(it) }
 
     /** The Live TV player, built with Settings > Playback: buffer size, real-time streams, user agent, captions. */
@@ -41,7 +42,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             .setBufferDurationsMs(minMs, maxMs, startMs, startMs * 2).build()
         val ua = Opt.str("user_agent", "").ifBlank { USER_AGENT }
         // Kept-alive connections (and Cloudflare DNS when it's on, Settings > Network) for faster channel changes.
-        val sources = Net.mediaSources(app, ua)
+        val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(app)
+            .setDataSourceFactory(shift.wrap(androidx.media3.datasource.DefaultDataSource.Factory(app, Net.dataSource(ua)), ua))
         if (realtime) sources.setLiveTargetOffsetMs(2_000)
         val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(app).setEnableDecoderFallback(true)
             .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
@@ -78,6 +80,10 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                     // Watching from the archive: the backups, http retry, free stand-in and reconnect below are all for the
                     // live stream, and quietly switching to live while it still says "from the archive" was confusing.
                     if (catchupOf != null) { playError = describe(error); return }
+                    // Paused so long that the provider dropped this part: it goes on from the copy when you press play.
+                    if (pausedAt > 0 && error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) return
+                    // Watching from the copy on this device and it ended or broke: the channel itself again.
+                    if (onCopy()) { tune(liveUrl); return }
                     // Fell behind the live window (the provider moved its edge): back to live quietly, up to 3 times a minute.
                     if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && catchupOf == null) {
                         val now = System.currentTimeMillis()
@@ -88,16 +94,14 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                     val alts = cur?.let { PlaylistMix.backups[it.url] }.orEmpty()
                     if (cur != null && backupTry < alts.size) {
                         val alt = alts[backupTry++]
-                        player.setMediaItem(MediaItem.fromUri(alt)); player.prepare(); player.playWhenReady = playbackAllowed
+                        tune(alt)
                         android.widget.Toast.makeText(getApplication(), Ui.tr("Trying backup link {0} of {1}", backupTry, alts.size), android.widget.Toast.LENGTH_SHORT).show()
                         return
                     }
                     // https failed? Try the same link over http once.
                     if (cur != null && !triedHttp && cur.url.startsWith("https://")) {
                         triedHttp = true
-                        player.setMediaItem(MediaItem.fromUri(XtreamApi.httpVersion(cur.url)))
-                        player.prepare()
-                        player.playWhenReady = playbackAllowed
+                        tune(XtreamApi.httpVersion(cur.url))
                         return
                     }
                     // A game's feed is down: its next feed.
@@ -109,7 +113,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                             val alt = withContext(Dispatchers.IO) { runCatching { FreeChannels.standIn(cur.name) }.getOrNull() }
                             if (alt != null && current == cur) {
                                 playError = null
-                                player.setMediaItem(MediaItem.fromUri(alt.url)); player.prepare(); player.playWhenReady = playbackAllowed
+                                tune(alt.url)
                                 android.widget.Toast.makeText(getApplication(), Ui.tr("Playing a free backup of {0}", cur.name), android.widget.Toast.LENGTH_SHORT).show()
                             } else { playError = describe(error); if (Opt.bool(Opt.LIVE_RECONNECT, true)) reconnect() }
                         }
@@ -118,6 +122,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
                     playError = describe(error)
                     if (Opt.bool(Opt.LIVE_RECONNECT, true)) reconnect()
                 }
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { onPauseChanged(playWhenReady) }
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     if (isPlaying) { playError = null; reconnects = 0 }
                 }
@@ -143,7 +148,12 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         connecting = state == androidx.media3.common.Player.STATE_BUFFERING
         stallJob?.cancel()
         if (state == androidx.media3.common.Player.STATE_BUFFERING && Opt.bool(Opt.LIVE_RECONNECT, true) && catchupOf == null) {
-            stallJob = viewModelScope.launch { delay(7_000); if (player.playbackState == androidx.media3.common.Player.STATE_BUFFERING) failover("buffering") }
+            stallJob = viewModelScope.launch { delay(7_000); if (player.playbackState == androidx.media3.common.Player.STATE_BUFFERING && player.playWhenReady) failover("buffering") }
+        }
+        // The provider closed the stream (or the copy on this device ran out): the picture used to just stop there.
+        if (state == androidx.media3.common.Player.STATE_ENDED && player.playbackState == state && current != null && catchupOf == null) {
+            if (onCopy() || behind) tune(liveUrl)
+            else if (!player.isCurrentMediaItemSeekable && Opt.bool(Opt.LIVE_RECONNECT, true)) reconnect()
         }
         if (watchJob == null) watchJob = viewModelScope.launch { freezeWatch() }
     }
@@ -194,14 +204,15 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     /** Next backup link of the channel (merged duplicates), then a plain reload. Remembers which links work. */
     private fun failover(why: String) {
         val cur = current ?: return
-        StreamHealth.bad(player.currentMediaItem?.localConfiguration?.uri?.toString() ?: cur.url)
+        if (behind) { tune(liveUrl); return }      // what was kept has a hole in it: the channel itself again
+        StreamHealth.bad(liveUrl.ifEmpty { cur.url })
         val alts = (listOf(cur.url) + PlaylistMix.backups[cur.url].orEmpty()).distinct()
         stalls++
         // A game with other feeds: go straight to the next feed (reloading a frozen feed rarely helps).
         if (gameFeeds.size > 1 && nextFeed()) return
         if (alts.size > 1) {
             val next = alts[stalls % alts.size]
-            player.setMediaItem(MediaItem.fromUri(next)); player.prepare(); player.playWhenReady = playbackAllowed
+            tune(next)
             android.widget.Toast.makeText(getApplication(), Ui.tr(when (why) { "frozen" -> "Picture froze: switched to another link"; "loop" -> "The stream kept repeating: switched to another link"; else -> "Buffering: switched to another link" }), android.widget.Toast.LENGTH_SHORT).show()
         } else if (stalls >= 2 && nextFeed()) Unit else reconnect()
     }
@@ -218,9 +229,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             delay(wait)
             val cur = current ?: return@launch
             if (cur != forCh) return@launch
-            player.setMediaItem(MediaItem.fromUri(cur.url))
-            player.prepare()
-            player.playWhenReady = playbackAllowed
+            tune(cur.url)
         }
     }
 
@@ -232,19 +241,142 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         if (current?.url != ch.url) last = current
         current = ch
         catchupOf = p
+        shift.arm(null); behind = false; pausedAt = 0; keepJob?.cancel()
         player.setMediaItem(MediaItem.fromUri(u))
         player.prepare()
         player.playWhenReady = true
         return true
     }
     /** Replays from the archive: jump [minutes] ahead (⏩ skips a game's halftime, 15 minutes). Asks the archive again from the new time. */
-    fun skipAhead(minutes: Int = 15): Boolean {
+    fun skipAhead(minutes: Int = 15): Boolean = moveInArchive(minutes * 60_000L)
+    private fun moveInArchive(ms: Long): Boolean {
         val p = catchupOf ?: return false
         val ch = current ?: return false
-        val from = p.start + player.currentPosition + minutes * 60_000L
+        val from = p.start + player.currentPosition + ms
         if (from >= minOf(p.end, System.currentTimeMillis()) - 60_000L) return false
         return playCatchup(ch, p.copy(start = from))
     }
+
+    // --- Pause and rewind live TV (TimeShift) ---
+    /** Watching behind live, after a pause or a rewind. */
+    var behind by mutableStateOf(false)
+        private set
+    private var liveUrl = ""
+    private var pausedAt = 0L
+    private var keepJob: Job? = null
+    /** HLS (or DASH): the player itself can move inside what the provider keeps. A raw stream counts as "live" too, but has no playlist. */
+    private val hlsLive: Boolean get() = player.isCurrentMediaItemLive && player.currentManifest != null
+    private fun onCopy() = player.currentMediaItem?.localConfiguration?.uri?.scheme == TimeShift.SCHEME
+
+    /** Plays a live link from now. A paused channel that has to connect again stays paused. */
+    private fun tune(url: String, play: Boolean = playbackAllowed && player.playWhenReady) {
+        behind = false; keepJob?.cancel(); left = false
+        pausedAt = 0
+        liveUrl = url
+        shift.arm(url)
+        player.setMediaItem(MediaItem.fromUri(url)); player.prepare(); player.playWhenReady = play
+    }
+    private fun playCopy(from: Long) {
+        val s = shift.session ?: return
+        shift.keepAlive = true; behind = true
+        shift.opened(s.ring.msAt(from)); lastSeekAt = System.currentTimeMillis()
+        player.setMediaItem(MediaItem.fromUri(TimeShift.uri(from))); player.prepare()
+    }
+
+    /** Every pause and play comes through here: the remote, the buttons, the phone, a voice command. */
+    private fun onPauseChanged(play: Boolean) {
+        if (current == null || catchupOf != null || !playbackAllowed) return
+        if (SportMix.active) { if (!play) shift.stop(); return }     // four other streams are playing: not a pause
+        if (!play) {
+            pausedAt = System.currentTimeMillis()
+            shift.keepAlive = true; shift.paused = true
+            if (hlsLive) keepJob = viewModelScope.launch { delay(3_000); keepHls() }
+            return
+        }
+        if (pausedAt == 0L) return
+        val away = System.currentTimeMillis() - pausedAt
+        pausedAt = 0; keepJob?.cancel(); shift.paused = false
+        val s = shift.session
+        if (!hlsLive) {         // a raw stream: simply reads on from where it was
+            if (s != null && away > 3_000) behind = true
+            shift.keepAlive = behind
+        } else if (player.playbackState != androidx.media3.common.Player.STATE_IDLE && player.currentPosition > 4_000) {
+            if (s?.hls == true) shift.close()        // HLS, and the provider still has this part
+            if (away > 3_000) behind = true
+        } else if (s?.hls == true && s.ring.end > 0) playCopy(s.ring.start)
+        else { player.seekToDefaultPosition(); player.prepare(); behind = false }
+    }
+    /** Paused on an HLS channel: its provider only keeps the last half minute or so, so the rest is kept here. */
+    private fun keepHls() {
+        if (pausedAt == 0L || !hlsLive) return
+        val m = player.currentManifest as? androidx.media3.exoplayer.hls.HlsManifest ?: return
+        val pl = m.mediaPlaylist
+        if (pl.hasEndTag || pl.segments.isEmpty() || player.duration > 30 * 60_000L) return
+        if (pl.segments.any { it.initializationSegment != null } || m.multivariantPlaylist.audios.any { it.url != null }) return
+        val pos = player.currentPosition * 1000
+        val i = pl.segments.indexOfLast { it.relativeStartTimeUs <= pos }.coerceAtLeast(0)
+        shift.keepHls(pl.baseUri, pl.mediaSequence + i, Opt.str("user_agent", "").ifBlank { USER_AGENT })
+        shift.paused = true
+    }
+
+    /** Can this channel go back right now? */
+    val canShift: Boolean get() = when {
+        current == null -> false
+        catchupOf != null -> true
+        hlsLive -> player.isCurrentMediaItemSeekable && player.duration > 25_000
+        else -> shift.session?.let { it.ring.end > 0 } == true
+    }
+    /** How far behind live the picture is. */
+    val behindMs: Long get() = when {
+        catchupOf != null -> 0L
+        hlsLive -> (player.duration - player.currentPosition).coerceAtLeast(0)
+        else -> shift.session?.let { (it.ring.endMs - shift.at(player.currentPosition)).coerceAtLeast(0) } ?: 0L
+    }
+    /** Back (negative) or forward in a live channel; forward past the end is live again. False when it can't. */
+    fun shiftBy(ms: Long): Boolean {
+        if (current == null) return false
+        if (catchupOf != null) return moveInArchive(ms)
+        if (hlsLive) {
+            if (!canShift) return false
+            val to = player.currentPosition + ms
+            if (ms > 0 && to > player.duration - 10_000) { if (!behind) return false; goLive(); return true }
+            if (ms < 0 && player.currentPosition < 2_000) return false
+            player.seekTo(to.coerceAtLeast(0)); behind = true
+            return true
+        }
+        val ring = shift.session?.ring ?: return false
+        if (ring.end == 0L) return false
+        val at = shift.at(player.currentPosition)
+        if (ms > 0 && at + ms > ring.endMs - 6_000) { if (!behind) return false; goLive(); return true }
+        if (ms < 0 && at - ring.startMs < 2_000) return false
+        playCopy(ring.placeFor(maxOf(at + ms, ring.startMs)))
+        return true
+    }
+    /** Back to what's on now. */
+    fun goLive() {
+        if (current == null || catchupOf != null) return
+        val s = shift.session
+        when {
+            hlsLive -> { player.seekToDefaultPosition(); player.prepare(); behind = false }
+            // Still connected: the newest part is here already, no new connection needed.
+            s != null && !s.hls && s.receiving && s.ring.endMs - s.ring.startMs > 8_000 -> { playCopy(s.ring.placeFor(s.ring.endMs - 5_000)); behind = false; shift.keepAlive = false }
+            else -> tune(liveUrl)
+        }
+        pausedAt = 0; shift.paused = false; keepJob?.cancel()
+        if (playbackAllowed) player.playWhenReady = true
+    }
+
+    /** Another section has been open for a minute: the channel stops downloading, and connects again when you're back. */
+    private var left = false
+    private var leaveJob: Job? = null
+    private fun onAllowed(on: Boolean) {
+        leaveJob?.cancel()
+        if (!on) leaveJob = viewModelScope.launch {
+            delay(60_000)
+            if (current != null && catchupOf == null && !playbackAllowed) { shift.stop(); player.stop(); left = true }
+        } else if (left) tune(liveUrl, play = true)
+    }
+
     private var edgeSince = 0L
     @Volatile private var lastSeekAt = 0L
     private var edgeTries = 0
@@ -356,6 +488,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
 
     /** False while another tab is showing, so channel changes from Home don't start sound there. */
     var playbackAllowed = true
+        set(v) { if (field != v) { field = v; onAllowed(v) } }
 
     /** Channels you watched, newest first (for Home). */
     private var recentKeys by mutableStateOf(prefs.recentChannels)
@@ -1226,9 +1359,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         current = ch
         LangMode.liveChannelInMode = LangMode.isModeChannel(ch)
         PlaybackDoctor.newStream()
-        player.setMediaItem(MediaItem.fromUri(StreamHealth.best(ch.url, PlaylistMix.backups[ch.url].orEmpty())))
-        player.prepare()
-        player.playWhenReady = playbackAllowed
+        tune(StreamHealth.best(ch.url, PlaylistMix.backups[ch.url].orEmpty()), play = playbackAllowed)
         if (remember) {
             recentKeys = (listOf(ch.key) + recentKeys.filter { it != ch.key }).take(20)
             prefs.recentChannels = recentKeys
@@ -1361,6 +1492,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             newest = null
         }
         player.release()
+        shift.arm(null)
     }
 
     // ------------------------------------------------------------ Learning what you watch

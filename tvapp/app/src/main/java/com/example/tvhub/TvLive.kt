@@ -64,6 +64,7 @@ fun TvFullLive(vm: LiveViewModel) {
     var refocus by remember { mutableStateOf(0) }   // puts the remote back on the channel playing
     var digits by remember { mutableStateOf("") }
     val rootFocus = remember { FocusRequester() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
 
     // The banner shows on every channel change, then hides.
     LaunchedEffect(vm.current?.key) { banner = true }
@@ -114,6 +115,17 @@ fun TvFullLive(vm: LiveViewModel) {
                         poke++
                         return@onPreviewKeyEvent true
                     }
+                    // ⏪ ⏩: 30 seconds a press (holding the key: a few a second). Replays: ⏩ jumps 15 minutes (a game's halftime).
+                    KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD, KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD,
+                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, KeyEvent.KEYCODE_MEDIA_STEP_FORWARD -> {
+                        val back = code == KeyEvent.KEYCODE_MEDIA_REWIND || code == KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD || code == KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD
+                        if (e.nativeKeyEvent.repeatCount % 6 == 0 && vm.current != null) {
+                            if (!back && vm.catchupOf != null) vm.skipAhead(15) else moveLive(vm, ctx, if (back) -30_000 else 30_000)
+                        }
+                        if (!list) banner = true
+                        poke++
+                        return@onPreviewKeyEvent true
+                    }
                 }
                 if (list || controls || search) return@onPreviewKeyEvent false
                 // Holding ▲▼ used to start a new stream 20 times a second (a frozen box): one change per press.
@@ -129,8 +141,6 @@ fun TvFullLive(vm: LiveViewModel) {
                         true
                     }
                     KeyEvent.KEYCODE_INFO -> { banner = !banner; true }
-                    // Replays: ⏩ jumps 15 minutes (a game's halftime).
-                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { vm.skipAhead(15); banner = true; true }
                     in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> { digits = (digits + (code - KeyEvent.KEYCODE_0)).take(4); true }
                     in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> { digits = (digits + (code - KeyEvent.KEYCODE_NUMPAD_0)).take(4); true }
                     else -> false
@@ -139,6 +149,8 @@ fun TvFullLive(vm: LiveViewModel) {
     ) {
         LiveVideo(vm, Modifier.fillMaxSize(), remote = true)
         NerdStats(vm.player, Modifier.align(Alignment.TopStart))
+
+        PausedPill(vm, Modifier.align(Alignment.TopStart).padding(28.dp))
 
         // Typed channel number, top right like a cable box.
         if (digits.isNotEmpty()) {
@@ -173,10 +185,28 @@ fun TvFullLive(vm: LiveViewModel) {
     }
 }
 
+/** A stopped picture says why: "⏸ Paused · 2:10 behind live". */
+@Composable
+internal fun PausedPill(vm: LiveViewModel, modifier: Modifier) {
+    var text by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(vm) {
+        while (true) {
+            text = if (vm.current == null || vm.player.playWhenReady || !vm.playbackAllowed) null
+                else Ui.tr("⏸ Paused") + if (vm.canShift && vm.catchupOf == null) " · " + Ui.tr("{0} behind live", behindText(vm.behindMs)) else ""
+            delay(500)
+        }
+    }
+    text?.let { Text(it, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+        modifier = modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xCC000000)).padding(horizontal = 16.dp, vertical = 8.dp)) }
+}
+
 @Composable
 private fun InfoBanner(vm: LiveViewModel, ch: Channel, number: Int, controls: (@Composable () -> Unit)? = null) {
     val (now, next) = vm.nowNext(ch)
     val t = System.currentTimeMillis()
+    // Behind live after a pause or rewind: counted along while the banner shows.
+    var late by remember { mutableStateOf(vm.behindMs) }
+    LaunchedEffect(vm.behind) { while (vm.behind) { late = vm.behindMs; delay(1_000) } }
     // What the stream really is: resolution, frame rate, sound.
     val fmt = vm.player.videoFormat
     val audio = vm.player.audioFormat
@@ -184,6 +214,7 @@ private fun InfoBanner(vm: LiveViewModel, ch: Channel, number: Int, controls: (@
         fmt?.height?.takeIf { it > 0 }?.let { h -> when { h >= 2000 -> "4K"; h >= 1000 -> "FHD"; h >= 700 -> "HD"; else -> "SD" } },
         fmt?.frameRate?.takeIf { it > 0 }?.let { "${it.toInt()} FPS" },
         audio?.channelCount?.takeIf { it > 0 }?.let { if (it >= 6) "5.1" else if (it == 2) "STEREO" else "MONO" },
+        ("⏪ " + Ui.tr("{0} behind live", behindText(late))).takeIf { vm.behind },
         "CATCH-UP".takeIf { ch.archiveDays > 0 && vm.catchupOf == null },
         Ui.tr("⏩ = +15 MIN").takeIf { vm.catchupOf != null },            // replays: fast-forward skips halftime
         Ui.tr("🔁 AUTO-SWITCH").takeIf { vm.gameTitle != null && SportsCenter.switchMode() == "auto" },
@@ -325,12 +356,21 @@ suspend fun FocusRequester.requestSoon() {
     repeat(40) { if (runCatching { requestFocus() }.isSuccess) return; delay(50) }
 }
 
-/** Pause, or play again; after a pause a live channel jumps back to live. */
-private fun setLivePlaying(vm: LiveViewModel, on: Boolean) {
-    val p = vm.player
-    if (p.playWhenReady == on) return
-    p.playWhenReady = on
-    if (on && vm.catchupOf == null && p.isCurrentMediaItemLive) p.seekToDefaultPosition()
+/** Pause, or play on from the same place (LiveViewModel keeps what came in meanwhile). */
+private fun setLivePlaying(vm: LiveViewModel, on: Boolean) { if (vm.player.playWhenReady != on) vm.player.playWhenReady = on }
+
+/** "2:35" */
+internal fun behindText(ms: Long): String { val t = ms / 1000; return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t / 60 % 60, t % 60) else "%d:%02d".format(t / 60, t % 60) }
+
+/** ⏪ / ⏩ on a live channel, with a word when it can't go further. */
+internal fun moveLive(vm: LiveViewModel, ctx: android.content.Context, ms: Long) {
+    if (vm.shiftBy(ms)) return
+    val t = when {
+        ms > 0 -> "This is live already"
+        vm.canShift -> "That's as far back as it goes"
+        else -> "This channel can't go back yet"
+    }
+    android.widget.Toast.makeText(ctx, Ui.tr(t), android.widget.Toast.LENGTH_SHORT).show()
 }
 
 /** The player controls row on the full-screen picture (OK opens it). */
@@ -366,9 +406,29 @@ private fun LiveControls(vm: LiveViewModel, ch: Channel, onPoke: () -> Unit, onL
         Btn(if (paused) "▶ Play" else "⏸ Pause", Modifier.focusRequester(first)) {
             setLivePlaying(vm, !p.playWhenReady)
         }
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        // Once the channel has something to go back to (checked while the buttons show).
+        var canBack by remember { mutableStateOf(vm.canShift) }
+        LaunchedEffect(ch.key) { while (true) { canBack = vm.canShift; delay(1_000) } }
+        if (canBack) Btn("⏪ 30 s") { moveLive(vm, ctx, -30_000) }
+        if (vm.behind) {
+            Btn("⏩ 30 s") { moveLive(vm, ctx, 30_000); if (!vm.behind) runCatching { first.requestFocus() } }   // live again: this button goes
+            Btn("● Go live") { runCatching { first.requestFocus() }; vm.goLive() }
+        }
         Btn("☰ Channels") { onList() }
         Btn("🔍 Search") { onClose(); vm.searchRequest = "" }
         Btn("📅 Guide") { onClose(); Buttons.request(Buttons.Action.GUIDE) }
+        if (!Profiles.kids) {
+            val recording = ch.url in Recorder.active
+            Btn(if (recording) "■ Stop recording" else "⏺ Record") {
+                if (recording) Recorder.stop(ctx, ch.url)
+                else {
+                    val now = vm.nowNext(ch).first
+                    Recorder.start(ctx, ch.url, vm.nameOf(ch), (now?.end ?: (System.currentTimeMillis() + LiveViewModel.HOUR)) + Opt.int(Opt.REC_END, 2) * 60_000L)
+                    note = Ui.tr(if (now != null) "Recording until the programme ends" else "Recording for an hour")
+                }
+            }
+        }
         Btn(if (ch.key in vm.favorites) "★ Unfavorite" else "☆ Favorite") { vm.toggleFavorite(ch) }
         Btn("🔊 Audio") {
             val groups = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }

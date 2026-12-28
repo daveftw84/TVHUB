@@ -259,8 +259,7 @@ private fun ChannelMenu(vm: LiveViewModel, ch: Channel, onClose: () -> Unit, onP
             }
             item {
                 SheetGroup {
-                    val canRecord = !ch.url.substringBefore('?').endsWith(".m3u8")
-                    if (canRecord) SheetItem("⏺", if (now != null) "Record \"${now.title}\"" else "Record (1 hour)") {
+                    SheetItem("⏺", if (now != null) "Record \"${now.title}\"" else "Record (1 hour)") {
                         val end = now?.end ?: (System.currentTimeMillis() + LiveViewModel.HOUR)
                         Recorder.start(ctx, ch.url, vm.nameOf(ch), end + Opt.int(Opt.REC_END, 2) * 60_000L)
                         Toast.makeText(ctx, Ui.tr("Recording…"), Toast.LENGTH_SHORT).show()

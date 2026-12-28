@@ -32,7 +32,9 @@ fun RecordingsScreen() {
     var playing by remember { mutableStateOf<File?>(null) }
     var confirming by remember { mutableStateOf<File?>(null) }
 
-    LaunchedEffect(Unit) {
+    var infos by remember { mutableStateOf(Recorder.infos(ctx)) }
+    LaunchedEffect(Recorder.version) {
+        infos = Recorder.infos(ctx)
         while (true) {
             files = dir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() }.orEmpty()
             delay(3_000)
@@ -52,10 +54,26 @@ fun RecordingsScreen() {
 
         Recorder.active.forEach { (url, name) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("● Recording: $name", modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text("● Recording: $name")
+                    Recorder.status[url]?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                }
                 Button(onClick = { Recorder.stop(ctx, url) }, modifier = Modifier.focusRing(ButtonShape)) {
                     Text("Stop")
                 }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        // Recordings that never got anything: said here, not just missing from the list.
+        val failed = infos.values.filter { i -> files.none { it.name == i.file } && !File(dir, i.file).exists() }.sortedByDescending { it.at }
+        failed.take(3).forEach { i ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("⚠ " + i.name + " · " + java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault()).format(java.util.Date(i.at)))
+                    Text(i.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                OutlinedButton(onClick = { Recorder.setInfo(ctx, i.file, i.name, null); infos = Recorder.infos(ctx) }, modifier = Modifier.focusRing(ButtonShape)) { Text("OK") }
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -68,14 +86,14 @@ fun RecordingsScreen() {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ListRow(
                             title = f.nameWithoutExtension,
-                            subtitle = "%.0f MB".format(f.length() / 1_000_000.0),
+                            subtitle = "%.0f MB".format(f.length() / 1_000_000.0) + (infos[f.name]?.let { " · ⚠ " + it.note } ?: ""),
                             onClick = { playing = f },
                             modifier = Modifier.weight(1f),
                         )
                         OutlinedButton(
                             onClick = {
                                 if (confirming == f) {
-                                    f.delete()
+                                    f.delete(); Recorder.setInfo(ctx, f.name, "", null)
                                     files = files - f
                                     confirming = null
                                 } else {

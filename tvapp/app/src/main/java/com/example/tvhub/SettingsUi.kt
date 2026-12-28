@@ -497,6 +497,9 @@ fun PlayerBehaviorSettings() {
         SettingsDivider()
         SwitchRow("Auto stream failover", Opt.LIVE_RECONNECT, true, "Buffering over 7 seconds or a frozen picture switches to the channel's next link (or reloads it)")
         SettingsDivider()
+        ChoiceRow("Pause and rewind live TV", TimeShift.KEY, "30", listOf("0" to "Off", "15" to "15 minutes", "30" to "30 minutes", "60" to "1 hour", "120" to "2 hours"),
+            note = "Keeps the last part of the channel you're watching on this device (less when it's short on space). ⏪ and ⏩ on the remote move 30 seconds.")
+        SettingsDivider()
         SwitchRow("Autoplay next episode", "auto_next", true, "A 10 second countdown when the credits start. Off: playback stops at the credits")
         SettingsDivider()
         SwitchRow("Ask \"Are you still watching?\"", Binge.STILL, true, "After 3 episodes in a row or 90 minutes without pressing a button")

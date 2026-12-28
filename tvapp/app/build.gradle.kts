@@ -25,8 +25,9 @@ android {
         applicationId = "com.example.tvhub"
         minSdk = 23
         targetSdk = 34
-        versionCode = 262
-        versionName = "5.68"
+        versionCode = 263
+        versionName = "5.69"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -117,6 +118,10 @@ dependencies {
     implementation("com.google.mlkit:language-id:17.0.6")   // cloud gaming: scripts that run before the page (Better xCloud)
     implementation("androidx.documentfile:documentfile:1.0.1")   // "My own files": folders you pick
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
+
+    // Playback tests on an emulator (src/androidTest), run by the "playback" workflow.
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")

@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { Updater.loop(this@MainActivity) }
         DeviceCaps.init(this)
         AutoTune.maybeRun(this)   // first run on this device: measure the connection and set the best buffer
+        Recorder.resume(this)  // a recording that was cut short because Android closed the app
         RingDoor.start(this)   // Ring doorbell through the PC hub
         Alerts.start(this)     // corner pop-ups: score changes for favorite teams
     }

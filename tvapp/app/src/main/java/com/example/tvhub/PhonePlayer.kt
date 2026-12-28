@@ -333,7 +333,6 @@ private fun FullControls(vm: LiveViewModel, resize: Int, onResize: () -> Unit, o
                 val recording = cur.url in Recorder.active
                 Glyph(if (recording) "⏺" else "⤓", 26, if (recording) Red else Color.White) {
                     if (recording) Recorder.stop(ctx, cur.url)
-                    else if (cur.url.substringBefore('?').endsWith(".m3u8")) android.widget.Toast.makeText(ctx, Ui.tr("This channel can't be recorded (HLS)."), android.widget.Toast.LENGTH_SHORT).show()
                     else {
                         Recorder.start(ctx, cur.url, cur.name, (now?.end ?: (System.currentTimeMillis() + LiveViewModel.HOUR)) + Opt.int(Opt.REC_END, 2) * 60_000L)
                         android.widget.Toast.makeText(ctx, Ui.tr("Recording until the programme ends"), android.widget.Toast.LENGTH_SHORT).show()
@@ -349,16 +348,17 @@ private fun FullControls(vm: LiveViewModel, resize: Int, onResize: () -> Unit, o
         }
 
         // Middle: previous channel, rewind, play/pause, forward, next channel.
-        val seekable = vm.player.isCurrentMediaItemSeekable
+        @Suppress("UNUSED_VARIABLE") val every = tick
+        val seekable = vm.canShift
         Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
             Glyph("⏮", 34) { vm.previous(); touch++ }
-            Glyph("↺", 30, if (seekable) Color.White else Color(0x66FFFFFF)) { if (seekable) vm.player.seekBack(); touch++ }
+            Glyph("↺", 30, if (seekable) Color.White else Color(0x66FFFFFF)) { moveLive(vm, ctx, -15_000); touch++ }
             Box(Modifier.size(70.dp).clip(CircleShape).background(Color.White).clickable { vm.player.playWhenReady = !vm.player.playWhenReady; touch++ },
                 contentAlignment = Alignment.Center) {
                 @Suppress("UNUSED_VARIABLE") val t = tick
                 Text(if (vm.player.playWhenReady) "❚❚" else "▶", color = Color.Black, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             }
-            Glyph("↻", 30, if (seekable) Color.White else Color(0x66FFFFFF)) { if (seekable) vm.player.seekForward(); touch++ }
+            Glyph("↻", 30, if (seekable) Color.White else Color(0x66FFFFFF)) { moveLive(vm, ctx, 15_000); touch++ }
             Glyph("⏭", 34) { vm.next(); touch++ }
         }
 
@@ -381,6 +381,7 @@ private fun FullControls(vm: LiveViewModel, resize: Int, onResize: () -> Unit, o
                     Text("  /  " + hms(p.end - p.start), color = Color(0xFFAAAAAA))
                 }
                 Spacer(Modifier.weight(1f))
+                if (vm.behind) OutlineButton("● " + Ui.tr("Go live") + "  −" + behindText(vm.behindMs)) { vm.goLive(); touch++ }
                 Glyph("🔒", 24) { locked = true; shown = false }
                 Glyph(if (muted) "🔇" else "🔈", 24) { muted = !muted; vm.player.volume = if (muted) 0f else 1f; touch++ }
                 Glyph("⤡", 26) { onExit() }

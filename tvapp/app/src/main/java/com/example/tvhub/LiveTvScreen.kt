@@ -402,8 +402,6 @@ private fun NowPlayingBar(vm: LiveViewModel) {
     val cur = vm.current ?: return
     val (now, next) = vm.nowNext(cur)
     val recording = cur.url in Recorder.active
-    // Recording copies the raw stream, which only works for plain TS URLs, not HLS playlists.
-    val canRecord = !cur.url.substringBefore('?').endsWith(".m3u8")
 
     Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     val art = now?.let { vm.artworkFor(it) }
@@ -445,7 +443,6 @@ private fun NowPlayingBar(vm: LiveViewModel) {
             }
 
             Button(
-                enabled = recording || canRecord,
                 onClick = {
                     if (recording) {
                         Recorder.stop(ctx, cur.url)
@@ -457,13 +454,7 @@ private fun NowPlayingBar(vm: LiveViewModel) {
                 },
                 modifier = Modifier.focusRing(ButtonShape),
             ) {
-                Text(
-                    when {
-                        recording -> "■ Stop recording"
-                        canRecord -> "● Record"
-                        else -> "Can't record HLS"
-                    }
-                )
+                Text(if (recording) "■ Stop recording" else "● Record")
             }
         }
     }

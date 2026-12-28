@@ -111,12 +111,18 @@ class LiveRemoteScreens {
         check("play/pause key with controls open", "paused" to !vm.player.playWhenReady, "button says Play" to focused().contains("Play"))
         press(ok)
         check("OK on Play", "playing" to vm.player.playWhenReady, "button says Pause" to focused().contains("Pause"))
-        repeat(7) { press(KeyEvent.KEYCODE_DPAD_RIGHT, 300) }
+        repeat(8) { press(KeyEvent.KEYCODE_DPAD_RIGHT, 300) }
         check("▶ to the last button", "focus on Last channel" to focused().contains("Last channel")); shot("3_controls_end")
         settle(9_000)
         check("controls left alone", "controls hidden, focus on the picture" to picture())
         press(ok); press(back)
         check("Back on the controls", "controls closed, focus on the picture" to picture(), "still playing" to vm.player.playWhenReady)
+        press(KeyEvent.KEYCODE_MEDIA_REWIND)
+        check("⏪ with nothing to go back to", "same channel, still playing" to (vm.current == a && vm.player.playWhenReady && !vm.behind))
+        press(KeyEvent.KEYCODE_MEDIA_PAUSE)
+        check("pause key on the picture", "says it's paused" to shows("⏸ Paused")); shot("3b_paused")
+        press(KeyEvent.KEYCODE_MEDIA_PLAY)
+        check("play key on the picture", "playing" to vm.player.playWhenReady, "no paused sign" to !shows("⏸ Paused"))
         press(KeyEvent.KEYCODE_CHANNEL_UP)
         val b = vm.current
         check("Channel up", "next channel" to (b != null && b != a))
