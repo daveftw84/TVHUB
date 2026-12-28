@@ -375,6 +375,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
             delay(60_000)
             if (current != null && catchupOf == null && !playbackAllowed) { shift.stop(); player.stop(); left = true }
         } else if (left) tune(liveUrl, play = true)
+        // Back within the minute: what came in meanwhile is skipped, unless you were watching behind live on purpose.
+        else if (current != null && catchupOf == null && !behind && pausedAt == 0L && !hlsLive && shift.session != null && behindMs > 15_000) goLive()
     }
 
     private var edgeSince = 0L

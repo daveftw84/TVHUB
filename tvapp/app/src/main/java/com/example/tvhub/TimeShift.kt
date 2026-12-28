@@ -104,13 +104,14 @@ class TimeShift(ctx: Context) {
 
         override fun run() {
             var err: IOException? = null
-            if (first != null) {
+            val live = first
+            if (live != null) {
                 try {
                     s.feed.feed(head, 0, head.size)
                     val b = ByteArray(64 * 1024)
-                    while (going()) { val n = first.read(b, 0, b.size); if (n < 0) break; s.feed.feed(b, 0, n) }
+                    while (going()) { val n = live.read(b, 0, b.size); if (n < 0) break; s.feed.feed(b, 0, n) }
                 } catch (e: IOException) { err = e } catch (e: Exception) { err = IOException(e) }
-                runCatching { first.close() }
+                runCatching { live.close() }
             }
             if (going() && !broken && (first == null || keepAlive)) {
                 err = null

@@ -120,7 +120,7 @@ class RecorderService : Service() {
                 Recorder.jobs(this).forEach { j ->
                     val url = j.optString("url")
                     if (j.optLong("end") > now + 5_000) start(url, j.optString("name", "Channel"), j.optLong("end"), j.optString("file").ifEmpty { null }, j.optLong("lost"))
-                    else if (url !in running) Recorder.saveJob(this, url, null)
+                    else if (!running.containsKey(url)) Recorder.saveJob(this, url, null)
                 }
             }
         }
