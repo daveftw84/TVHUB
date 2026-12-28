@@ -13,6 +13,8 @@ adb pull /sdcard/Android/data/$P/files/shots $OUT/ >/dev/null 2>&1
 # A recording while the device sleeps and while Android kills the app (needs root: the recorder isn't open to other apps).
 echo "=== sleep and kill"
 adb root; sleep 3; adb wait-for-device
+if [ "$(adb shell id -u | tr -d '\r')" != 0 ]; then echo "SHELL skipped: this emulator doesn't allow it"; exit $bad; fi
+held() { adb shell dumpsys power | sed -n '/^Wake Locks: size/,/^$/p' | grep "tvhub:recording"; }    # held now, not the log of past ones
 python3 ../tools/fake_provider.py app/src/androidTest/assets > $OUT/provider.txt 2>&1 & PROVIDER=$!
 adb shell am force-stop $P; adb shell am start -n $P/.MainActivity >/dev/null; sleep 12
 END=$(( ($(date +%s) + 75) * 1000 ))
@@ -21,7 +23,7 @@ sleep 8
 R=/sdcard/Android/data/$P/files/recordings
 size() { adb shell "cat $R/Sleepy* 2>/dev/null | wc -c" | tr -d '\r '; }
 adb shell input keyevent KEYCODE_SLEEP; sleep 3
-adb shell dumpsys power | grep -q "tvhub:recording" && echo "SHELL ok: the device is kept awake" || wrong "no wake lock while recording"
+held && echo "SHELL ok: the device is kept awake" || wrong "no wake lock while recording"
 adb shell dumpsys power | grep -m1 mWakefulness
 A=$(size); sleep 12; B=$(size); [ "$B" -gt "$((A + 60000))" ] && echo "SHELL ok: records with the screen off ($A > $B bytes)" || wrong "stopped with the screen off ($A > $B bytes)"
 PID=$(adb shell pidof $P | tr -d '\r'); echo "killing $PID"; adb shell kill -9 $PID; sleep 15
@@ -32,7 +34,7 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell ls -l $R; N=$(adb shell "ls $R | grep -c Sleepy" | tr -d '\r'); [ "$N" = 1 ] && echo "SHELL ok: one file" || wrong "$N files"
 NOTE=$(adb shell cat /data/data/$P/shared_prefs/tvhub_recordings.xml); echo "$NOTE"; echo "$NOTE" | grep -q "missing: the connection" && echo "SHELL ok: says what is missing" || wrong "says nothing about the hole"
 echo "$NOTE" | grep -q "10.0.2.2" && wrong "the job is still there"
-adb shell dumpsys power | grep -q "tvhub:recording" && wrong "still keeps the device awake afterwards"
+held && wrong "still keeps the device awake afterwards" || echo "SHELL ok: the device may sleep again"
 kill $PROVIDER
 echo "=== app errors"; adb logcat -d -s AndroidRuntime:E ActivityManager:W ExoPlayerImplInternal:E | grep -i "tvhub\|FATAL\|Exception" | tail -40
 exit $bad

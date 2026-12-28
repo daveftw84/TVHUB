@@ -26,7 +26,13 @@ class TvPlayback {
     private fun <T> main(f: () -> T): T { var v: T? = null; inst.runOnMainSync { v = f() }; @Suppress("UNCHECKED_CAST") return v as T }
     private fun say(s: String) = android.util.Log.i("LivePlayback", s)
     private fun press(code: Int, wait: Long = 900) { inst.sendKeyDownUpSync(code); Thread.sleep(wait) }
-    private fun shows(t: String) = inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(t)?.isNotEmpty() == true
+    /** Everything written on the screen (Compose doesn't answer a search by text, so it's read node by node). */
+    private fun texts(): List<String> {
+        val out = ArrayList<String>()
+        fun walk(n: android.view.accessibility.AccessibilityNodeInfo?) { if (n == null) return; n.text?.let { out += it.toString() }; n.contentDescription?.let { out += it.toString() }; for (i in 0 until n.childCount) walk(n.getChild(i)) }
+        walk(inst.uiAutomation.rootInActiveWindow); return out
+    }
+    private fun shows(t: String): Boolean { val all = texts(); return all.any { t in it }.also { if (!it) say("no \"$t\" in $all") } }
     private fun check(what: String, ok: Boolean) {
         val l = "${if (ok) "ok" else "WRONG"}: TV: $what [" + main { "${vm.current?.name} playing ${vm.player.isPlaying} behind ${vm.behind} ${vm.behindMs} ms, error ${vm.playError}" } + "]"
         say(l); if (!ok) problems += l
@@ -77,7 +83,7 @@ class TvPlayback {
             check("it plays there", plays())
             press(KeyEvent.KEYCODE_MEDIA_PAUSE, 6_000); check("pause says so", shows("Paused") && !main { vm.player.playWhenReady }); shot("4_paused")
             val was = main { vm.behindMs }
-            press(KeyEvent.KEYCODE_MEDIA_PLAY); check("play carries on behind live", plays() && main { vm.behindMs } in was - 1_500..was + 4_000 && !shows("Paused"))
+            press(KeyEvent.KEYCODE_MEDIA_PLAY); check("play carries on behind live", plays() && main { vm.behindMs } in was - 1_500..was + 4_000 && texts().none { "Paused" in it })
             press(KeyEvent.KEYCODE_DPAD_CENTER, 1_500); repeat(3) { press(KeyEvent.KEYCODE_DPAD_RIGHT, 400) }; shot("5_go_live")
             press(KeyEvent.KEYCODE_DPAD_CENTER); check("the Go live button goes live", plays() && !main { vm.behind } && main { vm.behindMs } < 10_000)
             check("one connection through all of it", p.connections == 1)
