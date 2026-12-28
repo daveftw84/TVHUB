@@ -9,10 +9,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.OutputStream
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.Socket
 
 /**
  * Pause, rewind and recording with a real video player on an Android emulator, against a pretend provider that sends a real
@@ -22,47 +18,6 @@ import java.net.Socket
 class LivePlayback {
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val app = inst.targetContext.applicationContext as Application
-    private val video = inst.context.assets.open("live.ts").readBytes()
-    /** The pieces of the sample, 2 seconds each. */
-    private val pieces: List<IntRange> = inst.context.assets.open("live.m3u8").bufferedReader().readLines().filter { it.startsWith("#EXT-X-BYTERANGE:") }
-        .map { l -> l.substringAfter(':').split('@').let { (n, o) -> o.toInt() until o.toInt() + n.toInt() } }
-
-    private inner class Provider : AutoCloseable {
-        private val s = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
-        private val began = SystemClock.elapsedRealtime() - 6_000
-        private val open = java.util.concurrent.CopyOnWriteArrayList<Socket>()
-        @Volatile var connections = 0
-        @Volatile var down = false
-        val url = "http://127.0.0.1:${s.localPort}"
-        fun t() = SystemClock.elapsedRealtime() - began
-        private fun byteAt(ms: Long): Int { val i = (ms / 2000).toInt(); if (i >= pieces.size) return video.size; val p = pieces[i]; return p.first + ((p.last + 1 - p.first) * (ms % 2000) / 2000).toInt() }
-        fun drop() = open.forEach { runCatching { it.close() } }
-        init { Thread { while (true) { val c = try { s.accept() } catch (_: Exception) { break }; Thread { runCatching { c.use { serve(it) } } }.start() } }.start() }
-        private fun OutputStream.head(type: String, code: Int = 200, len: Int = -1) =
-            write("HTTP/1.1 $code X\r\nContent-Type: $type\r\n${if (len >= 0) "Content-Length: $len\r\n" else ""}Connection: close\r\n\r\n".toByteArray())
-        private fun serve(c: Socket) {
-            val r = c.getInputStream().bufferedReader(); val path = r.readLine()?.split(" ")?.get(1) ?: return
-            while (r.readLine()?.isNotEmpty() == true) { }
-            val o = c.getOutputStream()
-            if (down) { o.head("text/plain", 503); return }
-            when {
-                path == "/raw.ts" -> {
-                    connections++; open += c
-                    o.head("video/mp2t")
-                    var b = byteAt((t() - 5_000).coerceAtLeast(0)) + 50      // in the middle of a packet
-                    while (true) { val e = byteAt(t()); if (e > b) { o.write(video, b, e - b); o.flush(); b = e }; Thread.sleep(40) }
-                }
-                path == "/h.m3u8" -> {
-                    val last = (t() / 2000).toInt().coerceAtMost(pieces.size); val first = maxOf(0, last - 6)
-                    val text = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:$first\n" + (first until last).joinToString("") { "#EXTINF:2.0,\ns$it.ts\n" }
-                    o.head("application/vnd.apple.mpegurl", len = text.length); o.write(text.toByteArray())
-                }
-                else -> { val p = pieces[path.drop(2).substringBefore('.').toInt()]; o.head("video/mp2t", len = p.last + 1 - p.first); o.write(video, p.first, p.last + 1 - p.first) }
-            }
-        }
-        override fun close() { s.close(); drop() }
-    }
-
     private val problems = ArrayList<String>()
     private lateinit var vm: LiveViewModel
     private var texture: SurfaceTexture? = null
@@ -125,7 +80,12 @@ class LivePlayback {
 
             p.drop(); Thread.sleep(3_000)
             check("a dropped connection at live comes back by itself", plays(20_000) && p.connections >= 3)
+            check("only one connection is open", p.openNow() == 1)
             check("and it can still go back to before the drop", main { vm.shiftBy(-15_000) } && plays() && main { vm.behindMs } > 12_000)
+
+            main { vm.play(Channel("Raw 2", p.url + "/raw2.ts", "Test", null, null, uid = "raw2"), remember = false) }
+            check("another channel plays, live", plays(20_000) && !main { vm.behind })
+            check("the first channel's connection is closed", p.openNow() == 1)
         }
         done()
     }
@@ -141,6 +101,23 @@ class LivePlayback {
             val after = main { vm.behindMs }
             check("where it was (was $before behind, now $after)", after in 20_000..45_000 && main { vm.behind })
             main { vm.goLive() }; check("live again", plays() && !main { vm.behind } && main { vm.behindMs } < 15_000)
+        }
+        done()
+    }
+
+    /** What App.kt does when another section opens: the channel may not play there. */
+    @Test fun anotherSection() {
+        setUp()
+        fun away(on: Boolean) = main { vm.playbackAllowed = !on; vm.player.playWhenReady = !on }
+        Provider().use { p ->
+            main { vm.play(Channel("Raw", p.url + "/raw.ts", "Test", null, null, uid = "raw"), remember = false) }
+            check("a channel plays", plays(20_000))
+            away(true); Thread.sleep(20_000); away(false)
+            check("back after 20 seconds: live, same connection", plays() && !main { vm.behind } && main { vm.behindMs } < 12_000 && p.connections == 1)
+            away(true); Thread.sleep(64_000)
+            check("away for over a minute: the connection is closed", p.openNow() == 0)
+            away(false)
+            check("back again: it plays, live", plays(20_000) && !main { vm.behind } && p.connections == 2)
         }
         done()
     }
