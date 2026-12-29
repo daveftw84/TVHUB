@@ -55,7 +55,7 @@ class PhoneShowsScreens {
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
         Opt.init(app)
         Opt.set("onboarded", true); Opt.set(Opt.START_TAB, "GAMES"); Opt.set(Binge.PREVIEWS, false)
-        Opt.set(Tmdb.KEY, "test"); Opt.set(FreeAi.PROVIDER, "custom"); Opt.set(FreeAi.URL, "http://127.0.0.1:9")   // "keys" that reach nothing
+        Opt.set(Tmdb.KEY, "test"); Opt.set(FreeAi.PROVIDER, "custom"); Opt.set(FreeAi.URL, "http://127.0.0.1:9"); Opt.set(FreeAi.MODEL, "test")   // "keys" that reach nothing
         Profiles.chosen = true; Tips.enabled = false
         SetupUi.wizard = false; SetupUi.page = false; SetupUi.showAll = true
         val scenario = ActivityScenario.launch(MainActivity::class.java)

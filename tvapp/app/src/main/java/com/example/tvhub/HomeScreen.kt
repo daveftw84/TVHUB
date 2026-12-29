@@ -796,8 +796,10 @@ private fun SectionTitle(title: String, count: Int? = null, note: String? = null
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 // Plain titles: no emoji, counts or underlines (the posters carry the colour).
-                Text(plainTitle(title), style = MaterialTheme.typography.titleLarge,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Phones: a bit smaller, and a long one may take a second line instead of being cut off.
+                val tv = rememberIsTv()
+                Text(plainTitle(title), style = if (tv) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = if (tv) 1 else 2, overflow = TextOverflow.Ellipsis)
                 // The note gets whatever room the title leaves, on one line (never a narrow column of letters).
                 if (note != null) Text("   $note", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

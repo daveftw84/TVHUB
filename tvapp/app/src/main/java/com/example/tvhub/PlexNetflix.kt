@@ -172,7 +172,7 @@ fun NetflixHome(vm: PlexViewModel) {
                     // Side by side on one line each; with very large text a button moves to the next line instead of being squeezed.
                     @OptIn(ExperimentalLayoutApi::class)
                     FlowRow(Modifier.padding(top = 12.dp).onFocusChanged { heroFocused = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp, if (tv) Alignment.Start else Alignment.CenterHorizontally)) {
+                        horizontalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp, if (tv) Alignment.Start else Alignment.CenterHorizontally)) {
                         HeroButton("▶  Play", primary = true, modifier = Modifier.focusRequester(playFocus)) {
                             if (hero.playable) vm.play(hero) else vm.open(hero)
                         }
@@ -229,7 +229,7 @@ fun NetflixHome(vm: PlexViewModel) {
         // ✨ Claude's picks for you.
         // Hide watched: everywhere on the menus (Continue Watching and New Episodes stay), or only in the AI rows.
         item(key = "aiwatched") {
-            Row(Modifier.padding(horizontal = if (rememberIsTv()) 48.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.padding(horizontal = if (rememberIsTv()) 48.dp else 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill((if (vm.hideWatchedMenus) "✓ " else "") + Ui.tr("Hide watched")) { vm.toggleHideWatchedMenus() }
                 if (!vm.hideWatchedMenus && (vm.hubAi.isNotEmpty() || vm.personalRows.isNotEmpty()))
                     Pill((if (vm.hideWatchedAi) "✓ " else "") + Ui.tr("Hide watched in AI rows")) { vm.toggleHideWatchedAi() }
@@ -237,7 +237,7 @@ fun NetflixHome(vm: PlexViewModel) {
         }
         // While picks are being made, or when making them failed: say so, with a way to try again.
         if (vm.hubAi.isEmpty() && vm.aiStatus != null && AiPicks.on && !Profiles.kids) item(key = "aistatus") {
-            Row(Modifier.padding(horizontal = if (rememberIsTv()) 48.dp else 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal = if (rememberIsTv()) 48.dp else 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("✨ " + Ui.tr(vm.aiStatus ?: ""), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(12.dp))
                 Pill(Ui.tr("Try again")) { vm.loadAiPicks(emptyList(), force = true) }
@@ -475,7 +475,7 @@ private fun HeroButton(label: String, primary: Boolean = false, modifier: Modifi
     Text(label, color = if (primary) Color.Black else Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
         modifier = modifier.focusRing(RoundedCornerShape(6.dp), 1.06f).clip(RoundedCornerShape(6.dp))
             .background(if (primary) Color.White else Color(0x99606060)).clickable(onClick = onClick)
-            .padding(horizontal = if (rememberIsTv()) 22.dp else 14.dp, vertical = 10.dp))
+            .padding(horizontal = if (rememberIsTv()) 22.dp else 10.dp, vertical = 10.dp))
 }
 
 /** A phone banner's picture: the poster without lettering when there is one ([usual] otherwise); null while it's being looked up. */
