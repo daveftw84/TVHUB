@@ -62,10 +62,12 @@ fun AskBar(section: String?, onAsk: (String) -> Unit) {
         r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(onAsk)
     }
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val tv = rememberIsTv()
+    val edge = if (tv) 40.dp else 14.dp   // in line with the rows above and below
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Text(Ui.tr("Ask for something"), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(start = 40.dp, bottom = 8.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 40.dp)) {
+            modifier = Modifier.padding(start = edge, bottom = 8.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = edge)) {
             item(key = "mic") {
                 val shape = RoundedCornerShape(40.dp)
                 Row(Modifier.height(72.dp).focusRing(shape).clip(shape)
@@ -80,7 +82,7 @@ fun AskBar(section: String?, onAsk: (String) -> Unit) {
                         }
                     }.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("🎙", fontSize = 22.sp)
-                    Text(Ui.tr("Press OK and say what you want"), color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
+                    Text(if (tv) Ui.tr("Press OK and say what you want") else Ui.tr("Tap and say what you want"), color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
                 }
             }
             items(prompts.distinctBy { "p:" + it.text }, key = { "p:" + it.text }) { p ->

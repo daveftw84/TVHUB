@@ -1318,7 +1318,10 @@ private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null
 private fun PhoneBillboard(t: HubTitle, plex: PlexViewModel, onPlay: (HubTitle) -> Unit, onInfo: (HubTitle) -> Unit) {
     val bg = MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxWidth().aspectRatio(0.72f)) {
-        AsyncImage(model = t.poster, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        // The title is written below, so the poster is the one without it. (An episode's own numbers aren't its show's.)
+        val own = t.item?.takeIf { it.type == "movie" || it.type == "show" }
+        AsyncImage(model = phonePoster(plex, t.isShow(), t.traktId?.tmdb ?: own?.tmdb, t.traktId?.imdb ?: own?.imdb, own?.ratingKey ?: t.item?.showKey, t.poster),
+            contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
             0f to Color(0x66000000), 0.18f to Color.Transparent, 0.6f to Color.Transparent, 0.86f to bg.copy(alpha = 0.92f), 1f to bg)))
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {

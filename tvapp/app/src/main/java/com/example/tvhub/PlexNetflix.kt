@@ -114,7 +114,7 @@ fun NetflixHome(vm: PlexViewModel) {
                         var fan by remember(h) { mutableStateOf<Fanart.Art?>(null) }
                         if (Fanart.anyConfigured && h != null) LaunchedEffect(h) { fan = Fanart.bestForItem(h) }
                         // Fanart.tv comes first when you have a key; Plex's own art fills in.
-                        val img = h?.let { if (tv) fan?.background ?: vm.backdrop(it) else vm.poster(it, 600) }
+                        val img = h?.let { if (tv) fan?.background ?: vm.backdrop(it) else phonePoster(vm, it.type == "show", it.tmdb, it.imdb, it.ratingKey, vm.poster(it, 600)) }
                         if (img != null) AsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
                 }
@@ -169,7 +169,10 @@ fun NetflixHome(vm: PlexViewModel) {
                     if (tv) storyIn(when (hero.type) { "movie" -> "movies"; "show" -> "shows"; else -> null }, hero.imdb, hero.summary)?.let {
                         Text(it, color = Color(0xFFCCCCCC), maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)) }
-                    Row(Modifier.padding(top = 12.dp).onFocusChanged { heroFocused = it.hasFocus }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Side by side on one line each; with very large text a button moves to the next line instead of being squeezed.
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(Modifier.padding(top = 12.dp).onFocusChanged { heroFocused = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, if (tv) Alignment.Start else Alignment.CenterHorizontally)) {
                         HeroButton("▶  Play", primary = true, modifier = Modifier.focusRequester(playFocus)) {
                             if (hero.playable) vm.play(hero) else vm.open(hero)
                         }
@@ -216,10 +219,10 @@ fun NetflixHome(vm: PlexViewModel) {
         if (Ai.any && !Profiles.kids) {
             item(key = "ask") { AskBar(sec) { vm.ask(it) } }
             vm.askBusy?.let { q -> item(key = "askbusy") {
-                Text("✨ " + Ui.tr("Finding \"{0}\" on your Plex…").replace("{0}", q), color = Color(0xFFBBBBBB), modifier = Modifier.padding(start = 40.dp, top = 4.dp, bottom = 8.dp))
+                Text("✨ " + Ui.tr("Finding \"{0}\" on your Plex…").replace("{0}", q), color = Color(0xFFBBBBBB), modifier = Modifier.padding(start = if (tv) 40.dp else 14.dp, top = 4.dp, bottom = 8.dp))
             } }
             vm.askRow?.let { r -> if (vm.askBusy == null) item(key = "askrow") {
-                if (r.cards.isEmpty()) Text(r.reason, color = Color(0xFFBBBBBB), modifier = Modifier.padding(start = 40.dp, top = 4.dp, bottom = 8.dp))
+                if (r.cards.isEmpty()) Text(r.reason, color = Color(0xFFBBBBBB), modifier = Modifier.padding(start = if (tv) 40.dp else 14.dp, top = 4.dp, bottom = 8.dp))
                 else NfRow("✨ " + r.title, r.reason) { items(r.cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } }
             } }
         }
@@ -255,7 +258,7 @@ fun NetflixHome(vm: PlexViewModel) {
                 if (cards.size >= 3) item(key = "mine:$ri:" + row.title) { NfRow(row.title, row.reason) { items(cards) { t -> NfPoster(t, cardW, caption = true) { openTitle(t) } } } }
             }
             if (!Taste.picked) item(key = "tastecta") {
-                Row(Modifier.padding(start = 40.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(start = if (tv) 40.dp else 14.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Pill("❤  " + Ui.tr("Pick 3 you like for better picks")) { vm.showTaste = true }
                 }
             }
@@ -469,10 +472,19 @@ private fun Pill(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun HeroButton(label: String, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Text(label, color = if (primary) Color.Black else Color.White, fontWeight = FontWeight.Bold,
+    Text(label, color = if (primary) Color.Black else Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
         modifier = modifier.focusRing(RoundedCornerShape(6.dp), 1.06f).clip(RoundedCornerShape(6.dp))
             .background(if (primary) Color.White else Color(0x99606060)).clickable(onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 10.dp))
+            .padding(horizontal = if (rememberIsTv()) 22.dp else 14.dp, vertical = 10.dp))
+}
+
+/** A phone banner's picture: the poster without lettering when there is one ([usual] otherwise); null while it's being looked up. */
+@Composable
+internal fun phonePoster(vm: PlexViewModel, isShow: Boolean, tmdb: String?, imdb: String?, ratingKey: String?, usual: String?): String? {
+    val shown by produceState(if (Tmdb.configured) null else usual, isShow, tmdb, imdb, ratingKey, Tmdb.configured) {
+        value = vm.plainPoster(isShow, tmdb, imdb, ratingKey) ?: usual
+    }
+    return shown
 }
 
 @Composable
@@ -538,10 +550,10 @@ fun MyStuffScreen(vm: PlexViewModel, onClose: () -> Unit) {
         vm.myStuff.forEachIndexed { ri, (name, cards) ->
             item(key = "ms:$ri:$name") { NfRow(name, "${cards.size}") { items(cards) { t -> NfPoster(t, cardW, caption = true, keep = true, badge = if (t.item == null) Ui.tr("NOT ON PLEX") else null) { open(t) } } } }
         }
-        if (vm.myStuffLoading && vm.myStuff.isEmpty()) item { Text(Ui.tr("Loading…"), color = Color(0xFFBBBBBB), modifier = Modifier.padding(40.dp)) }
+        if (vm.myStuffLoading && vm.myStuff.isEmpty()) item { Text(Ui.tr("Loading…"), color = Color(0xFFBBBBBB), modifier = Modifier.padding(if (rememberIsTv()) 40.dp else 14.dp)) }
         if (!TraktAccount.signedIn) item {
             Text(Ui.tr("Sign in to Trakt (Settings › Accounts) to keep a watchlist, favourites and lists here, synced with your phone and other apps."),
-                color = Color(0xFFBBBBBB), modifier = Modifier.padding(horizontal = 40.dp, vertical = 16.dp))
+                color = Color(0xFFBBBBBB), modifier = Modifier.padding(horizontal = if (rememberIsTv()) 40.dp else 14.dp, vertical = 16.dp))
         }
     }
     }
@@ -594,7 +606,7 @@ private fun WideCard(vm: PlexViewModel, t: HubTitle, tv: Boolean, badge: String?
             Text("▶", color = Color.White, fontSize = 22.sp, modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(50))
                 .background(Color(0x66000000)).padding(horizontal = 12.dp, vertical = 4.dp))
             // "NEW EPISODE" (aired in the last 10 days) or "Airs Tue 9 PM" (this week, nothing to play yet).
-            badge?.let { Text(it, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1,
+            badge?.let { Text(it, color = Color(0xFF0A0A0A), fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1,
                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(3.dp)).background(Accent).padding(horizontal = 6.dp, vertical = 2.dp)) }
             if (t.progress > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66FFFFFF))) {
                 Box(Modifier.fillMaxWidth(t.progress.coerceIn(0.02f, 1f)).fillMaxHeight().background(Accent))
@@ -695,7 +707,7 @@ fun LibraryNetflix(vm: PlexViewModel, lib: PlexLibrary) {
                 item { GenreTile("A – Z", Color(0xFF1E88E5)) { vm.selectLibTab(LibTab.BROWSE) } }
             }
         }
-        if (rows.isEmpty()) item { Text("Building your rows…", color = Color.White, modifier = Modifier.padding(horizontal = 40.dp, vertical = 16.dp)) }
+        if (rows.isEmpty()) item { Text("Building your rows…", color = Color.White, modifier = Modifier.padding(horizontal = if (rememberIsTv()) 40.dp else 14.dp, vertical = 16.dp)) }
         rows.forEachIndexed { ri, r ->
             item(key = "lib:$ri:" + r.title) {
                 NfRow(r.title, note = r.note, onSeeAll = r.seeAll?.let { path -> { vm.openGrid(r.title, path) } }) {
@@ -774,7 +786,7 @@ private fun BrandHubScreen(vm: PlexViewModel, b: Brands.Brand, cardW: Dp, open: 
                 androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), color = Color(0xFF888888), strokeWidth = 3.dp)
             }
         } else if (shelves.isEmpty()) item(key = "bnone") {
-            Text(Ui.tr(if (vm.brandPlexOnly) "Nothing from here is on your Plex yet." else "Nothing found."), color = Color(0xFFBBBBBB), modifier = Modifier.padding(40.dp))
+            Text(Ui.tr(if (vm.brandPlexOnly) "Nothing from here is on your Plex yet." else "Nothing found."), color = Color(0xFFBBBBBB), modifier = Modifier.padding(if (rememberIsTv()) 40.dp else 14.dp))
         }
     }
 }

@@ -4010,6 +4010,13 @@ class PlexViewModel(app: Application) : AndroidViewModel(app) {
         return TmdbPosters.url(isShow, (if (own) item.tmdb else null) ?: ids?.first, (if (own) item.imdb else null) ?: ids?.second, width, plex)
     }
 
+    /** The poster for a banner that writes the title itself: TMDB's without lettering, or null when it has none. */
+    suspend fun plainPoster(isShow: Boolean, tmdb: String?, imdb: String?, ratingKey: String?): String? {
+        if (!Tmdb.configured) return null
+        val ids = index.ids(ratingKey)
+        return kotlinx.coroutines.withTimeoutOrNull(2_500) { runCatching { Tmdb.art(isShow, imdb ?: ids?.second, tmdb ?: ids?.first)?.plain }.getOrNull() }
+    }
+
     fun landscape(item: PlexItem, width: Int = 720): String? =
         server?.let { s ->
             val path = if (item.type == "episode") item.thumb ?: item.art else item.art ?: item.thumb

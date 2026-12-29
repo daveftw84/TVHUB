@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.70.** Phone pages tidied up: the buttons under the big picture stay on one line, the "NEW EPISODE" label is readable, "Ask for something" lines up with the other rows, and the big picture uses a poster without the title on it when there is one, so the title isn't shown twice.
+
 **5.69.** Pause and rewind live TV: press pause and carry on from the same spot, or go back with ⏪ on the remote or the "⏪ 30 s" button (up to 30 minutes, less when the device is short on space; Settings → Player Behavior). "● Go live" jumps back to what's on now. It uses the channel's one connection, so it doesn't count as a second device with your provider. Recordings no longer end when the connection drops: they connect again and carry on, work on HLS channels too, continue after Android closed the app, and tell you when something is missing. There's a Record button in the full-screen controls on TV.
 
 **5.68.** Easier to read: on a TV, Home's artwork fades to near-black behind the posters, and title logos that are mostly black are drawn in white (Home, Movies and TV Shows).

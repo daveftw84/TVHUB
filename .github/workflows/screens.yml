@@ -30,6 +30,20 @@ jobs:
         working-directory: tvapp
         run: gradle :app:testDebugUnitTest --tests '*Screens' --stacktrace
         continue-on-error: true
+      - name: Posters without lettering on TMDB (counts only)
+        continue-on-error: true
+        env:
+          K: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          k = os.environ["K"].strip()
+          for t, i, n in [("tv", 615, "Futurama"), ("tv", 456, "The Simpsons"), ("tv", 1396, "Breaking Bad"), ("tv", 502, "Sesame Street"), ("movie", 155, "The Dark Knight"), ("movie", 299534, "Avengers: Endgame"), ("tv", 94997, "House of the Dragon"), ("movie", 1022789, "Inside Out 2")]:
+              r = urllib.request.Request(f"https://api.themoviedb.org/3/{t}/{i}/images?include_image_language=en,null" + ("" if len(k) > 60 else "&api_key=" + k), headers={"Authorization": "Bearer " + k} if len(k) > 60 else {})
+              try: a = json.load(urllib.request.urlopen(r, timeout=15))["posters"]
+              except Exception as e: print("PLAIN", n, type(e).__name__); continue
+              print("PLAIN", n, sum(x["iso_639_1"] is None for x in a), "of", len(a))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

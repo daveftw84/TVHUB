@@ -13,7 +13,8 @@ import org.json.JSONObject
 object Tmdb {
     const val KEY = "tmdb_key"
     private const val IMG = "https://image.tmdb.org/t/p/"
-    data class Art(val poster: String?, val backdrop: String?, val logo: String?)
+    /** [plain]: a poster with no title on it, for places that write the title themselves. */
+    data class Art(val poster: String?, val backdrop: String?, val logo: String?, val plain: String? = null)
     private val cache = HashMap<String, Art?>()
     /** Your key from Settings, else the one built into the app. */
     val key: String get() = Opt.str(KEY, "").trim().ifEmpty { BuiltInKeys.tmdb }
@@ -73,9 +74,10 @@ object Tmdb {
                 val id = idFor(isShow, imdb, tmdb) ?: return@runCatching null
                 val o = get("/${if (isShow) "tv" else "movie"}/$id/images?include_image_language=$l,en,null")
                 // Best image: the wanted languages in order (null = no text on it), then the best rated.
-                fun pick(name: String, langs: List<String?>, png: Boolean = false): String? {
+                fun pick(name: String, langs: List<String?>, png: Boolean = false, only: Boolean = false): String? {
                     val a = o.optJSONArray(name) ?: return null
                     return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+                        .filter { !only || (if (it.isNull("iso_639_1")) null else it.optString("iso_639_1")) in langs }
                         .filter { !png || it.optString("file_path").endsWith(".png") }   // logos: PNG only (SVG doesn't draw)
                         .sortedWith(compareBy({ x -> langs.indexOf(if (x.isNull("iso_639_1")) null else x.optString("iso_639_1")).let { i -> if (i < 0) 9 else i } },
                             { x -> -x.optDouble("vote_average", 0.0) }))
@@ -85,6 +87,7 @@ object Tmdb {
                     poster = pick("posters", listOf(l, "en", null))?.let { IMG + "w500" + it },
                     backdrop = pick("backdrops", listOf(null, l, "en"))?.let { IMG + "w1280" + it },   // textless first
                     logo = pick("logos", listOf(l, "en", null), png = true)?.let { IMG + "w500" + it },
+                    plain = pick("posters", listOf(null), only = true)?.let { IMG + "w780" + it },
                 )
             }.getOrNull()
         }
