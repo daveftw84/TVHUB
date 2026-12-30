@@ -34,6 +34,7 @@ class PhoneShowsScreens {
     private lateinit var vm: PlexViewModel
 
     private fun settle(ms: Long) = repeat((ms / 50).toInt()) {
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()   // a change made by the test is drawn even when nothing else changes
         shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS)
         compose.mainClock.advanceTimeBy(50)
     }
@@ -106,7 +107,8 @@ class PhoneShowsScreens {
             val dark = (b.top.toInt() until b.bottom.toInt()).sumOf { y -> (b.left.toInt() until b.right.toInt()).count { x -> pic.getPixel(x, y) and 255 < 90 } }
             if (dark < 60) problems.append("NEW EPISODE can't be read ($dark dark pixels)\n")
         }
-        fill(); Opt.set(Opt.START_TAB, "HOME"); scenario.recreate(); SetupUi.wizard = false; SetupUi.page = false
+        fill(); Opt.set(HOME_ALL, true); Opt.set(Opt.START_TAB, "HOME");   // "Show every row": AI rows are off Home otherwise
+        scenario.recreate(); SetupUi.wizard = false; SetupUi.page = false
         // An AI row whose poster has everything at once: IMDb and Rotten Tomatoes scores, the library's own score, and TOP 10 or ✓.
         val digger = HubTitle("Digger", "Trending today", usual, PlexItem("Digger", "movie", ratingKey = "d1", year = 2026, rating = 7.7))
         val hunger = HubTitle("Hunger Games", "Trending today", usual, PlexItem("Hunger Games", "movie", ratingKey = "h1", year = 2026, rating = 9.3))
@@ -125,10 +127,12 @@ class PhoneShowsScreens {
         for (s in listOf("★ 7.7", "★ 9.3")) if (compose.onAllNodes(hasText(s), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) problems.append("a second score ($s) on a poster\n")
 
         // The alert, as a phone shows it.
+        while (Alerts.showing != null) scenario.onActivity { Alerts.dismiss() }   // a real game's alert (the test has internet)
         scenario.onActivity { Alerts.post("🔥", "Close game · NCAA Women", "Bucknell Bison vs Colgate Raiders\nBUCK by 2 · 0:45 - 4th\n" + Ui.tr("Press OK to watch")) { } }
-        settle(1_000)
+        repeat(3) { Thread.sleep(100); settle(500) }
         compose.onRoot().captureRoboImage(File(out, "phone_alert.png").path)
-        box("Tap to watch"); box("✕")
+        if (box("Tap to watch") == null) problems.append("the alert showing: ${Alerts.showing}\n")
+        box("✕")
         for (s in listOf("Press OK", "Back to close")) if (compose.onAllNodes(hasText(s, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) problems.append("the alert says \"$s\" on a phone\n")
 
         // Overtime and close games, by league.
