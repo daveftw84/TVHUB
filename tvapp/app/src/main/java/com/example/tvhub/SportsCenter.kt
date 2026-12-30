@@ -33,7 +33,8 @@ object SportsCenter {
         favs.any { f -> f.isNotBlank() && (m.title.contains(f, true) || m.away?.name?.contains(f, true) == true || m.home?.name?.contains(f, true) == true) }
 
     private fun regulation(path: String): Int = when {
-        path.startsWith("basketball/") && "college" in path -> 2
+        // Two halves is the college men's game only: women play four quarters, like the NBA.
+        path == "basketball/mens-college-basketball" -> 2
         path.startsWith("basketball/") || path.startsWith("football/") -> 4
         path.startsWith("hockey/") -> 3
         path.startsWith("soccer/") -> 2

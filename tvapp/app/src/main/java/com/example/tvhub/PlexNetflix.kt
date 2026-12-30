@@ -578,12 +578,12 @@ private fun NfPoster(t: HubTitle, width: Dp, badge: String? = null, caption: Boo
         Text(t.title, color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.Center).padding(6.dp))
         t.poster?.let { AsyncImage(model = it, contentDescription = t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         badge?.let {
-            Text(it, color = Color(0xFF0A0A0A), fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1,
+            Text(shortScore(it), color = Color(0xFF0A0A0A), fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1,
                 // Top left: many Plex posters carry their own rating strip along the bottom (Kometa overlays).
                 modifier = Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(3.dp)).background(Accent)
                     .padding(horizontal = 6.dp, vertical = 2.dp))
         } ?: if (t.progress <= 0f) CardBadges.of(t)?.let { CardLabel(it) } else Unit
-        if (t.item != null && CardBadges.isTop(t)) TopTenTag()
+        if (t.item != null && CardBadges.isTop(t)) TopTenTag(bottom = isScoreBadge(badge))
         if (t.item == null) Text("NOT ON PLEX", color = Color(0xFFDDDDDD), fontSize = 8.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xAA000000)).padding(horizontal = 4.dp, vertical = 1.dp))
         if (t.progress > 0f && t.progress < 0.97f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x88000000))) {

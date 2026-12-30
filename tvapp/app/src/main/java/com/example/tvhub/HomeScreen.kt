@@ -1282,9 +1282,10 @@ private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null
             }
             if (badge != null) CardLabel(badge, muted = t.subtitle.startsWith(Ui.tr("Airs")))
             else if (!t.resume) CardBadges.of(t)?.let { CardLabel(it) }
-            if (CardBadges.isTop(t)) TopTenTag()
+            val scored = isScoreBadge(badge)   // the badge already carries a score: no second one on top of it
+            if (CardBadges.isTop(t)) TopTenTag(bottom = scored)
             // The score in the corner (your library's, else Trakt's).
-            t.score().takeIf { it > 0 }?.let { r ->
+            t.score().takeIf { it > 0 && !scored }?.let { r ->
                 Text("★ " + String.format(java.util.Locale.US, "%.1f", r), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
                     color = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
                         .clip(RoundedCornerShape(3.dp)).background(Color(0xCC000000)).padding(horizontal = 5.dp, vertical = 1.dp))
@@ -1294,7 +1295,7 @@ private fun PosterCard(t: HubTitle, width: Dp, onLongClick: (() -> Unit)? = null
                     "✓",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)
+                    modifier = Modifier.align(if (scored) Alignment.BottomEnd else Alignment.TopEnd).padding(5.dp)
                         .clip(RoundedCornerShape(50)).background(Color(0xB3000000)).padding(horizontal = 6.dp, vertical = 1.dp),
                 )
             }

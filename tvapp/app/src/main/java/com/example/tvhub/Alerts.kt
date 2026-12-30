@@ -90,7 +90,7 @@ object Alerts {
             closeSeen[m.id] = stage
             val fav = SportsCenter.isFavorite(m, favs)
             post(if (fav) "⭐" else "🔥", (if (stage == "ot") "Overtime · " else "Close game · ") + m.league,
-                "${m.title}\n$why\n" + Ui.tr("Press OK to watch"), seconds = 15, action = jumpToGame?.let { j -> { j(m) } })
+                "${m.title}\n${why.removePrefix("Overtime · ")}\n" + Ui.tr("Press OK to watch"), seconds = 15, action = jumpToGame?.let { j -> { j(m) } })
         }
     }
 
@@ -118,10 +118,11 @@ fun AlertsOverlay() {
     if (a != null) BackHandler { Alerts.dismiss() }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(a?.id) { while (a?.image != null) { delay(2_000); tick++ } }
-    Box(Modifier.fillMaxSize().padding(top = 24.dp, end = 24.dp), contentAlignment = Alignment.TopEnd) {
+    val tv = rememberIsTv()
+    Box(Modifier.fillMaxSize().padding(top = if (tv) 24.dp else 12.dp, end = if (tv) 24.dp else 12.dp, start = if (tv) 0.dp else 12.dp), contentAlignment = Alignment.TopEnd) {
         AnimatedVisibility(a != null, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
             val al = a ?: return@AnimatedVisibility
-            Column(Modifier.width(340.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xEE15192A))
+            Column(Modifier.width(340.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF15192A))
                 .then(if (al.action != null) Modifier.clickable { Alerts.act() } else Modifier)) {
                 al.image?.let { img ->
                     AsyncImage(model = img() + "?$tick", contentDescription = null, contentScale = ContentScale.Crop,
@@ -132,9 +133,12 @@ fun AlertsOverlay() {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(al.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(al.text, color = Color(0xFFC9CEDC), fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        Text(Ui.tr("Back to close"), color = Color(0x99FFFFFF), fontSize = 11.sp)
+                        // The alerts are written for a remote; on a phone you tap.
+                        Text(if (tv) al.text else al.text.replace(Ui.tr("Press OK"), Ui.tr("Tap")), color = Color(0xFFC9CEDC), fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        if (tv) Text(Ui.tr("Back to close"), color = Color(0x99FFFFFF), fontSize = 11.sp)
                     }
+                    if (!tv) Text("✕", color = Color(0xCCFFFFFF), fontSize = 16.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClickLabel = Ui.tr("Close")) { Alerts.dismiss() }.padding(12.dp))
                 }
             }
         }

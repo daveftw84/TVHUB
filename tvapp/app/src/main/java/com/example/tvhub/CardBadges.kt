@@ -53,19 +53,25 @@ object CardBadges {
     fun isTop(t: HubTitle) = t.item?.ratingKey?.let { it in top10 } == true
 }
 
+/** A badge with scores ("IMDb 7.4 · RT 91%"): it takes the poster's whole top edge, so ✓ and TOP 10 go to the bottom corner. */
+fun isScoreBadge(s: String?): Boolean = s != null && (s.startsWith("IMDb") || s.startsWith("RT "))
+/** The same, short enough for a poster: "★ 7.4 · RT 91%". */
+fun shortScore(s: String): String = s.replace("IMDb ", "★ ")
+
 /** The red TOP 10 corner tag. */
 @Composable
-fun BoxScope.TopTenTag() {
+fun BoxScope.TopTenTag(bottom: Boolean = false) {
     Text("TOP\n10", color = Color.White, fontSize = 8.sp, lineHeight = 8.sp, fontWeight = FontWeight.Black,
-        modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFE50914)).padding(horizontal = 3.dp, vertical = 2.dp))
+        modifier = Modifier.align(if (bottom) Alignment.BottomEnd else Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFE50914)).padding(horizontal = 3.dp, vertical = 2.dp))
 }
 
 /** A label along the bottom of a card ("Recently Added"). */
 @Composable
 fun BoxScope.CardLabel(text: String, muted: Boolean = false) {
-    Text(text, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1,
+    val score = isScoreBadge(text)
+    Text(if (score) shortScore(text) else text, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1,
         // Score badges go top left: many Plex posters carry their own rating strip along the bottom (Kometa overlays).
-        modifier = (if (text.startsWith("IMDb") || text.startsWith("RT ")) Modifier.align(Alignment.TopStart).padding(5.dp)
-            else Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)).clip(RoundedCornerShape(3.dp)).background(if (muted) Color(0xCC333338) else Color(0xFFE50914))
+        modifier = (if (score) Modifier.align(Alignment.TopStart).padding(5.dp)
+            else Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)).clip(RoundedCornerShape(3.dp)).background(if (score) Color(0xCC000000) else if (muted) Color(0xCC333338) else Color(0xFFE50914))
             .padding(horizontal = 6.dp, vertical = 2.dp))
 }

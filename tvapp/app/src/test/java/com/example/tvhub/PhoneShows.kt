@@ -107,9 +107,41 @@ class PhoneShowsScreens {
             if (dark < 60) problems.append("NEW EPISODE can't be read ($dark dark pixels)\n")
         }
         fill(); Opt.set(Opt.START_TAB, "HOME"); scenario.recreate(); SetupUi.wizard = false; SetupUi.page = false
-        settle(1_500); fill(); scenario.onActivity { put(vm, "hubContinue", listOf(futurama.copy(progress = .3f))) }
+        // An AI row whose poster has everything at once: IMDb and Rotten Tomatoes scores, the library's own score, and TOP 10 or ✓.
+        val digger = HubTitle("Digger", "Trending today", usual, PlexItem("Digger", "movie", ratingKey = "d1", year = 2026, rating = 7.7))
+        val hunger = HubTitle("Hunger Games", "Trending today", usual, PlexItem("Hunger Games", "movie", ratingKey = "h1", year = 2026, rating = 9.3))
+        settle(1_500); fill(); scenario.onActivity {
+            put(vm, "hubContinue", listOf(futurama.copy(progress = .3f)))
+            vm.aiScores["d1"] = 7.4 to 91.0; vm.aiScores["h1"] = 8.4 to 100.0; CardBadges.top10 = setOf("h1")
+            put(vm, "hubAi", listOf(PlexViewModel.AiRow("Trending online", "today", listOf(digger, hunger))))
+        }
         repeat(6) { Thread.sleep(200); settle(300) }
         compose.onRoot().captureRoboImage(File(out, "phone_home_filled.png").path)
         plainPoster("Home", BitmapFactory.decodeFile(File(out, "phone_home_filled.png").path))
+        val a = box("★ 7.4 · RT 91%"); val b = box("★ 8.4 · RT 100%"); val top = box("TOP")
+        if (b != null && top != null && b.overlaps(top)) problems.append("TOP 10 covers the scores\n")
+        val ticks = compose.onAllNodes(hasText("✓"), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+        if (a != null && ticks.any { it.overlaps(a) }) problems.append("✓ covers the scores\n")
+        for (s in listOf("★ 7.7", "★ 9.3")) if (compose.onAllNodes(hasText(s), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) problems.append("a second score ($s) on a poster\n")
+
+        // The alert, as a phone shows it.
+        scenario.onActivity { Alerts.post("🔥", "Close game · NCAA Women", "Bucknell Bison vs Colgate Raiders\nBUCK by 2 · 0:45 - 4th\n" + Ui.tr("Press OK to watch")) { } }
+        settle(1_000)
+        compose.onRoot().captureRoboImage(File(out, "phone_alert.png").path)
+        box("Tap to watch"); box("✕")
+        for (s in listOf("Press OK", "Back to close")) if (compose.onAllNodes(hasText(s, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) problems.append("the alert says \"$s\" on a phone\n")
+
+        // Overtime and close games, by league.
+        fun game(path: String, period: Int, clock: Double, away: Int, home: Int) = SportsCenter.clutch(Espn.Match("g", "L", "A vs B", 0L, "in", "s",
+            Espn.Team("A", null, "$away", short = "A"), Espn.Team("B", null, "$home", short = "B"), emptyList(), path, period = period, clock = clock))
+        val women = "basketball/womens-college-basketball"; val men = "basketball/mens-college-basketball"
+        fun want(what: String, got: String?, start: String?) { if (if (start == null) got != null else got?.startsWith(start) != true) problems.append("$what: got $got, wanted $start\n") }
+        want("women, 3rd quarter, by 9", game(women, 3, 192.0, 50, 41), null)
+        want("women, 2nd quarter, last minute, by 2", game(women, 2, 45.0, 30, 28), null)
+        want("women, 4th quarter, last minute, by 2", game(women, 4, 45.0, 60, 58), "A by 2")
+        want("women, overtime", game(women, 5, 200.0, 70, 70), "Overtime")
+        want("men, 2nd half, last minute, by 2", game(men, 2, 45.0, 60, 58), "A by 2")
+        want("men, overtime", game(men, 3, 200.0, 70, 70), "Overtime")
+        want("NBA, 3rd quarter", game("basketball/nba", 3, 100.0, 70, 70), null)
     }
 }
