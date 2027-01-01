@@ -103,6 +103,10 @@ class TvPlayback {
             check("OK on what's on later offers a reminder", shows("Remind me when it starts")); press(KeyEvent.KEYCODE_DPAD_CENTER, 1_500)
             check("the reminder is set", main { Reminders.list(app).any { it.title.startsWith("Show ") } })
             main { Reminders.list(app).forEach { Reminders.cancel(app, it.id) } }
+            press(KeyEvent.KEYCODE_DPAD_CENTER, 1_500); press(KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_CENTER, 1_500)
+            check("a recording is set from the guide", main { ScheduledRecordings.upcoming(app).size } == 1)
+            press(KeyEvent.KEYCODE_DPAD_CENTER, 1_500); check("and offered to take back", shows("Cancel the recording")); press(KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_CENTER, 1_500)
+            check("the recording is gone", main { ScheduledRecordings.upcoming(app).isEmpty() })
             press(KeyEvent.KEYCODE_DPAD_LEFT); press(KeyEvent.KEYCODE_DPAD_CENTER, 2_000)
             check("OK on the channel playing: full screen", plays() && main { vm.current?.key } == ch); shot("8_from_guide")
             check("all on the one connection", p.connections == conns && p.openNow() == 1)

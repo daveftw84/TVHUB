@@ -77,7 +77,7 @@ class GuideRemoteScreens {
 
         // The tests start the app without the piece that sets up reminders (on a device Android does it).
         runCatching { androidx.work.WorkManager.initialize(app, androidx.work.Configuration.Builder().build()) }
-        Opt.init(app); Opt.set("onboarded", true); Opt.set(Opt.START_TAB, "GUIDE"); Opt.set(LangMode.FREE, false); Opt.set(Opt.LIVE_RECONNECT, false)
+        freshSettings(app); Opt.init(app); Opt.set("onboarded", true); Opt.set(Opt.START_TAB, "GUIDE"); Opt.set(LangMode.FREE, false); Opt.set(Opt.LIVE_RECONNECT, false)
         Profiles.chosen = true; Tips.enabled = false; SetupUi.wizard = false; SetupUi.page = false; SetupUi.showAll = true
         scenario = ActivityScenario.launch(MainActivity::class.java)
         SetupUi.wizard = false; SetupUi.page = false
@@ -129,6 +129,10 @@ class GuideRemoteScreens {
     }
 }
 
+/** The settings object outlives a test in the same process and would go on reading the one before's. */
+private fun freshSettings(app: android.app.Application) =
+    Opt::class.java.getDeclaredField("p").apply { isAccessible = true }.set(Opt, app.getSharedPreferences("tvhub", android.content.Context.MODE_PRIVATE))
+
 /** Fourteen channels (the last one without a guide) and what's on them around now. */
 private fun evening(server: String): Pair<List<Channel>, Map<String, List<Programme>>> {
         val names = listOf("CNN", "TSN", "FOX", "NBC", "CBS", "HBO", "Starz", "ESPN", "TNT", "AMC", "FX", "Syfy", "Bravo", "No Guide")
@@ -147,7 +151,7 @@ private fun evening(server: String): Pair<List<Channel>, Map<String, List<Progra
             line(6, -60 to "First Film", 0 to "The Karate Kid", 45 to "How Do You Know", 300 to "End"),
             line(7, 0 to "World Series", 75 to "US Open", 120 to "Champions League", 300 to "End"),
             line(8, -30 to "Film One", 45 to "Film Two", 300 to "End"), line(9, 0 to "Film Three", 120 to "Film Four", 300 to "End"),
-            line(10, 0 to "Film Five", 300 to "End"), line(11, 0 to "Film Six", 300 to "End"), line(12, 0 to "Film Seven", 300 to "End"))
+            line(10, -120 to "Film Five", 300 to "End"), line(11, 0 to "Film Six", 300 to "End"), line(12, 0 to "Film Seven", 300 to "End"))
         return channels to epg
 }
 
@@ -173,7 +177,7 @@ class GuidePhoneScreens {
     private fun run() {
         compose.mainClock.autoAdvance = false
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
-        Opt.init(app); Opt.set("onboarded", true); Opt.set(Opt.START_TAB, "GUIDE"); Opt.set(LangMode.FREE, false)
+        freshSettings(app); Opt.init(app); Opt.set("onboarded", true); Opt.set(Opt.START_TAB, "GUIDE"); Opt.set(LangMode.FREE, false)
         Profiles.chosen = true; Tips.enabled = false; SetupUi.wizard = false; SetupUi.page = false; SetupUi.showAll = true
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         SetupUi.wizard = false; SetupUi.page = false

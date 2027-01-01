@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -124,6 +125,8 @@ fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _
                             val archived = past && Catchup.providerHas(ch, p, catchupMode)
                             val isLive = p.start <= now && p.end > now
                             GuideCell((if (archived) "↺ " else "") + p.title, msToDp(e - s), live = isLive, past = past,
+                                // On now but started before the left edge: its title stays in view.
+                                hidden = if (isLive) { val x = msToDp(s - windowStart); { scroll.value - with(density) { x.roundToPx() } } } else null,
                                 sport = Sports.isSportsProgramme(p), plex = (past || isLive) && PlexGuide.has(p),
                                 onFocus = { focused = ch to p },
                                 // Hold OK on what's on now: start it from the beginning (your Plex copy or the provider's archive).
@@ -237,7 +240,7 @@ private fun GuideChip(label: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun GuideCell(text: String, width: Dp, live: Boolean, sport: Boolean, onFocus: () -> Unit, plex: Boolean = false, past: Boolean = false,
+private fun GuideCell(text: String, width: Dp, live: Boolean, sport: Boolean, onFocus: () -> Unit, plex: Boolean = false, past: Boolean = false, hidden: (() -> Int)? = null,
                       onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(6.dp)
     val bg = when {
@@ -250,7 +253,7 @@ private fun GuideCell(text: String, width: Dp, live: Boolean, sport: Boolean, on
         Modifier
             .width(width)
             .fillMaxHeight()
-            .padding(end = 2.dp)
+            .padding(end = 2.dp, bottom = 2.dp)
             .onFocusChanged { if (it.hasFocus) onFocus() }
             .focusRing(shape)
             .clip(shape)
@@ -259,7 +262,11 @@ private fun GuideCell(text: String, width: Dp, live: Boolean, sport: Boolean, on
             .padding(8.dp)
     ) {
         Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(end = if (plex) 30.dp else 0.dp))
+            modifier = Modifier.padding(end = if (plex) 30.dp else 0.dp).then(if (hidden == null) Modifier else Modifier.layout { m, c ->
+                val shift = hidden().coerceIn(0, (c.maxWidth - 60.dp.roundToPx()).coerceAtLeast(0))
+                val t = m.measure(c.copy(minWidth = 0, maxWidth = c.maxWidth - shift))
+                layout(t.width + shift, t.height) { t.place(shift, 0) }
+            }))
         // On your Plex: catch-up plays your own copy.
         if (plex) Text("PLEX", fontSize = 9.sp, fontWeight = FontWeight.Black, color = Color.Black,
             modifier = Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(3.dp)).background(Color(0xFFE5A00D)).padding(horizontal = 3.dp))
