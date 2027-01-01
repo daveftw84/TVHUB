@@ -75,29 +75,15 @@ class GuideRemoteScreens {
         val cut = guideSlots(listOf(p(0, 5), p(8, 12), p(12, 20), p(18, 25), p(25, 25), p(30, 40)), 10, 35).joinToString { "${it.start}-${it.end}${if (it.p == null) "e" else ""}" }
         if (cut != "8-12, 12-20, 20-25, 25-30e, 30-40") problems.append("boxes: $cut\n")
 
+        // The tests start the app without the piece that sets up reminders (on a device Android does it).
+        runCatching { androidx.work.WorkManager.initialize(app, androidx.work.Configuration.Builder().build()) }
         Opt.init(app); Opt.set("onboarded", true); Opt.set(Opt.START_TAB, "GUIDE"); Opt.set(LangMode.FREE, false); Opt.set(Opt.LIVE_RECONNECT, false)
         Profiles.chosen = true; Tips.enabled = false; SetupUi.wizard = false; SetupUi.page = false; SetupUi.showAll = true
         scenario = ActivityScenario.launch(MainActivity::class.java)
         SetupUi.wizard = false; SetupUi.page = false
         scenario.onActivity { vm = ViewModelProvider(it)[LiveViewModel::class.java] }
         val quiet = java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
-        val names = listOf("CNN", "TSN", "FOX", "NBC", "CBS", "HBO", "Starz", "ESPN", "TNT", "AMC", "FX", "Syfy", "Bravo", "No Guide")
-        val channels = names.mapIndexed { i, n -> Channel(n, "http://127.0.0.1:${quiet.localPort}/$i.ts", if (i < 8) "Main" else "Movies", null, "g$i", uid = "t$i") }
-        val now = System.currentTimeMillis(); val m = 60_000L; val slot = now - now % (30 * m)
-        // Minutes before (after) this half hour where each one starts, and what it is.
-        fun line(i: Int, vararg at: Pair<Int, String>) = "g$i" to at.toList().zipWithNext { a, b ->
-            Programme("g$i", a.second, "Jake is getting ready to start a new school as he advances to junior high. Alan and Charlie take him school shopping.", slot + a.first * m, slot + b.first * m, subTitle = if (i == 3) "Large Birds, Spiders and Mom" else "", season = if (i == 3) 5 else 0, episode = if (i == 3) 1 else 0) }
-        val epg = mapOf(
-            line(0, -60 to "Heroes", 0 to "Newsroom", 60 to "Anderson Cooper", 90 to "Newsnight", 300 to "End"),
-            line(1, -30 to "FIFA World Cup Soccer", 60 to "Nascar Racing", 180 to "Euro Sports", 300 to "End"),
-            line(2, -90 to "Thirty Seconds", 0 to "American Idol", 75 to "The Simpsons", 105 to "Family Guy", 300 to "End"),
-            line(3, -60 to "Early Show", -15 to "Two and a Half Men", 45 to "Law and Order", 60 to "The Firm", 150 to "Late News", 300 to "End"),
-            line(4, -30 to "Late Show", 30 to "The Mentalist", 60 to "Let's Make a Deal", 300 to "End"),
-            line(5, -30 to "Project A", 60 to "Game of Thrones", 120 to "Super Machines", 300 to "End"),
-            line(6, -60 to "First Film", 0 to "The Karate Kid", 45 to "How Do You Know", 300 to "End"),
-            line(7, 0 to "World Series", 75 to "US Open", 120 to "Champions League", 300 to "End"),
-            line(8, -30 to "Film One", 45 to "Film Two", 300 to "End"), line(9, 0 to "Film Three", 120 to "Film Four", 300 to "End"),
-            line(10, 0 to "Film Five", 300 to "End"), line(11, 0 to "Film Six", 300 to "End"), line(12, 0 to "Film Seven", 300 to "End"))
+        val (channels, epg) = evening("http://127.0.0.1:${quiet.localPort}")
         scenario.onActivity { put("epg", epg); put("allChannels", channels); vm.play(channels[3]); vm.toggleFavorite(channels[0]) }
         settle(3_000)
 
@@ -140,5 +126,69 @@ class GuideRemoteScreens {
         press(left); press(ok); settle(1_000)
         check("OK on what's on now: watch it", focused(), "it plays" to (vm.current?.name == "TNT"), "the guide is gone" to !shows("Hold OK for options"))
         quiet.close()
+    }
+}
+
+/** Fourteen channels (the last one without a guide) and what's on them around now. */
+private fun evening(server: String): Pair<List<Channel>, Map<String, List<Programme>>> {
+        val names = listOf("CNN", "TSN", "FOX", "NBC", "CBS", "HBO", "Starz", "ESPN", "TNT", "AMC", "FX", "Syfy", "Bravo", "No Guide")
+        val channels = names.mapIndexed { i, n -> Channel(n, "$server/$i.ts", if (i < 8) "Main" else "Movies", null, "g$i", uid = "t$i") }
+        val now = System.currentTimeMillis(); val m = 60_000L; val slot = now - now % (30 * m)
+        // Minutes before (after) this half hour where each one starts, and what it is.
+        fun line(i: Int, vararg at: Pair<Int, String>) = "g$i" to at.toList().zipWithNext { a, b ->
+            Programme("g$i", a.second, "Jake is getting ready to start a new school as he advances to junior high. Alan and Charlie take him school shopping.", slot + a.first * m, slot + b.first * m, subTitle = if (i == 3) "Large Birds, Spiders and Mom" else "", season = if (i == 3) 5 else 0, episode = if (i == 3) 1 else 0) }
+        val epg = mapOf(
+            line(0, -60 to "Heroes", 0 to "Newsroom", 60 to "Anderson Cooper", 90 to "Newsnight", 300 to "End"),
+            line(1, -30 to "FIFA World Cup Soccer", 60 to "Nascar Racing", 180 to "Euro Sports", 300 to "End"),
+            line(2, -90 to "Thirty Seconds", 0 to "American Idol", 75 to "The Simpsons", 105 to "Family Guy", 300 to "End"),
+            line(3, -60 to "Early Show", -15 to "Two and a Half Men", 45 to "Law and Order", 60 to "The Firm", 150 to "Late News", 300 to "End"),
+            line(4, -30 to "Late Show", 30 to "The Mentalist", 60 to "Let's Make a Deal", 300 to "End"),
+            line(5, -30 to "Project A", 60 to "Game of Thrones", 120 to "Super Machines", 300 to "End"),
+            line(6, -60 to "First Film", 0 to "The Karate Kid", 45 to "How Do You Know", 300 to "End"),
+            line(7, 0 to "World Series", 75 to "US Open", 120 to "Champions League", 300 to "End"),
+            line(8, -30 to "Film One", 45 to "Film Two", 300 to "End"), line(9, 0 to "Film Three", 120 to "Film Four", 300 to "End"),
+            line(10, 0 to "Film Five", 300 to "End"), line(11, 0 to "Film Six", 300 to "End"), line(12, 0 to "Film Seven", 300 to "End"))
+        return channels to epg
+}
+
+/** The same evening on a phone (phone_guide_problems.txt, phone_guide_filled.png). */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w384dp-h832dp-port-xhdpi")
+class GuidePhoneScreens {
+    @get:Rule val compose = createEmptyComposeRule()
+    private val out = File("build/shots").apply { mkdirs() }
+    private val problems = StringBuilder()
+    private fun settle(ms: Long) = repeat((ms / 50).toInt()) {
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS)
+        compose.mainClock.advanceTimeBy(50)
+    }
+
+    @Test fun guide() {
+        try { run() } catch (e: Throwable) { problems.append("stopped: ${e.stackTraceToString().take(5000)}\n") }
+        File(out, "phone_guide_problems.txt").writeText(problems.toString().ifEmpty { "none\n" })
+    }
+
+    private fun run() {
+        compose.mainClock.autoAdvance = false
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        Opt.init(app); Opt.set("onboarded", true); Opt.set(Opt.START_TAB, "GUIDE"); Opt.set(LangMode.FREE, false)
+        Profiles.chosen = true; Tips.enabled = false; SetupUi.wizard = false; SetupUi.page = false; SetupUi.showAll = true
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        SetupUi.wizard = false; SetupUi.page = false
+        val (channels, epg) = evening("http://127.0.0.1:9")
+        scenario.onActivity {
+            val vm = ViewModelProvider(it)[LiveViewModel::class.java]
+            fun <T> put(name: String, value: T) {
+                val f = LiveViewModel::class.java.getDeclaredField("$name\$delegate").apply { isAccessible = true }
+                @Suppress("UNCHECKED_CAST") (f.get(vm) as MutableState<T>).value = value
+            }
+            put("epg", epg); put("allChannels", channels); vm.toggleFavorite(channels[0])
+        }
+        settle(3_000)
+        compose.onRoot().captureRoboImage(File(out, "phone_guide_filled.png").path)
+        for (t in listOf("CNN", "14", "Newsroom", "Two and a Half Men"))
+            if (compose.onAllNodes(hasText(t, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) problems.append("\"$t\" isn't on the page\n")
     }
 }

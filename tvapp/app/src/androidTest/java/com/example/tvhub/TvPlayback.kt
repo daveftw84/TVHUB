@@ -99,7 +99,11 @@ class TvPlayback {
             check("the picture plays in the guide", plays()); shot("7_guide")
             press(KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_LEFT); press(KeyEvent.KEYCODE_DPAD_UP)
             check("moving around changes nothing", plays() && main { vm.current?.key } == ch)
-            press(KeyEvent.KEYCODE_DPAD_CENTER, 2_000)
+            press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_CENTER, 1_500); shot("7b_options")
+            check("OK on what's on later offers a reminder", shows("Remind me when it starts")); press(KeyEvent.KEYCODE_DPAD_CENTER, 1_500)
+            check("the reminder is set", main { Reminders.list(app).any { it.title.startsWith("Show ") } })
+            main { Reminders.list(app).forEach { Reminders.cancel(app, it.id) } }
+            press(KeyEvent.KEYCODE_DPAD_LEFT); press(KeyEvent.KEYCODE_DPAD_CENTER, 2_000)
             check("OK on the channel playing: full screen", plays() && main { vm.current?.key } == ch); shot("8_from_guide")
             check("all on the one connection", p.connections == conns && p.openNow() == 1)
         }

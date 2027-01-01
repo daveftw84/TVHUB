@@ -48,7 +48,7 @@ private const val SLOT = 30 * 60_000L            // one column of the time line
 private const val SPAN = 6 * SLOT                // three hours on screen
 private const val BACK = 48 * SLOT               // a day back (replays)
 private const val AHEAD = 144 * SLOT             // three days ahead
-private val ROW = 38.dp
+private val ROW = 36.dp                          // at least: the rows share the height there is
 private val CHANNEL_COL = 168.dp
 
 internal val GuideLive = Color(0xFF1F4F7D)       // on now
@@ -281,7 +281,7 @@ private fun BoxScope.SidePanel(title: String, sub: String?, start: Int, held: Bo
     var waiting by remember(title) { mutableStateOf(held) }
     var at by remember(title) { mutableIntStateOf(start) }
     LaunchedEffect(title) { state.scrollToItem((start - 4).coerceAtLeast(0)); first.requestSoon() }
-    Box(Modifier.matchParentSize().background(Color(0x99000000)))
+    Box(Modifier.matchParentSize().drawBehind { val left = 24.dp.toPx(); drawRect(Color(0x99000000), Offset(-left, 0f), Size(size.width + left, size.height)) })
     Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(360.dp).background(Color(0xFF15181D)).padding(horizontal = 16.dp, vertical = 22.dp)
         .onPreviewKeyEvent { e ->
             val k = e.nativeKeyEvent; val down = k.action == KeyEvent.ACTION_DOWN
@@ -311,7 +311,7 @@ private fun BoxScope.SidePanel(title: String, sub: String?, start: Int, held: Bo
                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).then(if (i == start) Modifier.focusRequester(first) else Modifier)
                         .onFocusChanged { f = it.isFocused; if (it.isFocused) at = i }
                         .clip(RoundedCornerShape(8.dp)).background(if (f) Color.White else Color.Transparent)
-                        .clickable { go() }.padding(horizontal = 14.dp, vertical = 11.dp))
+                        .clickable(interactionSource = null, indication = null) { go() }.padding(horizontal = 14.dp, vertical = 11.dp))
             }
         }
     }
@@ -395,6 +395,7 @@ private fun Grid(g: GuideGrid, modifier: Modifier) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val perMs = (maxWidth - CHANNEL_COL).value / SPAN       // dp per millisecond
         val fit = ((maxHeight - 26.dp) / ROW).toInt().coerceAtLeast(3)
+        val rowHeight = (maxHeight - 26.dp) / fit
         LaunchedEffect(fit) { g.rows = fit; g.showRow() }
         Column(Modifier.fillMaxSize()) {
             // The date and the time line.
@@ -424,14 +425,14 @@ private fun Grid(g: GuideGrid, modifier: Modifier) {
                     drawRect(Color(0xE6FFFFFF), Offset(x - 0.75.dp.toPx(), 0f), Size(1.5.dp.toPx(), size.height))
                 }
             }) {
-                shown.forEachIndexed { i, ch -> key(ch.key) { GuideRow(g, ch, g.top + i, perMs) } }
+                shown.forEachIndexed { i, ch -> key(ch.key) { GuideRow(g, ch, g.top + i, perMs, rowHeight) } }
             }
         }
     }
 }
 
 @Composable
-private fun GuideRow(g: GuideGrid, ch: Channel, index: Int, perMs: Float) {
+private fun GuideRow(g: GuideGrid, ch: Channel, index: Int, perMs: Float, height: Dp) {
     val vm = g.vm; val ctx = LocalContext.current
     GuideOnDemand(vm, ch)
     // Only the row the remote is on follows it: the others aren't drawn again when it moves.
@@ -439,7 +440,7 @@ private fun GuideRow(g: GuideGrid, ch: Channel, index: Int, perMs: Float) {
     val programmes = vm.programmesFor(ch)
     val view = g.view
     val slots = remember(programmes, view) { guideSlots(programmes, view, view + SPAN) }
-    Row(Modifier.fillMaxWidth().height(ROW).drawBehind { drawRect(Color(0xFF34363B), Offset(0f, size.height - 1f), Size(size.width, 1f)) },
+    Row(Modifier.fillMaxWidth().height(height).drawBehind { drawRect(Color(0xFF34363B), Offset(0f, size.height - 1f), Size(size.width, 1f)) },
         verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.width(CHANNEL_COL).fillMaxHeight().background(if (picked != null) Color(0x22FFFFFF) else Color.Transparent).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
