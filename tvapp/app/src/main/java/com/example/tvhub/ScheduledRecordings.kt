@@ -58,6 +58,17 @@ object ScheduledRecordings {
         ctx.getSharedPreferences("tvhub", Context.MODE_PRIVATE).edit().putString(JOBS, out.toString()).apply()
     }
 
+    /** Takes back a recording set with [schedule]. */
+    @Synchronized fun cancel(ctx: Context, url: String, name: String, startMs: Long) {
+        PendingIntent.getBroadcast(ctx, (url + startMs).hashCode(), Intent(ctx, RecordAlarm::class.java), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)?.let {
+            (ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(it); it.cancel()
+        }
+        val old = jobs(ctx); val out = org.json.JSONArray()
+        for (k in 0 until old.length()) old.optJSONObject(k)?.let { o -> if (!(o.optString("url") == url && o.optLong("start") == startMs)) out.put(o) }
+        val p = ctx.getSharedPreferences("tvhub", Context.MODE_PRIVATE)
+        p.edit().putString(JOBS, out.toString()).putStringSet("rec_scheduled", (p.getStringSet("rec_scheduled", emptySet()) ?: emptySet()) - "$startMs|$name").apply()
+    }
+
     /** After the device starts: sets the alarms again, and starts any recording whose time came while it was off. */
     fun rearm(ctx: Context) {
         val now = System.currentTimeMillis()

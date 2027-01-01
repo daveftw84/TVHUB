@@ -390,6 +390,8 @@ boxing, wrestling, MMA and motorsport, AI reads the names once an hour and estim
 AEW, NXT, UFC, PFL and boxing get 4-hour blocks and art from TheSportsDB (event poster, fanart) then TMDB (backdrop, poster,
 synopsis). Sports shows **Live Events & PPV** and **Combat Sports & Wrestling** rows. A built-in TheSportsDB key can come
 from the Actions secret `THESPORTSDB_API_KEY` (v2 has no free key).
+**5.72.** A new TV guide for TVs: the channel you're watching keeps playing in the corner (same connection), the selected programme's artwork and details beside it, three hours of programmes below with what's on now in blue and a line at the current time, channel numbers, and more channels per screen. Hold OK (or press ≡) for options: watch from the start, record, remind me, favorite, jump to now, categories. Remotes with coloured buttons: red = now, yellow = categories, green = options, blue = favorite. ⏪ ⏩ move two hours, Channel +/- a page. OK on something that isn't on yet offers a reminder or a recording, and recordings set ahead of time can be cancelled there. The phone guide gets the colours, the time line, channel numbers and the date.
+
 **5.71.** Women's college basketball is no longer called overtime from the 3rd quarter on (they play four quarters, not two halves). On phones, game alerts say "Tap" instead of "Press OK", have a ✕ to close them and are no longer see-through. Posters in the AI rows show one score ("★ 7.4 · RT 91%") that ✓ and TOP 10 don't cover.
 
 **5.70.** Phone pages tidied up: the buttons under the big picture stay on one line, the "NEW EPISODE" label is readable, "Ask for something" lines up with the other rows, and the big picture uses a poster without the title on it when there is one, so the title isn't shown twice.

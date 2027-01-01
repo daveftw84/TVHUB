@@ -436,7 +436,10 @@ private fun AppContent() {
                                     else -> android.widget.Toast.makeText(ctx, Ui.tr("\"${p.title}\" isn't in the archive or your Plex library."), android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        }) { ch -> vm.play(ch); phonePlayer = true; tab = Tab.LIVE }   // Guide: watch the channel
+                        }) { ch ->   // Guide: watch the channel. The one already playing goes full screen as it is (same connection, same place).
+                            if (vm.current?.key != ch.key || vm.catchupOf != null || vm.playError != null) vm.play(ch)
+                            phonePlayer = true; tab = Tab.LIVE
+                        }
                         Tab.LIBRARY, Tab.MOVIES, Tab.SHOWS -> LibraryScreen(plex)
                         Tab.YOUTUBE -> YouTubeScreen(tube)
                         Tab.MUSIC -> MusicScreen(music)

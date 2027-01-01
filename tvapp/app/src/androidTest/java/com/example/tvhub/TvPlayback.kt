@@ -70,7 +70,10 @@ class TvPlayback {
             main {
                 val f = LiveViewModel::class.java.getDeclaredField("allChannels\$delegate").apply { isAccessible = true }
                 @Suppress("UNCHECKED_CAST") (f.get(vm) as androidx.compose.runtime.MutableState<List<Channel>>).value =
-                    (1..12).map { Channel("Test $it", p.url + "/raw$it.ts", "Alpha", null, null, uid = "t$it") }
+                    (1..12).map { Channel("Test $it", p.url + "/raw$it.ts", "Alpha", null, "g$it", uid = "t$it") }
+                val now = System.currentTimeMillis(); val h = 3_600_000L; val t0 = now - now % h - h
+                val e = LiveViewModel::class.java.getDeclaredField("epg\$delegate").apply { isAccessible = true }
+                @Suppress("UNCHECKED_CAST") (e.get(vm) as androidx.compose.runtime.MutableState<Map<String, List<Programme>>>).value = (1..12).associate { c -> "g$c" to (0..7).map { i -> Programme("g$c", "Show $c-$i", "What happens in it.", t0 + i * h, t0 + (i + 1) * h) } }
             }
             Thread.sleep(3_000); shot("1_list")
             press(KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -89,6 +92,16 @@ class TvPlayback {
             check("one connection through all of it", p.connections == 1)
             press(KeyEvent.KEYCODE_BACK); press(KeyEvent.KEYCODE_CHANNEL_UP)
             check("Channel up plays the next channel", plays() && !main { vm.behind }); check("the old connection is closed", p.openNow() == 1); shot("6_next")
+            // The guide: the same picture keeps playing in its corner.
+            val conns = p.connections; val ch = main { vm.current?.key }
+            main { Buttons.request(Buttons.Action.GUIDE) }; Thread.sleep(3_000)
+            check("the guide opens on the channel playing", shows(main { vm.nameOf(vm.current!!) } + ", Show"))
+            check("the picture plays in the guide", plays()); shot("7_guide")
+            press(KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_LEFT); press(KeyEvent.KEYCODE_DPAD_UP)
+            check("moving around changes nothing", plays() && main { vm.current?.key } == ch)
+            press(KeyEvent.KEYCODE_DPAD_CENTER, 2_000)
+            check("OK on the channel playing: full screen", plays() && main { vm.current?.key } == ch); shot("8_from_guide")
+            check("all on the one connection", p.connections == conns && p.openNow() == 1)
         }
         if (problems.isNotEmpty()) fail(problems.joinToString("\n"))
     }

@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -40,14 +41,15 @@ private const val DP_PER_MIN = 5f
 private const val SLOT_MIN = 30
 private const val PAST_SLOTS = 12          // 6 hours back (catch-up)
 private const val SLOTS = 28              // 6 hours back + 8 ahead
-private val ROW_HEIGHT = 56.dp
+private val ROW_HEIGHT = 50.dp
 
 @Composable
 fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _, _ -> }, onPick: (Channel) -> Unit) {
     val plexCtx = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) { PlexGuide.refresh(plexCtx) }
     if (vm.allChannels.isEmpty() && Playlists.all.isEmpty()) { NoChannels(vm); return }
-    val channelCol = if (rememberIsWide()) 200.dp else 110.dp
+    if (rememberIsTv()) { GuideTv(vm, onCatchup, onPick); return }
+    val channelCol = if (rememberIsWide()) 200.dp else 118.dp
     // "Now" moves on while the guide stays open (live marks, OK = watch vs replay); the grid's start stays put.
     val opened = remember { System.currentTimeMillis() }
     val now by androidx.compose.runtime.produceState(opened) { while (true) { kotlinx.coroutines.delay(60_000); value = System.currentTimeMillis() } }
@@ -77,7 +79,10 @@ fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _
         FocusedInfo(vm, focusedState, timeFmt)
 
         Row(Modifier.height(28.dp)) {
-            Spacer(Modifier.width(channelCol))
+            // Today's date and the time.
+            androidx.compose.foundation.layout.Column(Modifier.width(channelCol)) {
+                Text(remember(now) { SimpleDateFormat("MMM d · h:mm a", Locale.getDefault()).format(now) }, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+            }
             Row(Modifier.horizontalScroll(scroll)) {
                 repeat(SLOTS) { s ->
                     Box(Modifier.width((SLOT_MIN * DP_PER_MIN).dp)) {
@@ -94,16 +99,20 @@ fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _
                 val programmes = vm.programmesFor(ch)
                 Row(Modifier.height(ROW_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.width(channelCol).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        vm.channelNumbers[ch.key]?.let { Text("$it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 4.dp)) }
                         if (ch.logo != null) {
                             AsyncImage(model = ch.logo, contentDescription = null, contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(36.dp))
+                                modifier = Modifier.size(28.dp))
                             Spacer(Modifier.width(6.dp))
                         }
                         Text((if (ch.key in vm.favorites) "★ " else "") + vm.nameOf(ch), maxLines = 2, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall)
                     }
 
-                    Row(Modifier.horizontalScroll(scroll).fillMaxHeight()) {
+                    Row(Modifier.horizontalScroll(scroll).fillMaxHeight().drawWithContent {
+                        drawContent()   // and where "now" is, through every row
+                        drawRect(Color.White, androidx.compose.ui.geometry.Offset(msToDp(now - windowStart).toPx(), 0f), androidx.compose.ui.geometry.Size(1.5.dp.toPx(), size.height))
+                    }) {
                         var cursor = windowStart
                         for (p in programmes) {
                             if (p.start >= windowEnd) break   // sorted by start: the rest is past the grid (a week of guide per row)
@@ -114,7 +123,7 @@ fun GuideScreen(vm: LiveViewModel, onCatchup: (Channel, Programme) -> Unit = { _
                             val past = p.end <= now
                             val archived = past && Catchup.providerHas(ch, p, catchupMode)
                             val isLive = p.start <= now && p.end > now
-                            GuideCell((if (archived) "↺ " else "") + p.title, msToDp(e - s), live = isLive,
+                            GuideCell((if (archived) "↺ " else "") + p.title, msToDp(e - s), live = isLive, past = past,
                                 sport = Sports.isSportsProgramme(p), plex = (past || isLive) && PlexGuide.has(p),
                                 onFocus = { focused = ch to p },
                                 // Hold OK on what's on now: start it from the beginning (your Plex copy or the provider's archive).
@@ -228,13 +237,14 @@ private fun GuideChip(label: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun GuideCell(text: String, width: Dp, live: Boolean, sport: Boolean, onFocus: () -> Unit, plex: Boolean = false,
+private fun GuideCell(text: String, width: Dp, live: Boolean, sport: Boolean, onFocus: () -> Unit, plex: Boolean = false, past: Boolean = false,
                       onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(6.dp)
     val bg = when {
+        live -> GuideLive
         sport -> Color(0xFF1E3A2A)
-        live -> MaterialTheme.colorScheme.secondaryContainer
-        else -> MaterialTheme.colorScheme.surfaceVariant
+        past -> GuidePast
+        else -> GuideLater
     }
     Box(
         Modifier
